@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Cloud,
   Download,
+  Lock,
   PauseCircle,
   RefreshCw,
   Search,
-  Trash2,
   Trophy,
   XCircle,
 } from 'lucide-react';
@@ -17,7 +18,11 @@ interface HistoryTableProps {
   records: PredictionRecord[];
   compact?: boolean;
   onRefresh: () => void;
-  onClearHistory: () => void;
+  onClearHistory?: () => void;
+  cloudStatus?: 'disconnected' | 'connecting' | 'connected';
+  cloudEmail?: string | null;
+  onConnectCloud?: () => void;
+  onDisconnectCloud?: () => void;
 }
 
 const FILTERS: { id: HistoryFilter; label: string }[] = [
@@ -31,7 +36,10 @@ export function HistoryTable({
   records,
   compact = false,
   onRefresh,
-  onClearHistory,
+  cloudStatus = 'disconnected',
+  cloudEmail = null,
+  onConnectCloud,
+  onDisconnectCloud,
 }: HistoryTableProps) {
   const [filter, setFilter] = useState<HistoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -100,8 +108,22 @@ export function HistoryTable({
           >
             {compact ? 'Recent Evaluated Rounds' : 'Prediction History'}
           </h2>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
-            {completedRecords.length} completed {completedRecords.length === 1 ? 'round' : 'rounds'} tracked in this session
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex items-center gap-1.5 flex-wrap">
+            <span>
+              {completedRecords.length} {cloudStatus === 'connected' ? 'permanent' : 'completed'}{' '}
+              {completedRecords.length === 1 ? 'round' : 'rounds'}
+            </span>
+            {cloudStatus === 'connected' ? (
+              <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
+                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Cloud Permanent</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
+                <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                <span>Permanent Lock</span>
+              </span>
+            )}
           </p>
         </div>
 
@@ -149,6 +171,31 @@ export function HistoryTable({
           </div>
 
           <div className="inline-flex items-center gap-1.5 shrink-0">
+            {cloudStatus === 'connected' ? (
+              <button
+                type="button"
+                onClick={onDisconnectCloud}
+                title={cloudEmail ? `Firebase Permanent Sync active (${cloudEmail}) — click to sign out` : 'Firebase Permanent Sync active'}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-[11px] sm:text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Cloud Synced</span>
+              </button>
+            ) : (
+              onConnectCloud && (
+                <button
+                  type="button"
+                  onClick={onConnectCloud}
+                  disabled={cloudStatus === 'connecting'}
+                  title="Sign in with Google to save & sync permanent history across all devices"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-amber-500/45 bg-amber-500/10 text-[11px] sm:text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{cloudStatus === 'connecting' ? 'Connecting...' : 'Cloud Sync'}</span>
+                </button>
+              )
+            )}
+
             <button
               type="button"
               onClick={onRefresh}
@@ -160,29 +207,15 @@ export function HistoryTable({
             </button>
 
             {!compact && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  disabled={filteredRecords.length === 0}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Export CSV</span>
-                </button>
-
-                {completedRecords.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={onClearHistory}
-                    aria-label="Clear session history"
-                    title="Clear session history"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:border-rose-500/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </>
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                disabled={filteredRecords.length === 0}
+                className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Export CSV</span>
+              </button>
             )}
           </div>
         </div>

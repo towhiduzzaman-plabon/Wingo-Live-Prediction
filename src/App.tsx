@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LoginScreen } from './components/LoginScreen';
 import { Homepage } from './components/Homepage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 const THEME_STORAGE_KEY = 'tz_plabon_theme';
 const MUTE_STORAGE_KEY = 'tz_plabon_muted';
@@ -53,24 +54,24 @@ export default function App() {
     });
   };
 
-  if (!isAuthenticated) {
-    return (
-      <LoginScreen
-        onSuccess={() => setIsAuthenticated(true)}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark((prev) => !prev)}
-        isMuted={isMuted}
-      />
-    );
-  }
-
   return (
-    <Homepage
-      isDark={isDark}
-      onToggleTheme={() => setIsDark((prev) => !prev)}
-      isMuted={isMuted}
-      onToggleMute={handleToggleMute}
-      onLogout={() => setIsAuthenticated(false)}
-    />
+    <ErrorBoundary>
+      {!isAuthenticated ? (
+        <LoginScreen
+          onSuccess={() => setIsAuthenticated(true)}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((prev) => !prev)}
+          isMuted={isMuted}
+        />
+      ) : (
+        <Homepage
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((prev) => !prev)}
+          isMuted={isMuted}
+          onToggleMute={handleToggleMute}
+          onLogout={() => setIsAuthenticated(false)}
+        />
+      )}
+    </ErrorBoundary>
   );
 }

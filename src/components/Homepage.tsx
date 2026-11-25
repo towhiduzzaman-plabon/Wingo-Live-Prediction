@@ -30,6 +30,7 @@ import type {
   SiteKey,
   Timeframe,
 } from '../types/signal';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   API_ENDPOINTS,
   ENGINE_META,
@@ -39,6 +40,15 @@ import {
   safeComparePeriodDesc,
   safeNextPeriod,
 } from '../lib/predictionEngine';
+import {
+  auth,
+  signInWithGoogleForHistory,
+  signOutCloudHistory,
+} from '../lib/firebase';
+import {
+  savePermanentHistoryRecords,
+  subscribePermanentHistory,
+} from '../lib/historyCloudStore';
 import { playSound } from '../lib/sound';
 import { BrandMark } from './BrandMark';
 import { SignalCard } from './SignalCard';
@@ -150,7 +160,7 @@ function loadSavedSession(tf: Timeframe): SavedTimeframeSession {
     const raw = localStorage.getItem(`${SESSION_STORAGE_PREFIX}${tf}`);
     if (!raw) return EMPTY_SESSION;
     const parsed = JSON.parse(raw) as Partial<SavedTimeframeSession>;
-    const records = Array.isArray(parsed.records) ? parsed.records.slice(0, 120) : [];
+    const records = Array.isArray(parsed.records) ? parsed.records.slice(0, 300) : [];
     const recentDraws = Array.isArray(parsed.recentDraws) ? parsed.recentDraws.slice(0, 100) : [];
     const stats: SessionStats = {
       win: Number(parsed.stats?.win) || 0,
@@ -182,7 +192,7 @@ function saveSessionSnapshot(tf: Timeframe, data: SavedTimeframeSession): void {
     localStorage.setItem(
       `${SESSION_STORAGE_PREFIX}${tf}`,
       JSON.stringify({
-        records: data.records.slice(0, 120),
+        records: data.records.slice(0, 300),
         recentDraws: data.recentDraws.slice(0, 100),
         stats: data.stats,
         sessionPnL: Math.round(data.sessionPnL * 100) / 100,
@@ -193,6 +203,42 @@ function saveSessionSnapshot(tf: Timeframe, data: SavedTimeframeSession): void {
   } catch {
     // Ignore storage quota errors
   }
+}
+
+function summarizePermanentRecords(
+  allRecords: PredictionRecord[],
+  maxStreak: number
+): { stats: SessionStats; sessionPnL: number; consecutiveLosses: number } {
+  const completedAsc = allRecords
+    .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP')
+    .sort((a, b) => safeComparePeriodDesc(b.period, a.period));
+
+  const stats: SessionStats = { win: 0, jack: 0, loss: 0 };
+  let pnl = 0;
+  let losses = 0;
+
+  for (const r of completedAsc) {
+    if (r.status === 'WIN_JACK') {
+      stats.win += 1;
+      stats.jack += 1;
+      losses = 0;
+    } else if (r.status === 'WIN') {
+      stats.win += 1;
+      losses = 0;
+    } else if (r.status === 'LOSS_JACK') {
+      stats.loss += 1;
+      stats.jack += 1;
+      losses += 1;
+      if (losses >= maxStreak) losses = 0;
+    } else if (r.status === 'LOSS') {
+      stats.loss += 1;
+      losses += 1;
+      if (losses >= maxStreak) losses = 0;
+    }
+    pnl = Math.round((pnl + (Number.isFinite(r.pnlDelta) ? r.pnlDelta : 0)) * 100) / 100;
+  }
+
+  return { stats, sessionPnL: pnl, consecutiveLosses: losses };
 }
 
 function computePeriodGap(newer: string, older: string): number {
@@ -272,11 +318,34 @@ export function Homepage({
   const effectSeqRef = useRef<number>(0);
   const strongAlertSeqRef = useRef<number>(0);
   const lastStrongAlertPeriodRef = useRef<string>('');
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudConnecting, setCloudConnecting] = useState<boolean>(false);
   const prevMarketHealthRef = useRef<'GOOD' | 'CAUTION' | 'BAD' | null>(null);
   const wasInBadMarketRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
   const manualClearRef = useRef<Record<Timeframe, boolean>>({ '30S': false, '1M': false });
   const page2RetryRef = useRef<Record<Timeframe, number>>({ '30S': 0, '1M': 0 });
+  const cloudUserRef = useRef<User | null>(null);
+  const cloudSavedPeriodsRef = useRef<Record<Timeframe, Set<string>>>({
+    '30S': new Set<string>(),
+    '1M': new Set<string>(),
+  });
+
+  const pushCompletedToCloud = useCallback(
+    (tf: Timeframe, candidateRecords: PredictionRecord[]) => {
+      const user = cloudUserRef.current;
+      if (!user || !user.emailVerified) return;
+      void savePermanentHistoryRecords(
+        user.uid,
+        tf,
+        candidateRecords,
+        cloudSavedPeriodsRef.current[tf]
+      ).catch(() => {
+        // Structured Firestore error is already logged by handleFirestoreError
+      });
+    },
+    []
+  );
 
   const persistCurrentSession = useCallback(() => {
     saveSessionSnapshot(timeframeRef.current, {
@@ -424,7 +493,7 @@ export function Homepage({
         });
       }
 
-      recordsRef.current = updated.slice(0, 120);
+      recordsRef.current = updated.slice(0, 300);
       setRecords([...recordsRef.current]);
       persistCurrentSession();
 
@@ -607,8 +676,9 @@ export function Homepage({
       setConsecutiveLosses(nextLosses);
       setLockReason(nextLock);
       persistCurrentSession();
+      pushCompletedToCloud(timeframeRef.current, nextRecords);
     }
-  }, [computeStepBet, persistCurrentSession, showToast]);
+  }, [computeStepBet, persistCurrentSession, pushCompletedToCloud, showToast]);
 
   // Smart Auto-Catchup Replay: chronologically fills missed rounds when browser was minimized or throttled
   const catchupMissedRounds = useCallback(
@@ -762,7 +832,7 @@ export function Homepage({
 
       if (replayedCount > 0) {
         nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
-        const trimmed = nextRecords.slice(0, 120);
+        const trimmed = nextRecords.slice(0, 300);
 
         recordsRef.current = trimmed;
         statsRef.current = nextStats;
@@ -776,6 +846,7 @@ export function Homepage({
         setConsecutiveLosses(nextLosses);
         setLockReason(null);
         persistCurrentSession();
+        pushCompletedToCloud(timeframeRef.current, trimmed);
 
         if (replayedCount >= 2) {
           showToast(`Auto-synced ${replayedCount} missed rounds`);
@@ -784,7 +855,7 @@ export function Homepage({
 
       return replayedCount;
     },
-    [computeStepBet, persistCurrentSession, showToast]
+    [computeStepBet, persistCurrentSession, pushCompletedToCloud, showToast]
   );
 
   // Deterministic 50-Round Cross-Device History Sync:
@@ -912,7 +983,7 @@ export function Homepage({
 
       if (syncedCount > 0) {
         nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
-        const trimmed = nextRecords.slice(0, 120);
+        const trimmed = nextRecords.slice(0, 300);
 
         recordsRef.current = trimmed;
         statsRef.current = nextStats;
@@ -926,11 +997,12 @@ export function Homepage({
         setConsecutiveLosses(nextLosses);
         setLockReason(null);
         persistCurrentSession();
+        pushCompletedToCloud(tf, trimmed);
       }
 
       return syncedCount;
     },
-    [computeStepBet, persistCurrentSession]
+    [computeStepBet, persistCurrentSession, pushCompletedToCloud]
   );
 
   const fetchLotteryFeed = useCallback(async () => {
@@ -1176,6 +1248,82 @@ export function Homepage({
     };
   }, [fetchLotteryFeed]);
 
+  // Firebase Auth listener for Permanent Cloud History
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      cloudUserRef.current = user;
+      setCloudUser(user);
+      if (!user) {
+        cloudSavedPeriodsRef.current = {
+          '30S': new Set<string>(),
+          '1M': new Set<string>(),
+        };
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Real-time Firestore Permanent History subscription for the active timeframe
+  useEffect(() => {
+    if (!cloudUser || !cloudUser.emailVerified) return;
+
+    const activeTf = timeframe;
+    const unsub = subscribePermanentHistory(
+      cloudUser.uid,
+      activeTf,
+      (cloudRecords) => {
+        if (timeframeRef.current !== activeTf) return;
+
+        const cloudPeriodSet = new Set<string>(cloudRecords.map((r) => r.period));
+        cloudSavedPeriodsRef.current[activeTf] = cloudPeriodSet;
+
+        // Authoritative merge: permanent cloud records + any local completed rounds not yet uploaded + active WAIT row
+        const mergedByPeriod = new Map<string, PredictionRecord>();
+        for (const cr of cloudRecords) {
+          mergedByPeriod.set(cr.period, cr);
+        }
+
+        const localToUpload: PredictionRecord[] = [];
+        for (const lr of recordsRef.current) {
+          if (lr.status === 'WAIT') {
+            if (!mergedByPeriod.has(lr.period)) {
+              mergedByPeriod.set(lr.period, lr);
+            }
+          } else if (!mergedByPeriod.has(lr.period)) {
+            mergedByPeriod.set(lr.period, lr);
+            localToUpload.push(lr);
+          }
+        }
+
+        const mergedList = Array.from(mergedByPeriod.values())
+          .sort((a, b) => safeComparePeriodDesc(a.period, b.period))
+          .slice(0, 300);
+
+        const summary = summarizePermanentRecords(mergedList, riskConfigRef.current.maxStreak);
+
+        recordsRef.current = mergedList;
+        statsRef.current = summary.stats;
+        sessionPnLRef.current = summary.sessionPnL;
+        consecutiveLossesRef.current = summary.consecutiveLosses;
+
+        setRecords(mergedList);
+        setStats(summary.stats);
+        setSessionPnL(summary.sessionPnL);
+        setConsecutiveLosses(summary.consecutiveLosses);
+        persistCurrentSession();
+
+        if (localToUpload.length > 0) {
+          pushCompletedToCloud(activeTf, localToUpload);
+        }
+      },
+      () => {
+        showToast('Cloud history sync permission or network error');
+      }
+    );
+
+    return () => unsub();
+  }, [cloudUser, persistCurrentSession, pushCompletedToCloud, showToast, timeframe]);
+
   // Close mobile drawer on Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1367,25 +1515,40 @@ export function Homepage({
     showToast(`Active bet: Step ${nextIdx + 1}/${maxSteps} (${newBet}৳)`);
   };
 
+  const handleConnectCloudHistory = async () => {
+    playSound('click', isMuted);
+    if (cloudConnecting) return;
+    setCloudConnecting(true);
+    try {
+      const user = await signInWithGoogleForHistory();
+      if (user.emailVerified) {
+        showToast(`Permanent Cloud History synced (${user.email ?? 'Google'})`);
+      } else {
+        showToast('Please use a verified Google account for Cloud History');
+      }
+    } catch (err) {
+      const code = (err as { code?: string })?.code ?? '';
+      if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+        showToast('Could not connect Cloud History — please try again');
+      }
+    } finally {
+      setCloudConnecting(false);
+    }
+  };
+
+  const handleDisconnectCloudHistory = async () => {
+    playSound('click', isMuted);
+    try {
+      await signOutCloudHistory();
+      showToast('Signed out of Cloud Sync (your Cloud History remains saved permanently)');
+    } catch {
+      showToast('Failed to sign out of Cloud Sync');
+    }
+  };
+
   const handleClearHistory = () => {
     playSound('click', isMuted);
-    manualClearRef.current[timeframeRef.current] = true;
-    const resetBet = computeStepBet(0, riskConfigRef.current);
-    const activeWait = recordsRef.current
-      .filter((r) => r.status === 'WAIT')
-      .map((r) => ({ ...r, betAmt: resetBet, stepNum: 1 }));
-    recordsRef.current = activeWait;
-    statsRef.current = { win: 0, jack: 0, loss: 0 };
-    sessionPnLRef.current = 0;
-    consecutiveLossesRef.current = 0;
-    lockReasonRef.current = null;
-    setRecords(activeWait);
-    setStats({ win: 0, jack: 0, loss: 0 });
-    setSessionPnL(0);
-    setConsecutiveLosses(0);
-    setLockReason(null);
-    persistCurrentSession();
-    showToast('Session history & P&L reset');
+    showToast('History is permanently locked and cannot be cleared');
   };
 
   const handleToggleEffects = () => {
@@ -1845,6 +2008,16 @@ export function Homepage({
                   void fetchLotteryFeed();
                 }}
                 onClearHistory={handleClearHistory}
+                cloudStatus={
+                  cloudUser?.emailVerified
+                    ? 'connected'
+                    : cloudConnecting
+                      ? 'connecting'
+                      : 'disconnected'
+                }
+                cloudEmail={cloudUser?.email ?? null}
+                onConnectCloud={() => void handleConnectCloudHistory()}
+                onDisconnectCloud={() => void handleDisconnectCloudHistory()}
               />
             </div>
           )}
@@ -1857,6 +2030,16 @@ export function Homepage({
                 void fetchLotteryFeed();
               }}
               onClearHistory={handleClearHistory}
+              cloudStatus={
+                cloudUser?.emailVerified
+                  ? 'connected'
+                  : cloudConnecting
+                    ? 'connecting'
+                    : 'disconnected'
+              }
+              cloudEmail={cloudUser?.email ?? null}
+              onConnectCloud={() => void handleConnectCloudHistory()}
+              onDisconnectCloud={() => void handleDisconnectCloudHistory()}
             />
           )}
 
