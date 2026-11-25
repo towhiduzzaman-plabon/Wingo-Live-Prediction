@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>𝐓 𝐙 𝐏𝐋𝐀𝐁𝐎𝐍 𝐔𝐋𝐓𝐑𝐀 𝐏𝐑𝐎 𝐌𝐀𝐗</title>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@600;700;800&family=Black+Ops+One&family=Share+Tech+Mono&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #0b0e17;
+      --card-bg: #111625;
+      --card-border: #1e263d;
+      --gold: #ffb703;
+      --gold-glow: rgba(255, 183, 3, 0.35);
+      --green: #00e676;
+      --red: #ff3b5c;
+      --cyan: #00f3ff;
+      --purp: #a855f7;
+      --text-muted: #7c88a1;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    input { user-select: text !important; -webkit-user-select: text !important; }
+    body { margin: 0; overflow: hidden; background: #000; font-family: 'Inter', 'Rajdhani', sans-serif; color: #fff; }
+
+    #gameFrame { position: fixed; top: 0; left: 0; width: 100%; height: 100%; border: none; z-index: 1; }
+    #particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+
+    /* Floating Dock */
+    .dock-container { position: fixed; top: 50%; right: 6px; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 99999; }
+    .dock-toggle {
+      width: 68px; height: 68px; border-radius: 50%; cursor: pointer; background: #0b0e17;
+      border: 2px solid var(--gold); box-shadow: 0 0 12px var(--gold-glow);
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+      animation: pulseToggle 2.2s infinite ease-in-out;
+    }
+    .dock-toggle img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    @keyframes pulseToggle { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+
+    .dock-menu { display: flex; flex-direction: column; gap: 6px; height: 0; overflow: hidden; opacity: 0; transform: scaleY(0); transform-origin: top center; transition: 0.35s; }
+    .dock-menu.show { height: auto; opacity: 1; transform: scaleY(1); padding-top: 3px; overflow: visible; }
+    .dock-btn {
+      width: 36px; height: 36px; background: rgba(11, 14, 23, 0.95);
+      border: 1px solid var(--card-border); border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; color: var(--gold); cursor: pointer;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6); transition: 0.25s;
+    }
+    .dock-btn:hover { border-color: var(--gold); transform: scale(1.08); }
+
+    /* Login Modal */
+    #login-modal {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+      width: 260px; padding: 20px 16px; background: var(--bg-dark);
+      border: 1.5px solid var(--gold); border-radius: 14px; z-index: 100000;
+      transition: 0.35s; text-align: center; opacity: 0; pointer-events: none;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.9), 0 0 22px var(--gold-glow);
+    }
+    #login-modal.open { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: all; }
+    .rich-logo {
+      width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 50%;
+      border: 2px solid var(--gold); box-shadow: 0 0 15px var(--gold-glow);
+      overflow: hidden; cursor: pointer;
+    }
+    .rich-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-nm { font-family: 'Orbitron'; font-size: 13px; font-weight: 900; color: var(--gold); letter-spacing: 1px; margin-bottom: 10px; }
+    .lg-inp {
+      width: 100%; padding: 8px; background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 7px; color: #fff; text-align: center; font-family: 'Orbitron';
+      font-size: 11px; font-weight: 700; outline: none; margin-bottom: 8px; transition: 0.25s;
+    }
+    .lg-inp:focus { border-color: var(--gold); box-shadow: 0 0 10px var(--gold-glow); }
+    .lg-btn {
+      width: 100%; padding: 10px; background: linear-gradient(135deg, #ffb703, #fb8500);
+      border: none; border-radius: 7px; color: #000; font-weight: 900;
+      font-family: 'Orbitron'; cursor: pointer; letter-spacing: 1px; font-size: 11px;
+      box-shadow: 0 4px 12px var(--gold-glow);
+    }
+
+    /* Alert Modal */
+    #alert-modal {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+      width: 250px; padding: 16px 14px; background: var(--bg-dark);
+      border: 1.5px solid var(--red); border-radius: 12px; z-index: 300000;
+      text-align: center; opacity: 0; pointer-events: none; transition: 0.3s;
+      box-shadow: 0 0 25px rgba(255, 59, 92, 0.5);
+    }
+    #alert-modal.open { transform: translate(-50%, -50%) scale(1); opacity: 1; pointer-events: all; }
+    @keyframes loadTimer { 0% { width: 100%; } 100% { width: 0%; } }
+
+    /* =========================================================
+       SUPER SLIM COMPACT PANEL DESIGN (260px WIDTH)
+       ========================================================= */
+    .tz-panel {
+      position: fixed; top: 52%; left: 50%; transform: translate(-50%, -50%);
+      width: 260px; background: rgba(11, 14, 23, 0.97);
+      border: 1.5px solid rgba(255, 183, 3, 0.45); border-radius: 12px;
+      padding: 6px; z-index: 10000; display: none;
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.96), 0 0 16px rgba(255, 183, 3, 0.22);
+      touch-action: none; backdrop-filter: blur(8px);
+      animation: panelGlow 4s infinite alternate;
+    }
+    @keyframes panelGlow {
+      0% { border-color: rgba(255, 183, 3, 0.35); box-shadow: 0 12px 38px rgba(0, 0, 0, 0.96), 0 0 12px rgba(255, 183, 3, 0.18); }
+      100% { border-color: rgba(0, 243, 255, 0.5); box-shadow: 0 12px 38px rgba(0, 0, 0, 0.96), 0 0 18px rgba(0, 243, 255, 0.25); }
+    }
+
+    #histPanel {
+      top: 24%;
+      left: 50%;
+      z-index: 10005;
+      border-color: rgba(255, 183, 3, 0.35);
+    }
+
+    /* Top Bar */
+    .sp-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 3.5px; border-bottom: 1px solid var(--card-border);
+      margin-bottom: 3.5px; cursor: move;
+    }
+    .sp-brand { display: flex; align-items: center; gap: 4px; overflow: hidden; }
+    .sp-crown {
+      width: 19px; height: 19px; border-radius: 50%;
+      background: rgba(255, 183, 3, 0.16); border: 1.2px solid var(--gold);
+      display: flex; align-items: center; justify-content: center;
+      color: var(--gold); font-size: 9.5px; flex-shrink: 0;
+      box-shadow: 0 0 6px rgba(255, 183, 3, 0.3);
+    }
+    .sp-title {
+      font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 800;
+      color: var(--gold); letter-spacing: 0.3px; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    .api-dot {
+      width: 5px; height: 5px; border-radius: 50%; background: #555; flex-shrink: 0;
+    }
+    .api-dot.online { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .api-dot.loading { background: var(--gold); animation: pulseDot 0.8s infinite; }
+    .api-dot.offline { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    @keyframes pulseDot { 50% { opacity: 0.3; } }
+
+    .sp-actions { display: flex; align-items: center; gap: 2.5px; flex-shrink: 0; }
+    .sp-icon-btn {
+      width: 21px; height: 21px; border-radius: 5.5px;
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      color: #9ba6c0; display: flex; align-items: center; justify-content: center;
+      font-size: 10px; cursor: pointer; transition: 0.2s;
+    }
+    .sp-icon-btn:hover { border-color: var(--gold); color: #fff; }
+    .sp-icon-btn.tg-btn { color: #38bdf8; border-color: rgba(56, 189, 248, 0.3); }
+    .sp-icon-btn.active-gold {
+      background: var(--gold); color: #000; border-color: var(--gold); font-weight: bold;
+    }
+
+    /* Live Market Status Banner */
+    .market-banner {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 3px 5px; border-radius: 5.5px; margin-bottom: 3.5px;
+      font-size: 8px; font-weight: 800; letter-spacing: 0.1px;
+      border: 1px solid var(--card-border); background: var(--card-bg);
+      transition: 0.3s;
+    }
+    .mb-stable { background: rgba(0, 230, 118, 0.1); border-color: rgba(0, 230, 118, 0.35); color: var(--green); }
+    .mb-violet { background: rgba(168, 85, 247, 0.16); border-color: rgba(168, 85, 247, 0.45); color: #d8b4fe; }
+    .mb-zigzag { background: rgba(255, 183, 3, 0.12); border-color: rgba(255, 183, 3, 0.4); color: var(--gold); }
+    .mb-unstable { background: rgba(255, 59, 92, 0.14); border-color: rgba(255, 59, 92, 0.45); color: var(--red); animation: pulseWarn 1.4s infinite; }
+    @keyframes pulseWarn { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+
+    .auto-badge {
+      padding: 1px 4px; border-radius: 3.5px; font-family: 'Orbitron';
+      font-size: 7px; font-weight: 900; cursor: pointer; flex-shrink: 0;
+      background: rgba(0, 243, 255, 0.15); color: var(--cyan);
+      border: 1px solid rgba(0, 243, 255, 0.4);
+    }
+    .auto-badge.manual { background: rgba(255, 255, 255, 0.08); color: #94a3b8; border-color: #334155; }
+
+    /* Notebook Direct Pair Readout Strip */
+    .notebook-strip {
+      display: flex; justify-content: space-between; align-items: center;
+      background: rgba(255, 183, 3, 0.12); border: 1px solid rgba(255, 183, 3, 0.45);
+      border-radius: 5.5px; padding: 3px 6px; margin-bottom: 3.5px;
+      font-family: 'Orbitron', sans-serif; font-size: 8px; font-weight: 900;
+    }
+    .nb-pair-tag { color: var(--gold); }
+    .nb-res-tag { padding: 1px 5px; border-radius: 3.5px; font-size: 7.5px; }
+    .nb-big { background: rgba(255, 183, 3, 0.22); color: #ffea79; border: 1px solid rgba(255, 183, 3, 0.5); }
+    .nb-small { background: rgba(0, 243, 255, 0.22); color: #5ffbfb; border: 1px solid rgba(0, 243, 255, 0.5); }
+
+    /* Mode Switchers */
+    .mode-switch-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 3.5px;
+      margin-bottom: 3.5px;
+    }
+    .tf-btn {
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 5.5px; padding: 3px 2px; text-align: center;
+      font-family: 'Orbitron', sans-serif; font-size: 7.5px; font-weight: 800;
+      color: #94a3b8; cursor: pointer; transition: 0.2s;
+    }
+    .tf-btn.active {
+      background: rgba(0, 243, 255, 0.16); color: var(--cyan);
+      border-color: rgba(0, 243, 255, 0.5); box-shadow: 0 0 6px rgba(0, 243, 255, 0.2);
+    }
+
+    /* Server Selector Row */
+    .srv-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 3.5px;
+      margin-bottom: 3.5px;
+    }
+    .srv-tab {
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 5.5px; padding: 3px 2px; text-align: center;
+      font-family: 'Orbitron', sans-serif; font-size: 7px; font-weight: 700;
+      color: #a0abc0; cursor: pointer; transition: 0.25s;
+      display: flex; align-items: center; justify-content: center; gap: 2px;
+    }
+    .srv-tab.active {
+      background: var(--gold); color: #000; border-color: var(--gold);
+      box-shadow: 0 0 8px var(--gold-glow); font-weight: 900;
+    }
+
+    /* Stats & Toggle Pill Bar */
+    .stats-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 6.5px; padding: 3px 6px; margin-bottom: 3.5px;
+    }
+    .stat-counters {
+      display: flex; align-items: center; gap: 4px;
+      font-family: 'Orbitron', sans-serif; font-size: 9px; font-weight: 800;
+    }
+    .sc-win { color: var(--green); }
+    .sc-jack { color: var(--gold); display: flex; align-items: center; gap: 1.5px; }
+    .sc-loss { color: var(--red); }
+    .sc-sep { color: #2b3553; font-weight: 400; }
+
+    .mode-pill-btn {
+      background: var(--gold); color: #000; border: none; border-radius: 5.5px;
+      padding: 2.5px 7px; font-family: 'Inter', sans-serif; font-size: 9px;
+      font-weight: 800; cursor: pointer; display: flex; align-items: center; gap: 2.5px;
+      box-shadow: 0 2px 5px var(--gold-glow); transition: 0.2s;
+    }
+    .mode-pill-btn:active { transform: scale(0.95); }
+
+    /* Risk Strip */
+    .risk-strip {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #0e1320; border: 1px solid var(--card-border);
+      border-radius: 6px; padding: 3px 5px; margin-bottom: 3.5px;
+      font-size: 8px; font-weight: 800;
+    }
+    .bet-chip {
+      background: rgba(255, 183, 3, 0.15); color: var(--gold);
+      border: 1px solid rgba(255, 183, 3, 0.4); border-radius: 3.5px;
+      padding: 1px 4px; font-family: 'Orbitron'; font-size: 7.5px;
+    }
+    .pnl-pos { color: var(--green); font-family: 'Orbitron'; }
+    .pnl-neg { color: var(--red); font-family: 'Orbitron'; }
+    .risk-cfg-btn {
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      color: #cbd5e1; border-radius: 3.5px; padding: 1px 4px;
+      font-size: 7.5px; cursor: pointer; font-family: 'Orbitron';
+    }
+    .risk-cfg-btn:hover { border-color: var(--gold); color: var(--gold); }
+
+    /* Session Lock Banner */
+    #session-lock-box {
+      display: none; background: rgba(255, 59, 92, 0.14);
+      border: 1px solid var(--red); border-radius: 8px;
+      padding: 8px 6px; text-align: center; margin-bottom: 3.5px;
+    }
+    #session-lock-box.profit-lock { background: rgba(0, 230, 118, 0.14); border-color: var(--green); }
+
+    /* ================= COMPACT SIGNAL VIEW ================= */
+    .signal-box {
+      background: #0e1320; border: 1px solid var(--card-border);
+      border-radius: 8px; padding: 5px; margin-bottom: 3.5px;
+    }
+    .sig-top {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 3px;
+    }
+    .sig-period { font-family: 'Share Tech Mono', monospace; font-size: 11px; font-weight: 700; color: #e2e8f0; }
+    .sig-sure { font-family: 'Orbitron', sans-serif; font-size: 8px; font-weight: 800; color: var(--gold); display: flex; align-items: center; gap: 2px; }
+    .sig-timer { font-family: 'Share Tech Mono', monospace; font-size: 10.5px; font-weight: 700; color: var(--green); display: flex; align-items: center; gap: 2.5px; }
+
+    /* Progress Bar */
+    .prog-track {
+      width: 100%; height: 2.5px; background: #1e263d; border-radius: 3px;
+      overflow: hidden; margin-bottom: 5px;
+    }
+    .prog-fill {
+      height: 100%; width: 50%; border-radius: 3px;
+      background: linear-gradient(90deg, var(--gold), var(--green));
+      transition: width 0.9s linear;
+    }
+
+    /* 3 Prediction Cards Grid */
+    .pred-cards {
+      display: grid; grid-template-columns: 1.25fr 0.95fr 0.95fr; gap: 4px;
+    }
+    .p-card {
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 6.5px; padding: 4px 2px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .p-card.main-sig {
+      background: linear-gradient(180deg, rgba(255, 183, 3, 0.08), rgba(17, 22, 37, 0.95));
+      border-color: rgba(255, 183, 3, 0.35);
+    }
+    .p-lbl {
+      font-size: 6.8px; font-weight: 800; color: var(--text-muted);
+      letter-spacing: 0.2px; margin-bottom: 1.5px; text-transform: uppercase;
+    }
+    .p-main-val {
+      font-family: 'Orbitron', sans-serif; font-size: 15px; font-weight: 900;
+      color: var(--gold); text-shadow: 0 0 10px var(--gold-glow);
+      line-height: 1.1; margin: 1.5px 0 3px;
+    }
+    .p-main-val.small-txt { color: var(--cyan); text-shadow: 0 0 10px rgba(0, 243, 255, 0.4); font-size: 14px; }
+
+    /* Live Color Prediction Pill inside Signal Card */
+    .color-pill {
+      display: inline-flex; align-items: center; gap: 2.5px;
+      padding: 1px 5px; border-radius: 4px;
+      font-family: 'Orbitron', sans-serif; font-size: 7px; font-weight: 900;
+      letter-spacing: 0.2px;
+    }
+    .cp-green { background: rgba(0, 230, 118, 0.16); color: var(--green); border: 1px solid rgba(0, 230, 118, 0.45); }
+    .cp-red { background: rgba(255, 59, 92, 0.16); color: var(--red); border: 1px solid rgba(255, 59, 92, 0.45); }
+    .cp-violet { background: linear-gradient(90deg, rgba(168, 85, 247, 0.28), rgba(0, 230, 118, 0.2)); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.6); }
+    .cp-dot { width: 4.5px; height: 4.5px; border-radius: 50%; display: inline-block; background: currentColor; }
+
+    /* 3D Glossy Lottery Balls */
+    .lottery-ball {
+      width: 28px; height: 28px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron', sans-serif; font-size: 13.5px; font-weight: 900;
+      color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+      position: relative; box-shadow: inset -2px -2px 5px rgba(0,0,0,0.6), 0 2px 6px rgba(0,0,0,0.6);
+    }
+    .lottery-ball::after {
+      content: ''; position: absolute; top: 2px; left: 4px;
+      width: 7px; height: 3.5px; border-radius: 50%;
+      background: rgba(255, 255, 255, 0.45); transform: rotate(-25deg);
+    }
+    .ball-green { background: radial-gradient(circle at 30% 30%, #38ef7d, #00b09b, #006644); }
+    .ball-red { background: radial-gradient(circle at 30% 30%, #ff6b81, #ff1e42, #800018); }
+    .ball-violet-green { background: linear-gradient(135deg, #00e676 50%, #9d4edd 50%); box-shadow: 0 0 7px rgba(168, 85, 247, 0.6); }
+    .ball-violet-red { background: linear-gradient(135deg, #ff3b5c 50%, #9d4edd 50%); box-shadow: 0 0 7px rgba(168, 85, 247, 0.6); }
+
+    /* Last Result Footer Strip */
+    .last-strip {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 6.5px; padding: 3px 6px; font-size: 9.5px; font-weight: 700;
+    }
+    .ls-left { display: flex; align-items: center; gap: 4px; color: #cbd5e1; }
+    .mini-ball {
+      width: 15px; height: 15px; border-radius: 50%; font-size: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: 'Orbitron'; font-weight: 800; color: #fff;
+    }
+
+    /* ================= SEPARATE HISTORY PANEL VIEW ================= */
+    .hist-controls {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 4px; gap: 3.5px;
+    }
+    .filter-tabs {
+      display: flex; background: var(--card-bg); border: 1px solid var(--card-border);
+      border-radius: 6px; padding: 1.5px; gap: 1.5px; flex: 1;
+    }
+    .f-tab {
+      flex: 1; text-align: center; padding: 2.5px 2px; border-radius: 4px;
+      font-size: 7.5px; font-weight: 800; color: var(--text-muted); cursor: pointer;
+      transition: 0.2s;
+    }
+    .f-tab.active {
+      background: rgba(255, 183, 3, 0.16); color: var(--gold);
+      border: 1px solid rgba(255, 183, 3, 0.35);
+    }
+    .refresh-sq {
+      width: 21px; height: 21px; border-radius: 5px;
+      background: var(--card-bg); border: 1px solid var(--card-border);
+      color: #cbd5e1; display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 9.5px;
+    }
+    .refresh-sq:hover { border-color: var(--gold); color: var(--gold); }
+
+    .hist-table-wrap {
+      background: #0e1320; border: 1px solid var(--card-border);
+      border-radius: 6.5px; overflow: hidden;
+    }
+    .ht-head {
+      display: grid; grid-template-columns: 0.74fr 1.08fr 0.68fr 1.64fr;
+      padding: 4px 5px; background: var(--card-bg);
+      border-bottom: 1px solid var(--card-border);
+      font-size: 8px; font-weight: 700; color: var(--text-muted);
+    }
+    .ht-body {
+      max-height: 125px; overflow-y: auto;
+    }
+    .ht-body::-webkit-scrollbar { width: 2px; }
+    .ht-body::-webkit-scrollbar-thumb { background: #2a3555; border-radius: 4px; }
+
+    .ht-row {
+      display: grid; grid-template-columns: 0.74fr 1.08fr 0.68fr 1.64fr;
+      align-items: center; padding: 3.5px 5px;
+      border-bottom: 1px solid rgba(30, 38, 61, 0.6);
+      font-size: 9px; font-weight: 700;
+    }
+    .ht-row:last-child { border-bottom: none; }
+    .ht-period { font-family: 'Share Tech Mono'; color: #cbd5e1; font-size: 9px; }
+    .ht-pred { font-family: 'Orbitron'; font-size: 8px; display: flex; align-items: center; gap: 2px; }
+    .c-tag { padding: 1px 3px; border-radius: 2.5px; font-size: 7px; font-weight: 900; }
+    .ct-g { background: rgba(0,230,118,0.18); color: var(--green); }
+    .ct-r { background: rgba(255,59,92,0.18); color: var(--red); }
+    .ct-v { background: rgba(168,85,247,0.25); color: #e9d5ff; }
+    .ht-draw { display: flex; align-items: center; gap: 2.5px; font-size: 8.5px; color: #94a3b8; }
+
+    /* Direct Text Status Styles */
+    .st-win { color: var(--green); font-family: 'Orbitron'; font-size: 7.5px; font-weight: 800; text-align: right; white-space: nowrap; }
+    .st-jack-win { color: var(--gold); font-family: 'Orbitron'; font-size: 7.2px; font-weight: 900; text-align: right; white-space: nowrap; text-shadow: 0 0 5px rgba(255,183,3,0.35); }
+    .st-jack-loss { color: #ff9100; font-family: 'Orbitron'; font-size: 7px; font-weight: 900; text-align: right; white-space: nowrap; }
+    .st-loss { color: var(--red); font-family: 'Orbitron'; font-size: 7.5px; font-weight: 800; text-align: right; white-space: nowrap; }
+
+    /* Mini Floating Pill Mode */
+    .tz-panel.micro {
+      width: 155px !important; padding: 4px 6px !important; border-radius: 8px;
+      border-color: var(--gold);
+    }
+    .tz-panel.micro .market-banner,
+    .tz-panel.micro .notebook-strip,
+    .tz-panel.micro .srv-tabs,
+    .tz-panel.micro .stats-bar,
+    .tz-panel.micro .last-strip,
+    .tz-panel.micro .prog-track,
+    .tz-panel.micro .tg-btn,
+    .tz-panel.micro .view-toggle-icon,
+    .tz-panel.micro .close-icon,
+    .tz-panel.micro .mode-switch-row,
+    .tz-panel.micro .risk-strip { display: none !important; }
+    .tz-panel.micro .sp-header { padding-bottom: 2px; margin-bottom: 3px; }
+    .tz-panel.micro .signal-box { padding: 3px; margin-bottom: 0; }
+    .tz-panel.micro .sig-top { margin-bottom: 2px; }
+    .tz-panel.micro .sig-period { font-size: 9.5px; }
+    .tz-panel.micro .sig-sure { display: none; }
+    .tz-panel.micro .sig-timer { font-size: 9.5px; }
+    .tz-panel.micro .pred-cards { grid-template-columns: 1.25fr 1fr; gap: 3px; }
+    .tz-panel.micro .p-card:last-child { display: none; }
+    .tz-panel.micro .p-card { padding: 2px; }
+    .tz-panel.micro .p-lbl { font-size: 6.5px; margin-bottom: 1px; }
+    .tz-panel.micro .p-main-val { font-size: 11px; margin: 0 0 1px; }
+    .tz-panel.micro .color-pill { font-size: 6.5px; padding: 1px 3px; }
+    .tz-panel.micro .lottery-ball { width: 20px; height: 20px; font-size: 9.5px; }
+
+    /* Step Calculator Modal */
+    #step-modal {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 240px; background: var(--bg-dark); border: 1.5px solid var(--gold);
+      border-radius: 10px; padding: 8px; z-index: 200000; display: none;
+      box-shadow: 0 10px 35px rgba(0, 0, 0, 0.9);
+    }
+    .sm-inp {
+      width: 48%; padding: 6px; background: var(--card-bg); border: 1px solid var(--card-border);
+      color: #fff; text-align: center; font-family: 'Orbitron'; font-size: 10px; border-radius: 5px; outline: none;
+    }
+    .sm-btn {
+      width: 100%; padding: 7px; background: var(--gold); color: #000; font-weight: 900;
+      border: none; border-radius: 5px; margin-top: 6px; cursor: pointer; font-family: 'Orbitron'; font-size: 10px;
+    }
+    .sm-list { margin-top: 6px; display: flex; flex-direction: column; gap: 3.5px; max-height: 140px; overflow-y: auto; }
+    .sm-row {
+      display: flex; justify-content: space-between; align-items: center;
+      background: var(--card-bg); padding: 4px 7px; border-left: 3px solid var(--gold); border-radius: 4px;
+    }
+
+    #offline-overlay { display: none; position: fixed; inset: 0; background: #000; z-index: 999999; flex-direction: column; align-items: center; justify-content: center; }
+    #offline-overlay.active { display: flex !important; }
+    #server-toast { position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: var(--gold); color: #000; padding: 3px 10px; border-radius: 20px; font-weight: 800; font-family: 'Orbitron'; font-size: 9px; opacity: 0; transition: 0.4s; z-index: 999999; pointer-events: none; }
+    #server-toast.show { opacity: 1; bottom: 38px; }
+
+    /* =========================================================
+       2-MODE THEME SYSTEM: CRYSTAL TRANSPARENT (DEFAULT) / BLACK
+       ========================================================= */
+    body.theme-transparent .tz-panel,
+    body.theme-transparent #step-modal,
+    body.theme-transparent #risk-modal,
+    body.theme-transparent #login-modal,
+    body.theme-transparent #alert-modal {
+      background: rgba(6, 9, 15, 0.08) !important;
+      backdrop-filter: blur(1.2px) !important;
+      -webkit-backdrop-filter: blur(1.2px) !important;
+      border-color: rgba(255, 183, 3, 0.85) !important;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), 0 0 16px rgba(255, 183, 3, 0.3) !important;
+    }
+    body.theme-transparent .signal-box,
+    body.theme-transparent .hist-table-wrap,
+    body.theme-transparent .risk-strip,
+    body.theme-transparent .notebook-strip {
+      background: rgba(8, 12, 20, 0.06) !important;
+      border-color: rgba(255, 255, 255, 0.25) !important;
+    }
+    body.theme-transparent .p-card,
+    body.theme-transparent .stats-bar,
+    body.theme-transparent .last-strip,
+    body.theme-transparent .srv-tab,
+    body.theme-transparent .tf-btn,
+    body.theme-transparent .filter-tabs,
+    body.theme-transparent .ht-head,
+    body.theme-transparent .sp-icon-btn,
+    body.theme-transparent .refresh-sq,
+    body.theme-transparent .sm-row,
+    body.theme-transparent .sm-inp,
+    body.theme-transparent .lg-inp {
+      background: rgba(12, 17, 28, 0.10) !important;
+      border-color: rgba(255, 255, 255, 0.3) !important;
+    }
+    body.theme-transparent .srv-tab.active {
+      background: var(--gold) !important;
+      color: #000 !important;
+    }
+    body.theme-transparent .tf-btn.active {
+      background: rgba(0, 243, 255, 0.35) !important;
+      color: #ffffff !important;
+      border-color: var(--cyan) !important;
+    }
+    body.theme-transparent .tz-panel,
+    body.theme-transparent .tz-panel *,
+    body.theme-transparent .sp-title,
+    body.theme-transparent .sig-period,
+    body.theme-transparent .ht-period,
+    body.theme-transparent .ls-left,
+    body.theme-transparent #lastBS,
+    body.theme-transparent .p-lbl,
+    body.theme-transparent .ht-head,
+    body.theme-transparent .ht-draw,
+    body.theme-transparent .srv-tab,
+    body.theme-transparent .tf-btn,
+    body.theme-transparent .f-tab,
+    body.theme-transparent .sp-icon-btn,
+    body.theme-transparent .risk-strip,
+    body.theme-transparent .risk-cfg-btn,
+    body.theme-transparent input,
+    body.theme-transparent span {
+      color: #ffffff !important;
+      text-shadow: 0 1px 4px #000000, 0 0 8px #000000, 0 0 12px #000000 !important;
+      font-weight: 900 !important;
+    }
+    body.theme-transparent .srv-tab.active,
+    body.theme-transparent .srv-tab.active *,
+    body.theme-transparent .mode-pill-btn,
+    body.theme-transparent .mode-pill-btn *,
+    body.theme-transparent .sp-icon-btn.active-gold,
+    body.theme-transparent .sp-icon-btn.active-gold *,
+    body.theme-transparent .lg-btn,
+    body.theme-transparent .sm-btn {
+      color: #000000 !important;
+      text-shadow: none !important;
+    }
+    body.theme-transparent .sp-title,
+    body.theme-transparent .sig-sure,
+    body.theme-transparent .p-main-val,
+    body.theme-transparent .sc-jack,
+    body.theme-transparent .bet-chip,
+    body.theme-transparent .f-tab.active,
+    body.theme-transparent .st-jack-win,
+    body.theme-transparent .nb-pair-tag {
+      color: #ffea79 !important;
+      text-shadow: 0 1px 4px #000000, 0 0 10px #000000, 0 0 16px #000000 !important;
+    }
+    body.theme-transparent .p-main-val.small-txt {
+      color: #5ffbfb !important;
+      text-shadow: 0 1px 4px #000000, 0 0 10px #000000, 0 0 16px #000000 !important;
+    }
+    body.theme-transparent .sc-win,
+    body.theme-transparent .sig-timer,
+    body.theme-transparent .pnl-pos,
+    body.theme-transparent .st-win {
+      color: #2eff9c !important;
+      text-shadow: 0 1px 4px #000000, 0 0 10px #000000 !important;
+    }
+    body.theme-transparent .sc-loss,
+    body.theme-transparent .pnl-neg,
+    body.theme-transparent .st-loss {
+      color: #ff5c7c !important;
+      text-shadow: 0 1px 4px #000000, 0 0 10px #000000 !important;
+    }
+
+    body.theme-dark .tz-panel,
+    body.theme-dark #step-modal,
+    body.theme-dark #risk-modal,
+    body.theme-dark #login-modal,
+    body.theme-dark #alert-modal {
+      background: #07090f !important;
+      backdrop-filter: none !important;
+      border-color: rgba(255, 183, 3, 0.5) !important;
+    }
+    body.theme-dark .signal-box,
+    body.theme-dark .hist-table-wrap,
+    body.theme-dark .risk-strip,
+    body.theme-dark .notebook-strip {
+      background: #0c101b !important;
+    }
+    body.theme-dark .p-card,
+    body.theme-dark .stats-bar,
+    body.theme-dark .last-strip,
+    body.theme-dark .srv-tab,
+    body.theme-dark .tf-btn,
+    body.theme-dark .filter-tabs,
+    body.theme-dark .ht-head,
+    body.theme-dark .sp-icon-btn,
+    body.theme-dark .refresh-sq,
+    body.theme-dark .sm-row,
+    body.theme-dark .sm-inp,
+    body.theme-dark .lg-inp {
+      background: #121827 !important;
+    }
+  </style>
+</head>
+<body class="theme-transparent">
+  <iframe id="gameFrame" src="https://hgnice.bet/#/register?invitationCode=31465449922"></iframe>
+  <canvas id="particles"></canvas>
+
+  <div id="offline-overlay">
+    <i class="fas fa-satellite-dish" style="font-size:38px;color:var(--red);margin-bottom:8px;"></i>
+    <div style="font-family:'Orbitron';font-size:16px;color:var(--red);font-weight:900;">NO CONNECTION</div>
+  </div>
+  <div id="server-toast">CONNECTED</div>
+
+  <!-- Floating Dock -->
+  <div class="dock-container">
+    <div class="dock-toggle" onclick="toggleDock()">
+      <img src="https://i.ibb.co.com/fVQ11CGS/Gemini-Generated-Image-azyipjazyipjazyi.png" alt="Logo">
+    </div>
+    <div class="dock-menu" id="dockMenu">
+      <div class="dock-btn" id="btn-login" onclick="openLogin()"><i class="fas fa-fingerprint" style="color:var(--gold)"></i></div>
+      <div id="app-btns" style="display:none; flex-direction:column; gap:6px;">
+        <div class="dock-btn" onclick="togglePanel('pred')" title="Signal Panel"><i class="fas fa-crown"></i></div>
+        <div class="dock-btn" onclick="toggleHistoryPanel()" title="History Panel"><i class="fas fa-history" style="color:var(--gold)"></i></div>
+        <div class="dock-btn" onclick="togglePanel('step-modal')" title="Step Calculator"><i class="fas fa-calculator" style="color:var(--cyan)"></i></div>
+        <div class="dock-btn" onclick="nextDomain()" title="Telegram"><i class="fab fa-telegram-plane" style="color:#38bdf8"></i></div>
+        <div class="dock-btn" onclick="toggleMute()" id="btnMute" title="Mute/Unmute"><i class="fas fa-volume-up" style="color:var(--green)"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Login Modal -->
+  <div id="login-modal">
+    <div class="rich-logo" onclick="window.open('https://t.me/TZPLABON', '_blank')">
+      <img src="https://i.ibb.co.com/fVQ11CGS/Gemini-Generated-Image-azyipjazyipjazyi.png" alt="Logo">
+    </div>
+    <div class="brand-nm">𝐓 𝐙 𝐏𝐋𝐀𝐁𝐎𝐍 𝐕𝐈𝐏</div>
+    <input type="password" id="pass" class="lg-inp" placeholder="VIP PASSWORD">
+    <button class="lg-btn" onclick="login()">UNLOCK TZ PLABON API</button>
+    <div style="margin-top:8px; font-size:9.5px; font-family:'Orbitron';">
+      <a href="https://t.me/TZPLABON" target="_blank" style="color:var(--gold); text-decoration:none;">
+        <i class="fab fa-telegram-plane"></i> JOIN @TZPLABON
+      </a>
+    </div>
+  </div>
+
+  <!-- Wrong Password Notice Modal -->
+  <div id="alert-modal">
+    <i class="fas fa-exclamation-triangle" style="font-size: 25px; color: var(--gold); margin-bottom: 5px;"></i>
+    <div style="font-family: 'Orbitron'; font-size: 12px; color: var(--red); font-weight:900; margin-bottom: 4px;">⚠️ সতর্কবার্তা! ⚠️</div>
+    <div style="font-size: 11px; color: #fff; margin-bottom: 8px; line-height: 1.3;">ভুল পাসওয়ার্ড দিয়েছেন! আসিফ ভাইয়ের সাথে কথা বলুন 🚨</div>
+    <div style="width: 100%; height: 2.5px; background: #222; border-radius: 2px; overflow: hidden;">
+      <div style="width: 100%; height: 100%; background: var(--gold); animation: loadTimer 1s linear forwards;"></div>
+    </div>
+  </div>
+
+  <!-- Step Calculator Modal -->
+  <div id="step-modal">
+    <div class="sp-header" id="h-step">
+      <div class="sp-brand">
+        <div class="sp-crown"><i class="fas fa-calculator"></i></div>
+        <span class="sp-title">TZ PLABON PLANNER</span>
+      </div>
+      <div class="sp-actions">
+        <div class="sp-icon-btn" onclick="closePanel('step-modal')"><i class="fas fa-times"></i></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;">
+      <input type="number" id="scap" class="sm-inp" value="1000" placeholder="CAPITAL">
+      <input type="number" id="sstep" class="sm-inp" value="7" placeholder="STEPS">
+    </div>
+    <button class="sm-btn" onclick="calcSteps()">GENERATE PLAN</button>
+    <div class="sm-list" id="sList"></div>
+  </div>
+
+  <!-- Risk & Stop-Loss Settings Modal -->
+  <div id="risk-modal" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:240px;background:var(--bg-dark);border:1.5px solid var(--cyan);border-radius:10px;padding:8px;z-index:200000;display:none;box-shadow:0 10px 35px rgba(0,0,0,0.9);">
+    <div class="sp-header">
+      <div class="sp-brand">
+        <div class="sp-crown" style="border-color:var(--cyan);color:var(--cyan);"><i class="fas fa-shield-alt"></i></div>
+        <span class="sp-title" style="color:var(--cyan);">RISK GUARD & LIMITS</span>
+      </div>
+      <div class="sp-actions">
+        <div class="sp-icon-btn" onclick="closePanel('risk-modal')"><i class="fas fa-times"></i></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:5px;font-size:8.5px;color:#94a3b8;font-family:'Orbitron';">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span>BASE BET (৳):</span>
+        <input type="number" id="inpBaseBet" class="sm-inp" style="width:85px;padding:4px;" value="10">
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span>TARGET PROFIT (৳):</span>
+        <input type="number" id="inpTakeProfit" class="sm-inp" style="width:85px;padding:4px;" value="500">
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span>STOP LOSS (৳):</span>
+        <input type="number" id="inpStopLoss" class="sm-inp" style="width:85px;padding:4px;" value="500">
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span>MAX LOSS STREAK:</span>
+        <input type="number" id="inpMaxStreak" class="sm-inp" style="width:85px;padding:4px;" value="6">
+      </div>
+    </div>
+    <button class="sm-btn" style="background:var(--cyan);" onclick="saveRiskSettings()">SAVE & RESET</button>
+  </div>
+
+  <!-- MAIN TZ PLABON API SERVER PANEL -->
+  <div id="MAIN_APP" style="display:none;">
+    <!-- PANEL 1: COMPACT SIGNAL PANEL -->
+    <div id="pred" class="tz-panel" style="display:block;" onmousedown="bringToFront('pred')" ontouchstart="bringToFront('pred')">
+      <div class="sp-header" id="h1">
+        <div class="sp-brand">
+          <div class="sp-crown"><i class="fas fa-crown"></i></div>
+          <span class="sp-title">TZ PLABON API</span>
+          <span id="apiDot" class="api-dot loading"></span>
+        </div>
+        <div class="sp-actions">
+          <div class="sp-icon-btn tg-btn" onclick="nextDomain()" title="Telegram"><i class="fab fa-telegram-plane"></i></div>
+          <div class="sp-icon-btn" onclick="forceAnalyze()" title="AI Recalculate"><i class="fas fa-sparkles"></i></div>
+          <div class="sp-icon-btn" id="themeBtnPred" onclick="cyclePanelTheme()" title="Switch Theme (Transparent / Black)"><i class="fas fa-adjust"></i></div>
+          <div class="sp-icon-btn view-toggle-icon" id="topHistIcon" onclick="toggleHistoryPanel()" title="Open History Panel"><i class="fas fa-history"></i></div>
+          <div class="sp-icon-btn" onclick="toggleMini()" title="Minimize"><i class="fas fa-compress-alt"></i></div>
+          <div class="sp-icon-btn close-icon" onclick="closePanel('pred')" title="Close"><i class="fas fa-times"></i></div>
+        </div>
+      </div>
+
+      <div class="market-banner mb-stable" id="marketBanner">
+        <span id="marketStatusText"><i class="fas fa-shield-alt"></i> MARKET: NOTEBOOK LOCKED</span>
+        <span class="auto-badge" id="autoSwitchBtn" onclick="toggleAutoPilot()" title="Toggle Auto-Pilot Engine">AUTO: ON</span>
+      </div>
+
+      <!-- DIRECT NOTEBOOK SHEET FORMULA READOUT (e.g. KHATA: 2/3 = BIG) -->
+      <div class="notebook-strip" id="notebookStrip">
+        <span class="nb-pair-tag" id="nbPairText"><i class="fas fa-book"></i> KHATA: 2/3 = BIG</span>
+        <span class="nb-res-tag nb-big" id="nbBadge">SHEET MATCH</span>
+      </div>
+
+      <div class="mode-switch-row">
+        <div class="tf-btn active" id="tf-30S" onclick="switchTimeframe('30S')"><i class="fas fa-bolt"></i> WINGO 30S</div>
+        <div class="tf-btn" id="tf-1M" onclick="switchTimeframe('1M')"><i class="fas fa-clock"></i> WINGO 1MIN</div>
+      </div>
+
+      <div class="mode-switch-row">
+        <div class="tf-btn active" id="site-hgnice" onclick="switchSite('hgnice')"><i class="fas fa-globe"></i> HGNICE</div>
+        <div class="tf-btn" id="site-dkwin" onclick="switchSite('dkwin')"><i class="fas fa-globe"></i> DKWIN</div>
+      </div>
+
+      <div class="srv-tabs">
+        <div class="srv-tab active" id="tab-S1" onclick="selectServer('S1', true)"><i class="fas fa-server"></i> PLABON S1</div>
+        <div class="srv-tab" id="tab-S2" onclick="selectServer('S2', true)"><i class="fas fa-dragon"></i> DRAGON S2</div>
+        <div class="srv-tab" id="tab-S3" onclick="selectServer('S3', true)"><i class="fas fa-crosshairs"></i> SNIPER S3</div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-counters">
+          <span class="sc-win">W:<span id="cntWin">0</span></span>
+          <span class="sc-sep">|</span>
+          <span class="sc-jack">JP:<span id="cntJack">0</span></span>
+          <span class="sc-sep">|</span>
+          <span class="sc-loss">L:<span id="cntLoss">0</span></span>
+        </div>
+        <button class="mode-pill-btn" id="modePillBtn" onclick="toggleHistoryPanel()">
+          <i class="fas fa-history"></i> History
+        </button>
+      </div>
+
+      <div class="risk-strip">
+        <span class="bet-chip" id="nextBetDisp">BET: 10৳</span>
+        <span>P&L: <b id="pnlDisp" class="pnl-pos">+0৳</b></span>
+        <button class="risk-cfg-btn" onclick="togglePanel('risk-modal')"><i class="fas fa-sliders-h"></i> LIMIT</button>
+      </div>
+
+      <div id="session-lock-box">
+        <div id="lockTitle" style="font-family:'Orbitron';font-size:9.5px;font-weight:900;color:var(--red);margin-bottom:2px;">STOP-LOSS LIMIT REACHED</div>
+        <div id="lockDesc" style="font-size:8px;color:#e2e8f0;margin-bottom:5px;">Session locked to protect your balance.</div>
+        <button class="mode-pill-btn" style="margin:0 auto;font-size:8px;" onclick="unlockNewSession()">START NEW SESSION</button>
+      </div>
+
+      <div id="signalView">
+        <div class="signal-box">
+          <div class="sig-top">
+            <span class="sig-period" id="pDisp">#-----</span>
+            <span class="sig-sure"><i class="fas fa-fire"></i> <span id="surePct">99%</span> SURE</span>
+            <span class="sig-timer"><span id="cd">00:30s</span> <i class="fas fa-sync-alt" style="font-size:8.5px;cursor:pointer;" onclick="fetchAPI()"></i></span>
+          </div>
+
+          <div class="prog-track">
+            <div class="prog-fill" id="progBar"></div>
+          </div>
+
+          <div class="pred-cards">
+            <!-- Left Card: Main Size + Explicit Color (RED / GREEN / VIOLET) -->
+            <div class="p-card main-sig">
+              <div class="p-lbl">SIGNAL & COLOR</div>
+              <div class="p-main-val" id="rBS">BIG</div>
+              <div class="color-pill cp-green" id="rColBadge"><span class="cp-dot"></span> <span id="rColText">GREEN</span></div>
+            </div>
+
+            <!-- Middle Card: Primary Jackpot Number -->
+            <div class="p-card">
+              <div class="p-lbl" id="lblMainNum">BIG 99%</div>
+              <div class="lottery-ball ball-green" id="ballMain">7</div>
+            </div>
+
+            <!-- Right Card: Opposite / Backup Jackpot Number -->
+            <div class="p-card">
+              <div class="p-lbl" id="lblOppNum">OPP (S)</div>
+              <div class="lottery-ball ball-red" id="ballOpp">2</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="last-strip">
+          <div class="ls-left">
+            <span id="lastP">#----</span>
+            <span class="mini-ball ball-red" id="lastBall">6</span>
+            <span id="lastBS" style="color:#fff;">BIG</span>
+          </div>
+          <span id="lastStatus" style="color:var(--green); font-family:'Orbitron'; font-size:8.5px; font-weight:900;">Win</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL 2: COMPACT SEPARATE FLOATING HISTORY PANEL -->
+    <div id="histPanel" class="tz-panel" style="display:none;" onmousedown="bringToFront('histPanel')" ontouchstart="bringToFront('histPanel')">
+      <div class="sp-header" id="h-hist">
+        <div class="sp-brand">
+          <div class="sp-crown"><i class="fas fa-history"></i></div>
+          <span class="sp-title">TZ PLABON HISTORY</span>
+        </div>
+        <div class="sp-actions">
+          <div class="sp-icon-btn tg-btn" onclick="nextDomain()" title="Telegram"><i class="fab fa-telegram-plane"></i></div>
+          <div class="sp-icon-btn" id="themeBtnHist" onclick="cyclePanelTheme()" title="Switch Theme (Transparent / Black)"><i class="fas fa-adjust"></i></div>
+          <div class="sp-icon-btn active-gold" onclick="toggleHistoryPanel()" title="Active History"><i class="fas fa-history"></i></div>
+          <div class="sp-icon-btn" onclick="closeHistoryPanel()" title="Close History"><i class="fas fa-times"></i></div>
+        </div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-counters">
+          <span class="sc-win">W:<span id="hCntWin">0</span></span>
+          <span class="sc-sep">|</span>
+          <span class="sc-jack">JP:<span id="hCntJack">0</span></span>
+          <span class="sc-sep">|</span>
+          <span class="sc-loss">L:<span id="hCntLoss">0</span></span>
+        </div>
+        <button class="mode-pill-btn" onclick="focusSignalPanel()">
+          <i class="fas fa-crosshairs"></i> Signal
+        </button>
+      </div>
+
+      <div class="hist-controls">
+        <div class="filter-tabs">
+          <div class="f-tab active" onclick="setFilter('ALL', this)">ALL</div>
+          <div class="f-tab" onclick="setFilter('WIN', this)">WIN</div>
+          <div class="f-tab" onclick="setFilter('JACKPOT', this)">JACKPOT</div>
+          <div class="f-tab" onclick="setFilter('LOSS', this)">LOSS</div>
+        </div>
+        <div class="refresh-sq" onclick="fetchAPI()" title="Refresh"><i class="fas fa-redo-alt"></i></div>
+      </div>
+
+      <div class="hist-table-wrap">
+        <div class="ht-head">
+          <span>Period</span>
+          <span>Pred</span>
+          <span>Draw</span>
+          <span style="text-align:right;">Status</span>
+        </div>
+        <div class="ht-body" id="hTableBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let isLoggedIn = false;
+    let currentServer = 'S1';
+    let isAutoPilot = true;
+    let currentFilter = 'ALL';
+    let isMicro = false;
+    let isMuted = false;
+
+    let curP = "0";
+    let activePred = null;
+    let predRecords = [];
+    let stats = { win: 0, jack: 0, loss: 0 };
+    let recoveryStage = 0;
+    let lastUsedPair = { main: -1, opp: -1 };
+
+    let gameTimeframe = '30S';
+    const API_MAP = {
+      '30S': [
+        "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=",
+        "https://corsproxy.io/?https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=",
+        "https://api.allorigins.win/raw?url=https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t="
+      ],
+      '1M': [
+        "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=",
+        "https://corsproxy.io/?https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=",
+        "https://api.allorigins.win/raw?url=https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t="
+      ]
+    };
+    let apiIndex = 0;
+
+    let riskConfig = {
+      baseBet: 10,
+      takeProfit: 500,
+      stopLoss: 500,
+      maxStreak: 6
+    };
+    let sessionPnL = 0;
+    let consecutiveLosses = 0;
+    let isSessionLocked = false;
+
+    function getCurrentStepBet() {
+      const stepIdx = Math.min(consecutiveLosses, Math.max(0, riskConfig.maxStreak - 1));
+      return Math.round(riskConfig.baseBet * Math.pow(2.1, stepIdx));
+    }
+
+    function updateRiskUI() {
+      const nextBet = getCurrentStepBet();
+      document.getElementById('nextBetDisp').innerText = `BET: ${nextBet}৳`;
+      const pnlEl = document.getElementById('pnlDisp');
+      pnlEl.innerText = `${sessionPnL >= 0 ? '+' : ''}${Math.round(sessionPnL)}৳`;
+      pnlEl.className = sessionPnL >= 0 ? 'pnl-pos' : 'pnl-neg';
+    }
+
+    function checkSessionLimits() {
+      const lockBox = document.getElementById('session-lock-box');
+      const sigView = document.getElementById('signalView');
+      const titleEl = document.getElementById('lockTitle');
+      const descEl = document.getElementById('lockDesc');
+
+      if (sessionPnL >= riskConfig.takeProfit) {
+        isSessionLocked = true;
+        lockBox.className = 'profit-lock';
+        lockBox.style.display = 'block';
+        sigView.style.display = 'none';
+        titleEl.style.color = 'var(--green)';
+        titleEl.innerText = `TARGET HIT (+${Math.round(sessionPnL)}৳)`;
+        descEl.innerText = 'Profit target reached! Lock your profit and stop.';
+        play('s-win');
+      } else if (sessionPnL <= -Math.abs(riskConfig.stopLoss) || consecutiveLosses >= riskConfig.maxStreak) {
+        isSessionLocked = true;
+        lockBox.className = '';
+        lockBox.style.display = 'block';
+        sigView.style.display = 'none';
+        titleEl.style.color = 'var(--red)';
+        titleEl.innerText = consecutiveLosses >= riskConfig.maxStreak
+          ? `MAX ${riskConfig.maxStreak}-STEP LOSS LIMIT`
+          : `STOP-LOSS HIT (${Math.round(sessionPnL)}৳)`;
+        descEl.innerText = 'Session paused automatically to prevent further loss.';
+        play('s-warn');
+      }
+    }
+
+    function unlockNewSession() {
+      play('s-click');
+      sessionPnL = 0;
+      consecutiveLosses = 0;
+      recoveryStage = 0;
+      isSessionLocked = false;
+      document.getElementById('session-lock-box').style.display = 'none';
+      document.getElementById('signalView').style.display = 'block';
+      updateRiskUI();
+      forceAnalyze();
+    }
+
+    function saveRiskSettings() {
+      play('s-click');
+      riskConfig.baseBet = Math.max(1, parseFloat(document.getElementById('inpBaseBet').value) || 10);
+      riskConfig.takeProfit = Math.max(10, parseFloat(document.getElementById('inpTakeProfit').value) || 500);
+      riskConfig.stopLoss = Math.max(10, parseFloat(document.getElementById('inpStopLoss').value) || 500);
+      riskConfig.maxStreak = Math.max(1, Math.min(10, parseInt(document.getElementById('inpMaxStreak').value) || 6));
+      closePanel('risk-modal');
+      unlockNewSession();
+      showToast("RISK LIMITS UPDATED");
+    }
+
+    function switchSite(siteKey) {
+      play('s-click');
+      const frame = document.getElementById('gameFrame');
+      const btnHg = document.getElementById('site-hgnice');
+      const btnDk = document.getElementById('site-dkwin');
+
+      if (siteKey === 'hgnice') {
+        frame.src = "https://hgnice.bet/#/register?invitationCode=31465449922";
+        btnHg.classList.add('active');
+        btnDk.classList.remove('active');
+        showToast("SWITCHED TO HGNICE");
+      } else {
+        frame.src = "https://dkwin0.com/#/register?invitationCode=25862575287";
+        btnDk.classList.add('active');
+        btnHg.classList.remove('active');
+        showToast("SWITCHED TO DKWIN");
+      }
+    }
+
+    function switchTimeframe(tf) {
+      if (gameTimeframe === tf) return;
+      play('s-click');
+      gameTimeframe = tf;
+      document.getElementById('tf-30S').classList.toggle('active', tf === '30S');
+      document.getElementById('tf-1M').classList.toggle('active', tf === '1M');
+      curP = "0";
+      cachedHistory = [];
+      predRecords = [];
+      recoveryStage = 0;
+      consecutiveLosses = 0;
+      showToast(`SWITCHED TO WINGO ${tf}`);
+      tickClockAndSync();
+      fetchAPI();
+    }
+
+    // =========================================================
+    // EXACT 100-CELL NOTEBOOK SHEET MATRIX (Top/Bottom = B or S)
+    // =========================================================
+    const NOTEBOOK_MATRIX_BS = {
+      "1/1": "S", "2/1": "B", "3/1": "B", "4/1": "B", "5/1": "B", "6/1": "S", "7/1": "B", "8/1": "S", "9/1": "S", "0/1": "B",
+      "1/2": "S", "2/2": "B", "3/2": "B", "4/2": "B", "5/2": "S", "6/2": "S", "7/2": "B", "8/2": "B", "9/2": "S", "0/2": "S",
+      "1/3": "S", "2/3": "B", "3/3": "B", "4/3": "B", "5/3": "S", "6/3": "B", "7/3": "S", "8/3": "B", "9/3": "B", "0/3": "B",
+      "1/4": "B", "2/4": "S", "3/4": "S", "4/4": "S", "5/4": "B", "6/4": "S", "7/4": "S", "8/4": "B", "9/4": "B", "0/4": "S",
+      "1/5": "S", "2/5": "B", "3/5": "S", "4/5": "B", "5/5": "S", "6/5": "B", "7/5": "B", "8/5": "B", "9/5": "B", "0/5": "S",
+      "1/6": "B", "2/6": "S", "3/6": "S", "4/6": "S", "5/6": "S", "6/6": "B", "7/6": "B", "8/6": "S", "9/6": "B", "0/6": "B",
+      "1/7": "B", "2/7": "B", "3/7": "B", "4/7": "B", "5/7": "S", "6/7": "S", "7/7": "B", "8/7": "B", "9/7": "S", "0/7": "S",
+      "1/8": "S", "2/8": "S", "3/8": "S", "4/8": "S", "5/8": "B", "6/8": "S", "7/8": "S", "8/8": "B", "9/8": "B", "0/8": "S",
+      "1/9": "S", "2/9": "S", "3/9": "S", "4/9": "S", "5/9": "B", "6/9": "S", "7/9": "S", "8/9": "S", "9/9": "S", "0/9": "B",
+      "1/0": "B", "2/0": "S", "3/0": "B", "4/0": "B", "5/0": "S", "6/0": "B", "7/0": "B", "8/0": "S", "9/0": "S", "0/0": "B"
+    };
+
+    const NOTEBOOK_CIRCLED_ANCHORS = new Set([
+      "2/2", "8/3", "3/4", "2/6", "5/6", "6/6", "3/8", "4/8", "5/9", "1/0"
+    ]);
+
+    function evaluateNotebookMatrix(nums) {
+      // Latest draw is top (nums[0]), previous draw below it is bottom (nums[1]) -> e.g. 9 on top, 5 below = 9/5
+      const topNum = nums[0];
+      const bottomNum = nums[1];
+      const pairKey = `${topNum}/${bottomNum}`;
+
+      const exactLetter = NOTEBOOK_MATRIX_BS[pairKey] || (topNum >= 5 ? "B" : "S");
+      const exactSide = exactLetter === "B" ? "BIG" : "SMALL";
+      const isCircledAnchor = NOTEBOOK_CIRCLED_ANCHORS.has(pairKey);
+
+      return {
+        pairKey,
+        exactLetter,
+        exactSide,
+        isCircledAnchor
+      };
+    }
+
+    // =========================================================
+    // FULL 300-PATTERN MASTER MATRIX DATABASE
+    // =========================================================
+    const RAW_300_PATTERNS = [
+      "SB","BS","SBS","BSB","SBSB","BSBS","SBSBS","BSBSB","SBSBSB","BSBSBS",
+      "SBSBSBS","BSBSBSB","SBSBSBSB","BSBSBSBS","SBSBSBSBS","BSBSBSBSB","SBSBSBSBSB","BSBSBSBSBS","SBSBSBSBSBS","BSBSBSBSBSB",
+      "SSBB","BBSS","SSB","BBS","SSBSSB","BBSBBS","SSBBSS","BBSSBB","SSBBSSBB","BBSSBBSS",
+      "SSBSBB","BBSBSS","SBBSS","BSSBB","SSBBB","BBSSS","SSSBB","BBBSS","SSBBS","BBSSB",
+      "SSS","BBB","SSSB","BBBS","SSSBB","BBBSS","SSSBBB","BBBSSS","SSSBSSS","BBBSBBB",
+      "SSSBS","BBBSB","SBSSS","BSBBB","SSBSSS","BBSBBB","SSSSB","BBBBS","SSSSBB","BBBBSS",
+      "SSSS","BBBB","SSSSB","BBBBS","SSSSBB","BBBBSS","SSSSBBB","BBBBSSS","SSSSBBBB","BBBBSSSS",
+      "SSSSBS","BBBBSB","SBSSSS","BSBBBB","SSSBSSSS","BBBSBBBB","SSBSSSS","BBSBBBB","SSSSSB","BBBBBS",
+      "SSSSS","BBBBB","SSSSSB","BBBBBS","SSSSSBB","BBBBBSS","SSSSSBBB","BBBBBSSS","SSSSSBS","BBBBBSB",
+      "SBSSSSS","BSBBBBB","SSBSSSSS","BBSBBBBB","SSSSBSS","BBBBSBB","SSSSSSB","BBBBBBS","SSSSSSBB","BBBBBBSS",
+      "SSB","BBS","SSBSSB","BBSBBS","SSBSSBSSB","BBSBBSBBS","SSSBSSSB","BBBSBBBS","SSBBSSB","BBSSBBS",
+      "SSSBBS","BBBSSB","SBB","BSS","SBBSBB","BSSBSS","SBBSBBSBB","BSSBSSBSS","SSBBBSSBBB","BBSSSBBSSS",
+      "SBSS","BSBB","SBSSB","BSBBS","SBSSBS","BSBBSB","SBBSS","BSSBB","SBBSSB","BSSBBS",
+      "SBSSBBS","BSBBSSB","SBBBS","BSSSB","SBBBSB","BSSSBS","SBSSSB","BSBBBS","SBBSBS","BSSBBS",
+      "SBS","BSB","SBBS","BSSB","SSBBS","BBSSB","SBSBS","BSBSB","SSBSS","BBSBB",
+      "SBBBS","BSSSB","SSBBSS","BBSSBB","SBSSBS","BSBBSB","SSBSBSS","BBSBSBB","SBBSSBBS","BSSBBSBB",
+      "SSBSB","BBSBS","SBBSB","BSSBS","SSBBSB","BBSSBS","SBSSBB","BSBBSS","SSBSBB","BBSBSS",
+      "SBBSSB","BSSBBS","SSBSSBB","BBSBBSS","SBSBBSS","BSBSSBB","SSBBSBS","BBSSBSB","SBSSBSB","BSBBSBS",
+      "SBBSB","BSSBS","SBSSB","BSBBS","SSBSB","BBSBS","SBBSS","BSSBB","SSBBSB","BBSSBS",
+      "SBSBBS","BSBSSB","SBBSBB","BSSBSS","SSBSBS","BBSBSB","SBSSBBS","BSBBSSB","SSBBSBB","BBSSBSS",
+      "SSB","SSSB","SSBS","SSSBS","SSBBS","SSSBBS","SSBSS","SSSBSS","SSSSBS","SSBSB",
+      "SSBBBS","SSSBBBS","SSBSSB","SSSBSB","SSSSBBS","SSBSSSB","SSSBSSB","SSBBSSS","SSSSBSB","SSBSBSS",
+      "BBS","BBBS","BBSB","BBBSB","BBSSB","BBBSSB","BBSBB","BBBSBB","BBBBSB","BBSBS",
+      "BBSSSB","BBBSSSB","BBSBBS","BBBSBS","BBBBSSB","BBSBBBS","BBBSBBS","BBSSBBB","BBBBSBS","BBSBSBB",
+      "SSSBS","SSSBSS","SSSSBS","SSBSSS","SSBSBS","SSSBBS","SSBBSSS","SSSBSBS","SSBSSBS","SSSSBBS",
+      "SSBSBBS","SSSBBSB","SSBBSBS","SSSBSSB","SSBSSSB","SSSSBSSB","SSBBSSBS","SSSBSBBS","SSBSBSSB","SSSBBSBB",
+      "BBBSB","BBBSBB","BBBBSB","BBSBBB","BBSBSB","BBBSSB","BBSSBBB","BBBSBSB","BBSBBSB","BBBBSSB",
+      "BBSBSSB","BBBSSBS","BBSSBSB","BBBSBBS","BBSBBBS","BBBBSBBS","BBSSBBSB","BBBSBSSB","BBSBSBBS","BBBSSBBS",
+      "SBSSBB","BSBBSS","SBBSSB","BSSBBS","SSBSBB","BBSBSS","SBSBBS","BSBSSB","SSBBBS","BBSSSB",
+      "SBBBSS","BSSSBB","SBSSSBB","BSBBBSS","SSBSBBS","BBSBSSB","SBBSBSS","BSSBBSB","SSBBSBS","BBSSBSB"
+    ];
+
+    function getPatternCategoryName(id) {
+      if (id <= 20) return "ZIG-ZAG";
+      if (id <= 40) return "DOUBLE-PAIR";
+      if (id <= 60) return "TRIPLE-BLOCK";
+      if (id <= 80) return "QUAD-BLOCK";
+      if (id <= 100) return "DRAGON-STREAK";
+      if (id <= 120) return "STAIRCASE";
+      if (id <= 140) return "REV-STAIR";
+      if (id <= 160) return "MIRROR-SYNC";
+      if (id <= 180) return "WAVE-FLOW";
+      if (id <= 200) return "SWITCHBACK";
+      if (id <= 220) return "SMALL-DOM";
+      if (id <= 240) return "BIG-DOM";
+      if (id <= 260) return "SMALL-BREAK";
+      if (id <= 280) return "BIG-BREAK";
+      return "MIXED-CYCLE";
+    }
+
+    function isBigNum(n) { return parseInt(n) >= 5; }
+
+    function match300PatternsOnLast10(numsSlice) {
+      const last10Nums = numsSlice.slice(0, 10);
+      const chrono10 = [...last10Nums].reverse().map(n => isBigNum(n) ? 'B' : 'S');
+      let voteB = 0;
+      let voteS = 0;
+      let topMatch = { id: 1, cat: 'ZIG-ZAG', next: 'B', weight: 0, len: 0 };
+
+      for (let i = 0; i < RAW_300_PATTERNS.length; i++) {
+        const pat = RAW_300_PATTERNS[i];
+        if (pat.length < 3) continue;
+        const prefix = pat.slice(0, -1);
+        const nextPred = pat.slice(-1);
+
+        if (chrono10.join('').endsWith(prefix)) {
+          let w = Math.pow(prefix.length, 3.5);
+          if (nextPred === 'B') voteB += w;
+          else voteS += w;
+
+          if (w > topMatch.weight) {
+            topMatch = { id: i + 1, cat: getPatternCategoryName(i + 1), next: nextPred, weight: w, len: prefix.length };
+          }
+        }
+      }
+
+      const winningSide = voteB >= voteS ? "BIG" : "SMALL";
+      return {
+        predBS: winningSide,
+        patId: topMatch.id,
+        patCat: topMatch.cat
+      };
+    }
+
+    // =========================================================
+    // AUDIO & WAKE LOCK
+    // =========================================================
+    let audioCtx = null;
+    let silentKeepAliveStarted = false;
+    let wakeLock = null;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function startSilentAudioKeepAlive() {
+      if (silentKeepAliveStarted) return;
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1, ctx.currentTime);
+        gain.gain.setValueAtTime(0.00001, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        silentKeepAliveStarted = true;
+      } catch (e) {}
+    }
+
+    async function requestScreenWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+
+    function triggerTone(freq, type, duration, vol, delay = 0) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.01);
+    }
+
+    const play = (id) => {
+      if (isMuted) return;
+      try {
+        if (id === 's-click') triggerTone(1450, 'sine', 0.045, 0.045);
+        else if (id === 's-grant') { triggerTone(880, 'sine', 0.08, 0.06, 0); triggerTone(1320, 'sine', 0.14, 0.065, 0.075); }
+        else if (id === 's-win') { triggerTone(1046, 'triangle', 0.07, 0.055, 0); triggerTone(1568, 'sine', 0.12, 0.055, 0.065); }
+        else if (id === 's-loss') { triggerTone(210, 'sawtooth', 0.11, 0.04, 0); triggerTone(165, 'sawtooth', 0.13, 0.04, 0.09); }
+        else if (id === 's-warn') { triggerTone(520, 'triangle', 0.09, 0.05, 0); triggerTone(420, 'triangle', 0.12, 0.05, 0.09); }
+      } catch (e) {}
+    };
+
+    function login() {
+      play('s-click');
+      const p = document.getElementById('pass').value.trim();
+      const btn = document.querySelector('.lg-btn');
+
+      if (!p) {
+        btn.innerText = "ENTER PASSWORD!";
+        play('s-loss');
+        setTimeout(() => btn.innerText = "UNLOCK TZ PLABON API", 1000);
+        return;
+      }
+
+      if (p !== "plabon18") {
+        btn.innerText = "ACCESS DENIED!";
+        play('s-loss');
+        document.getElementById('alert-modal').classList.add('open');
+        setTimeout(() => window.location.href = "https://t.me/TZPLABON", 1000);
+        return;
+      }
+
+      btn.innerText = "CONNECTED";
+      btn.style.background = "var(--green)";
+      play('s-grant');
+      isLoggedIn = true;
+      startSilentAudioKeepAlive();
+      requestScreenWakeLock();
+
+      setTimeout(() => {
+        document.getElementById('login-modal').classList.remove('open');
+        document.getElementById('btn-login').style.display = 'none';
+        document.getElementById('app-btns').style.display = 'flex';
+        document.getElementById('MAIN_APP').style.display = 'block';
+        showToast("TZ PLABON ULTRA PRO MAX");
+        startEngine();
+      }, 700);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('server-toast');
+      t.innerText = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    function toggleDock() { play('s-click'); document.getElementById('dockMenu').classList.toggle('show'); }
+    function openLogin() {
+      if (isLoggedIn) { showToast("ALREADY LOGGED IN"); return; }
+      toggleDock();
+      document.getElementById('login-modal').classList.add('open');
+    }
+    function togglePanel(id) {
+      play('s-click');
+      const el = document.getElementById(id);
+      el.style.display = el.style.display === 'none' ? 'block' : 'none';
+      if (el.style.display === 'block') bringToFront(id);
+      if (id === 'step-modal' && el.style.display === 'block') calcSteps();
+    }
+    function closePanel(id) { play('s-click'); document.getElementById(id).style.display = 'none'; }
+    function toggleMute() {
+      isMuted = !isMuted;
+      document.querySelector('#btnMute i').className = isMuted ? 'fas fa-volume-mute' : 'fas fa-volume-up';
+      if (!isMuted) play('s-click');
+    }
+    function nextDomain() { play('s-click'); window.open("https://t.me/TZPLABON", "_blank"); }
+
+    function toggleMini() {
+      play('s-click');
+      isMicro = !isMicro;
+      document.getElementById('pred').classList.toggle('micro', isMicro);
+    }
+
+    function bringToFront(panelId) {
+      document.getElementById('pred').style.zIndex = 10000;
+      document.getElementById('histPanel').style.zIndex = 10000;
+      const target = document.getElementById(panelId);
+      if (target) target.style.zIndex = 10010;
+    }
+
+    function toggleHistoryPanel() {
+      play('s-click');
+      const hp = document.getElementById('histPanel');
+      const topIcon = document.getElementById('topHistIcon');
+      if (hp.style.display === 'none' || hp.style.display === '') {
+        hp.style.display = 'block';
+        topIcon.classList.add('active-gold');
+        bringToFront('histPanel');
+        renderHistoryTable();
+      } else {
+        hp.style.display = 'none';
+        topIcon.classList.remove('active-gold');
+      }
+    }
+
+    function closeHistoryPanel() {
+      play('s-click');
+      document.getElementById('histPanel').style.display = 'none';
+      document.getElementById('topHistIcon').classList.remove('active-gold');
+    }
+
+    function focusSignalPanel() {
+      play('s-click');
+      closeHistoryPanel();
+      const predEl = document.getElementById('pred');
+      predEl.style.display = 'block';
+      bringToFront('pred');
+    }
+
+    function toggleAutoPilot() {
+      play('s-click');
+      isAutoPilot = !isAutoPilot;
+      const badge = document.getElementById('autoSwitchBtn');
+      if (isAutoPilot) {
+        badge.innerText = 'AUTO: ON';
+        badge.classList.remove('manual');
+        showToast("AUTO-PILOT ENGINE ENABLED");
+        forceAnalyze();
+      } else {
+        badge.innerText = 'MANUAL';
+        badge.classList.add('manual');
+        showToast("MANUAL ENGINE LOCKED");
+      }
+    }
+
+    function selectServer(srv, isManualClick = false) {
+      if (isManualClick) {
+        play('s-click');
+        if (isAutoPilot) {
+          isAutoPilot = false;
+          const badge = document.getElementById('autoSwitchBtn');
+          badge.innerText = 'MANUAL';
+          badge.classList.add('manual');
+        }
+      }
+      currentServer = srv;
+      document.querySelectorAll('.srv-tab').forEach(t => t.classList.remove('active'));
+      document.getElementById('tab-' + srv).classList.add('active');
+      if (isManualClick) {
+        showToast(`ENGINE: ${srv === 'S1' ? 'PLABON S1' : srv === 'S2' ? 'DRAGON S2' : 'SNIPER S3'}`);
+        forceAnalyze();
+      }
+    }
+
+    function setFilter(filterType, el) {
+      play('s-click');
+      currentFilter = filterType;
+      document.querySelectorAll('.f-tab').forEach(t => t.classList.remove('active'));
+      el.classList.add('active');
+      renderHistoryTable();
+    }
+
+    function getBallClass(n) {
+      n = parseInt(n);
+      if (n === 0) return 'ball-violet-red';
+      if (n === 5) return 'ball-violet-green';
+      return n % 2 === 1 ? 'ball-green' : 'ball-red';
+    }
+
+    const PANEL_THEMES = ['theme-transparent', 'theme-dark'];
+    const THEME_LABELS = ['THEME: TRANSPARENT', 'THEME: BLACK'];
+    let currentThemeIdx = 0;
+
+    function cyclePanelTheme() {
+      play('s-click');
+      document.body.classList.remove(PANEL_THEMES[currentThemeIdx]);
+      currentThemeIdx = (currentThemeIdx + 1) % PANEL_THEMES.length;
+      document.body.classList.add(PANEL_THEMES[currentThemeIdx]);
+      showToast(THEME_LABELS[currentThemeIdx]);
+    }
+
+    let cachedHistory = [];
+
+    function runSubEngine(engineName, numsSlice) {
+      const nbMat = evaluateNotebookMatrix(numsSlice);
+      const m300 = match300PatternsOnLast10(numsSlice);
+
+      // S1 follows the exact Notebook Matrix directly 100% of the time
+      if (engineName === 'S1') {
+        return nbMat.exactSide;
+      } else if (engineName === 'S2') {
+        let streak = 1;
+        const top = numsSlice[0] >= 5 ? "BIG" : "SMALL";
+        for (let i = 1; i < numsSlice.length; i++) {
+          if ((numsSlice[i] >= 5 ? "BIG" : "SMALL") === top) streak++;
+          else break;
+        }
+        if (streak >= 4) return top === "BIG" ? "SMALL" : "BIG";
+        return nbMat.exactSide;
+      } else {
+        if (nbMat.isCircledAnchor) return nbMat.exactSide;
+        return m300.predBS;
+      }
+    }
+
+    function forceAnalyze() {
+      play('s-click');
+      if (curP !== "0") {
+        runPredictionEngine(curP, cachedHistory);
+      }
+    }
+
+    function runPredictionEngine(periodStr, history) {
+      const nums = history && history.length >= 10
+        ? history.slice(0, 50).map(x => parseInt(x.number))
+        : [2, 3, 8, 1, 9, 4, 7, 0, 5, 6];
+
+      const shortP = "#" + periodStr.slice(-5);
+      const nbMat = evaluateNotebookMatrix(nums);
+      const pat = match300PatternsOnLast10(nums);
+
+      // Update Direct Notebook Readout Bar (e.g. KHATA: 2/3 = BIG)
+      const nbPairText = document.getElementById('nbPairText');
+      const nbBadge = document.getElementById('nbBadge');
+      nbPairText.innerHTML = `<i class="fas fa-book"></i> KHATA: ${nbMat.pairKey} = ${nbMat.exactSide}`;
+      nbBadge.innerText = nbMat.isCircledAnchor ? "VIP CIRCLE" : "SHEET LOCK";
+      nbBadge.className = "nb-res-tag " + (nbMat.exactSide === "BIG" ? "nb-big" : "nb-small");
+
+      const banner = document.getElementById('marketBanner');
+      if (nbMat.isCircledAnchor) {
+        banner.className = 'market-banner mb-violet';
+        document.getElementById('marketStatusText').innerHTML = `<i class="fas fa-bullseye"></i> ANCHOR [${nbMat.pairKey} = ${nbMat.exactSide}]`;
+      } else {
+        banner.className = 'market-banner mb-stable';
+        document.getElementById('marketStatusText').innerHTML = `<i class="fas fa-shield-alt"></i> KHATA [${nbMat.pairKey} = ${nbMat.exactSide}] • ${pat.patCat}`;
+      }
+
+      if (isAutoPilot && currentServer !== 'S1') {
+        selectServer('S1', false);
+      }
+
+      // 100% Direct Notebook Sheet Output when on S1 or Auto-Pilot
+      let predBS = isAutoPilot ? nbMat.exactSide : runSubEngine(currentServer, nums);
+
+      // =========================================================
+      // EXACT JACKPOT & COLOR ENGINE (RED / GREEN / VIOLET)
+      // =========================================================
+      const bigPool = [5, 6, 7, 8, 9];
+      const smallPool = [0, 1, 2, 3, 4];
+      const targetPool = predBS === "BIG" ? bigPool : smallPool;
+      const oppPool = predBS === "BIG" ? smallPool : bigPool;
+
+      const topNum = nums[0];    // Latest draw (e.g. 2 in 2/3)
+      const bottomNum = nums[1]; // Previous draw (e.g. 3 in 2/3)
+
+      // Track what exact digit followed this exact (topNum / bottomNum) pair in live history
+      const pairFollowers = new Array(10).fill(0);
+      const singleFollowers = new Array(10).fill(0);
+      for (let i = 1; i < nums.length - 1; i++) {
+        if (nums[i] === topNum) {
+          singleFollowers[nums[i - 1]] += 5;
+          if (nums[i + 1] === bottomNum) {
+            pairFollowers[nums[i - 1]] += 20;
+          }
+        }
+      }
+
+      const scoreJackpot = (pool, isPrimary) => {
+        let best = pool[0];
+        let maxScore = -999;
+        pool.forEach(n => {
+          let score = 0;
+          const freq = nums.slice(0, 12).filter(x => x === n).length;
+
+          // 1. Exact pair transition follower score
+          score += pairFollowers[n] * 25.0;
+          score += singleFollowers[n] * 8.0;
+
+          // 2. Active session hot digit & echo bounce
+          score += freq * 9.0;
+          if (n === bottomNum) score += 11.0;
+          if (n === topNum && freq >= 2) score += 8.0;
+
+          // 3. Notebook sum/mirror resonance
+          const sumDigit = (topNum + bottomNum) % 10;
+          const diffDigit = Math.abs(topNum - bottomNum);
+          if (n === sumDigit || n === diffDigit) score += 9.5;
+
+          // 4. Anti-repeat penalty if missed last draw
+          if (n === (isPrimary ? lastUsedPair.main : lastUsedPair.opp) && freq === 0) {
+            score -= 15.0;
+          }
+
+          if (score > maxScore) {
+            maxScore = score;
+            best = n;
+          }
+        });
+        return best;
+      };
+
+      const mainNum = scoreJackpot(targetPool, true);
+      const oppNum = scoreJackpot(oppPool, false);
+
+      lastUsedPair = { main: mainNum, opp: oppNum };
+
+      // Explicit Color Determination (RED / GREEN / VIOLET)
+      let predColor = "GREEN";
+      let colorLabel = "GREEN";
+      let badgeCss = "cp-green";
+
+      if (mainNum === 0) {
+        predColor = "VIOLET+RED";
+        colorLabel = "VIOLET + RED";
+        badgeCss = "cp-violet";
+      } else if (mainNum === 5) {
+        predColor = "VIOLET+GREEN";
+        colorLabel = "VIOLET + GREEN";
+        badgeCss = "cp-violet";
+      } else if (mainNum % 2 === 1) {
+        predColor = "GREEN";
+        colorLabel = "GREEN";
+        badgeCss = "cp-green";
+      } else {
+        predColor = "RED";
+        colorLabel = "RED";
+        badgeCss = "cp-red";
+      }
+
+      const confidence = nbMat.isCircledAnchor ? 99 : 98;
+      const isVioletSignal = (mainNum === 0 || mainNum === 5);
+
+      activePred = {
+        period: periodStr,
+        shortP,
+        bs: predBS,
+        color: predColor,
+        violet: isVioletSignal,
+        mainNum,
+        oppNum,
+        confidence
+      };
+
+      const existingIdx = predRecords.findIndex(r => r.period === periodStr);
+      if (existingIdx !== -1) {
+        predRecords[existingIdx].bs = predBS;
+        predRecords[existingIdx].color = predColor;
+        predRecords[existingIdx].violet = isVioletSignal;
+        predRecords[existingIdx].mainNum = mainNum;
+        predRecords[existingIdx].oppNum = oppNum;
+      } else {
+        predRecords.unshift({
+          period: periodStr,
+          shortP: "#" + periodStr.slice(-4),
+          bs: predBS,
+          color: predColor,
+          violet: isVioletSignal,
+          mainNum,
+          oppNum,
+          betAmt: getCurrentStepBet(),
+          drawNum: null,
+          drawBS: null,
+          isJackpot: false,
+          status: 'WAIT'
+        });
+        updateRiskUI();
+      }
+
+      document.getElementById('pDisp').innerText = shortP;
+      document.getElementById('surePct').innerText = confidence + "%";
+
+      const rBS = document.getElementById('rBS');
+      rBS.innerText = predBS;
+      rBS.className = 'p-main-val' + (predBS === 'SMALL' ? ' small-txt' : '');
+
+      const colBadge = document.getElementById('rColBadge');
+      const colText = document.getElementById('rColText');
+      colBadge.className = 'color-pill ' + badgeCss;
+      colText.innerText = colorLabel;
+
+      document.getElementById('lblMainNum').innerText = `${predBS} ${confidence}%`;
+      const ballMain = document.getElementById('ballMain');
+      ballMain.innerText = mainNum;
+      ballMain.className = 'lottery-ball ' + getBallClass(mainNum);
+
+      const oppColorTxt = (oppNum === 0 || oppNum === 5) ? 'V' : (oppNum % 2 === 1 ? 'G' : 'R');
+      document.getElementById('lblOppNum').innerText = `OPP (${predBS === 'BIG' ? 'S' : 'B'}-${oppColorTxt})`;
+      const ballOpp = document.getElementById('ballOpp');
+      ballOpp.innerText = oppNum;
+      ballOpp.className = 'lottery-ball ' + getBallClass(oppNum);
+    }
+
+    // =========================================================
+    // LIVE EVALUATION
+    // =========================================================
+    function evaluateCompletedPeriods(apiList) {
+      if (!apiList || apiList.length === 0) return;
+
+      apiList.forEach(item => {
+        const rec = predRecords.find(r => r.period === item.issueNumber && r.status === 'WAIT');
+        if (rec) {
+          const actualNum = parseInt(item.number);
+          const actualBS = actualNum >= 5 ? "BIG" : "SMALL";
+          rec.drawNum = actualNum;
+          rec.drawBS = actualBS;
+
+          const bsWin = (actualBS === rec.bs);
+          const numHit = (actualNum === rec.mainNum || actualNum === rec.oppNum);
+          rec.isJackpot = numHit;
+
+          const betAmt = rec.betAmt || getCurrentStepBet();
+          if (bsWin && numHit) {
+            rec.status = 'WIN_JACK';
+            stats.win++;
+            stats.jack++;
+            sessionPnL += betAmt * 0.96;
+            consecutiveLosses = 0;
+            recoveryStage = 0;
+            play('s-win');
+          } else if (bsWin) {
+            rec.status = 'WIN';
+            stats.win++;
+            sessionPnL += betAmt * 0.96;
+            consecutiveLosses = 0;
+            recoveryStage = 0;
+            play('s-win');
+          } else if (!bsWin && numHit) {
+            rec.status = 'LOSS_JACK';
+            stats.loss++;
+            stats.jack++;
+            sessionPnL -= betAmt;
+            consecutiveLosses++;
+            recoveryStage = recoveryStage >= 2 ? 0 : recoveryStage + 1;
+            play('s-loss');
+          } else {
+            rec.status = 'LOSS';
+            stats.loss++;
+            sessionPnL -= betAmt;
+            consecutiveLosses++;
+            recoveryStage = recoveryStage >= 2 ? 0 : recoveryStage + 1;
+            play('s-loss');
+          }
+          updateRiskUI();
+          checkSessionLimits();
+        }
+      });
+
+      predRecords.sort((a, b) => (BigInt(b.period) > BigInt(a.period) ? 1 : BigInt(b.period) < BigInt(a.period) ? -1 : 0));
+
+      document.getElementById('cntWin').innerText = stats.win;
+      document.getElementById('cntJack').innerText = stats.jack;
+      document.getElementById('cntLoss').innerText = stats.loss;
+
+      document.getElementById('hCntWin').innerText = stats.win;
+      document.getElementById('hCntJack').innerText = stats.jack;
+      document.getElementById('hCntLoss').innerText = stats.loss;
+
+      const latestCompleted = predRecords.find(r => r.status !== 'WAIT') || predRecords[0];
+      if (latestCompleted && latestCompleted.drawNum !== null) {
+        document.getElementById('lastP').innerText = latestCompleted.shortP;
+        const lb = document.getElementById('lastBall');
+        lb.innerText = latestCompleted.drawNum;
+        lb.className = 'mini-ball ' + getBallClass(latestCompleted.drawNum);
+        document.getElementById('lastBS').innerText = latestCompleted.drawBS;
+
+        const lst = document.getElementById('lastStatus');
+        if (latestCompleted.status === 'WIN_JACK') {
+          lst.innerText = 'Jackpot Win';
+          lst.style.color = 'var(--gold)';
+        } else if (latestCompleted.status === 'WIN') {
+          lst.innerText = 'Win';
+          lst.style.color = 'var(--green)';
+        } else if (latestCompleted.status === 'LOSS_JACK') {
+          lst.innerText = 'Jackpot Lose';
+          lst.style.color = '#ff9100';
+        } else {
+          lst.innerText = 'Lose';
+          lst.style.color = 'var(--red)';
+        }
+      }
+
+      if (document.getElementById('histPanel').style.display === 'block') {
+        renderHistoryTable();
+      }
+    }
+
+    function renderHistoryTable() {
+      const tbody = document.getElementById('hTableBody');
+      const filtered = predRecords.filter(r => {
+        if (r.status === 'WAIT') return false;
+        if (currentFilter === 'ALL') return true;
+        if (currentFilter === 'WIN') return r.status === 'WIN' || r.status === 'WIN_JACK';
+        if (currentFilter === 'JACKPOT') return r.status === 'WIN_JACK' || r.status === 'LOSS_JACK';
+        if (currentFilter === 'LOSS') return r.status === 'LOSS' || r.status === 'LOSS_JACK';
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<div style="padding:10px;text-align:center;color:var(--text-muted);font-size:9px;">No ${currentFilter} records yet</div>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.slice(0, 30).map(r => {
+        const bsLetter = r.bs === 'BIG' ? 'B' : 'S';
+        const bsColor = r.bs === 'BIG' ? 'var(--gold)' : '#38bdf8';
+        const drawLetter = r.drawBS === 'BIG' ? 'B' : 'S';
+
+        let colTag = '';
+        if (r.mainNum === 0 || r.mainNum === 5) colTag = `<span class="c-tag ct-v">V</span>`;
+        else if (r.color === 'GREEN') colTag = `<span class="c-tag ct-g">G</span>`;
+        else colTag = `<span class="c-tag ct-r">R</span>`;
+
+        let statusHtml = '';
+        if (r.status === 'WIN_JACK') statusHtml = `<span class="st-jack-win">Jackpot Win</span>`;
+        else if (r.status === 'WIN') statusHtml = `<span class="st-win">Win</span>`;
+        else if (r.status === 'LOSS_JACK') statusHtml = `<span class="st-jack-loss">Jackpot Lose</span>`;
+        else statusHtml = `<span class="st-loss">Lose</span>`;
+
+        return `
+          <div class="ht-row">
+            <span class="ht-period">${r.shortP}</span>
+            <span class="ht-pred"><b style="color:${bsColor}">${bsLetter}</b> ${colTag} ${r.mainNum}/${r.oppNum}</span>
+            <span class="ht-draw"><span class="mini-ball ${getBallClass(r.drawNum)}">${r.drawNum}</span> ${drawLetter}</span>
+            ${statusHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    let isFetchingAPI = false;
+    async function fetchAPI() {
+      if (isFetchingAPI) return;
+      isFetchingAPI = true;
+      const dot = document.getElementById('apiDot');
+      dot.className = 'api-dot loading';
+      const sources = API_MAP[gameTimeframe];
+      try {
+        const url = sources[apiIndex % sources.length] + Date.now();
+        const res = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' }, cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+
+        if (json && json.data && json.data.list && json.data.list.length > 0) {
+          dot.className = 'api-dot online';
+          cachedHistory = json.data.list;
+          evaluateCompletedPeriods(cachedHistory);
+
+          const latestIssue = cachedHistory[0].issueNumber;
+          const nextPeriod = (BigInt(latestIssue) + 1n).toString();
+          if (curP !== nextPeriod) {
+            curP = nextPeriod;
+            if (!isSessionLocked) {
+              runPredictionEngine(curP, cachedHistory);
+            }
+          }
+          isFetchingAPI = false;
+          return;
+        }
+        throw new Error('Empty list');
+      } catch (e) {
+        apiIndex = (apiIndex + 1) % sources.length;
+        dot.className = 'api-dot offline';
+        if (curP === "0") {
+          const intervalMs = gameTimeframe === '1M' ? 60000 : 30000;
+          const fallbackP = Math.floor(Date.now() / intervalMs).toString();
+          curP = fallbackP;
+          if (!isSessionLocked) {
+            runPredictionEngine(curP, cachedHistory);
+          }
+        }
+        isFetchingAPI = false;
+      }
+    }
+
+    let bgWorker = null;
+    let lastFetchTime = 0;
+
+    function startBackgroundWorker() {
+      try {
+        const workerCode = `setInterval(() => { postMessage('TICK'); }, 1000);`;
+        const blob = new Blob([workerCode], { type: 'application/javascript' });
+        bgWorker = new Worker(URL.createObjectURL(blob));
+        bgWorker.onmessage = () => { tickClockAndSync(); };
+      } catch (e) {
+        setInterval(tickClockAndSync, 1000);
+      }
+    }
+
+    function tickClockAndSync() {
+      const nowMs = Date.now();
+      const d = new Date(nowMs);
+      const totalSec = gameTimeframe === '1M' ? 60 : 30;
+      const rem = totalSec - (d.getSeconds() % totalSec);
+      const secStr = (rem < 10 ? "0" : "") + rem;
+      document.getElementById('cd').innerText = `00:${secStr}s`;
+      document.getElementById('progBar').style.width = `${(rem / totalSec) * 100}%`;
+
+      if (rem === totalSec || rem === totalSec - 1 || rem === totalSec - 2 || rem === totalSec - 4 || rem === 15 || rem === 2 || (nowMs - lastFetchTime > 14000)) {
+        lastFetchTime = nowMs;
+        fetchAPI();
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && isLoggedIn) {
+        requestScreenWakeLock();
+        tickClockAndSync();
+        fetchAPI();
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      if (isLoggedIn) {
+        requestScreenWakeLock();
+        tickClockAndSync();
+        fetchAPI();
+      }
+    });
+
+    function startEngine() {
+      startBackgroundWorker();
+      tickClockAndSync();
+      fetchAPI();
+    }
+
+    function calcSteps() {
+      play('s-click');
+      const cap = parseFloat(document.getElementById('scap').value) || 0;
+      const step = parseInt(document.getElementById('sstep').value) || 0;
+      const list = document.getElementById('sList');
+      list.innerHTML = "";
+      if (step <= 0 || cap <= 0) return;
+      let base = cap / (Math.pow(2, step) - 1);
+      for (let i = 1; i <= step; i++) {
+        list.innerHTML += `<div class="sm-row"><span style="font-size:9px;color:#94a3b8;font-family:'Orbitron';">STEP ${i}</span><span style="font-family:'Orbitron';font-size:12px;font-weight:800;color:var(--gold);">${Math.ceil(base)} ৳</span></div>`;
+        base *= 2;
+      }
+    }
+
+    const enableDrag = (boxId) => {
+      const box = document.getElementById(boxId);
+      let isDragging = false, startX, startY, initX, initY;
+      const onStart = (e) => {
+        if (e.target.closest('.sp-icon-btn') || e.target.closest('.srv-tab') || e.target.closest('.mode-pill-btn') || e.target.closest('.f-tab') || e.target.closest('.refresh-sq') || e.target.closest('.ht-body') || e.target.closest('.auto-badge') || e.target.closest('input') || e.target.closest('button')) return;
+        isDragging = true;
+        const c = e.touches ? e.touches[0] : e;
+        startX = c.clientX; startY = c.clientY;
+        initX = box.offsetLeft; initY = box.offsetTop;
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('touchmove', onMove, { passive: false });
+        document.addEventListener('mouseup', onEnd);
+        document.addEventListener('touchend', onEnd);
+      };
+      const onMove = (e) => {
+        if (!isDragging) return;
+        e.preventDefault();
+        const c = e.touches ? e.touches[0] : e;
+        box.style.left = (initX + c.clientX - startX) + 'px';
+        box.style.top = (initY + c.clientY - startY) + 'px';
+        box.style.transform = 'translate(-50%, -50%)';
+      };
+      const onEnd = () => {
+        isDragging = false;
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('touchmove', onMove);
+      };
+      box.addEventListener('mousedown', onStart);
+      box.addEventListener('touchstart', onStart);
+    };
+    enableDrag('pred');
+    enableDrag('histPanel');
+    enableDrag('step-modal');
+    enableDrag('risk-modal');
+
+    const cvs = document.getElementById('particles'), ctx = cvs.getContext('2d');
+    cvs.width = window.innerWidth; cvs.height = window.innerHeight;
+    let pts = Array.from({ length: 35 }, () => ({
+      x: Math.random() * cvs.width, y: Math.random() * cvs.height,
+      vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7
+    }));
+    function anim() {
+      ctx.clearRect(0, 0, cvs.width, cvs.height);
+      ctx.fillStyle = 'rgba(255, 183, 3, 0.35)';
+      pts.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0 || p.x > cvs.width) p.vx *= -1;
+        if (p.y < 0 || p.y > cvs.height) p.vy *= -1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 1.3, 0, Math.PI * 2); ctx.fill();
+      });
+      requestAnimationFrame(anim);
+    }
+    window.addEventListener('load', anim);
+  </script>
+</body>
+</html>

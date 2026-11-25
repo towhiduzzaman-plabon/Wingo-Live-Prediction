@@ -1,0 +1,8 @@
+{
+  "name": "TZ Plabon Signal Studio",
+  "description": "Accessible WinGo signal analytics workspace with Notebook Matrix evaluation, 300-pattern recognition, rolling auto-pilot engine selection, step planning, and risk guardrails.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

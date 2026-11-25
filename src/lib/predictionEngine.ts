@@ -1,0 +1,1358 @@
+import type {
+  ActivePrediction,
+  ColorPrediction,
+  EngineBacktestScore,
+  LotteryDrawItem,
+  NotebookEvaluation,
+  PatternMatchResult,
+  PredictionRecord,
+  ServerEngine,
+  SizeSide,
+  Timeframe,
+} from '../types/signal';
+
+// ============================================================================
+// EXACT 100-CELL NOTEBOOK SHEET MATRIX (Top / Bottom = B or S)
+// ============================================================================
+export const NOTEBOOK_MATRIX_BS: Record<string, 'B' | 'S'> = {
+  '1/1': 'S', '2/1': 'B', '3/1': 'B', '4/1': 'B', '5/1': 'B', '6/1': 'S', '7/1': 'B', '8/1': 'S', '9/1': 'S', '0/1': 'B',
+  '1/2': 'S', '2/2': 'B', '3/2': 'B', '4/2': 'B', '5/2': 'S', '6/2': 'S', '7/2': 'B', '8/2': 'B', '9/2': 'S', '0/2': 'S',
+  '1/3': 'S', '2/3': 'B', '3/3': 'B', '4/3': 'B', '5/3': 'S', '6/3': 'B', '7/3': 'S', '8/3': 'B', '9/3': 'B', '0/3': 'B',
+  '1/4': 'B', '2/4': 'S', '3/4': 'S', '4/4': 'S', '5/4': 'B', '6/4': 'S', '7/4': 'S', '8/4': 'B', '9/4': 'B', '0/4': 'S',
+  '1/5': 'S', '2/5': 'B', '3/5': 'S', '4/5': 'B', '5/5': 'S', '6/5': 'B', '7/5': 'B', '8/5': 'B', '9/5': 'B', '0/5': 'S',
+  '1/6': 'B', '2/6': 'S', '3/6': 'S', '4/6': 'S', '5/6': 'S', '6/6': 'B', '7/6': 'B', '8/6': 'S', '9/6': 'B', '0/6': 'B',
+  '1/7': 'B', '2/7': 'B', '3/7': 'B', '4/7': 'B', '5/7': 'S', '6/7': 'S', '7/7': 'B', '8/7': 'B', '9/7': 'S', '0/7': 'S',
+  '1/8': 'S', '2/8': 'S', '3/8': 'S', '4/8': 'S', '5/8': 'B', '6/8': 'S', '7/8': 'S', '8/8': 'B', '9/8': 'B', '0/8': 'S',
+  '1/9': 'S', '2/9': 'S', '3/9': 'S', '4/9': 'S', '5/9': 'B', '6/9': 'S', '7/9': 'S', '8/9': 'S', '9/9': 'S', '0/9': 'B',
+  '1/0': 'B', '2/0': 'S', '3/0': 'B', '4/0': 'B', '5/0': 'S', '6/0': 'B', '7/0': 'B', '8/0': 'S', '9/0': 'S', '0/0': 'B',
+};
+
+export const NOTEBOOK_CIRCLED_ANCHORS = new Set<string>([
+  '2/2', '8/3', '3/4', '2/6', '5/6', '6/6', '3/8', '4/8', '5/9', '1/0',
+]);
+
+// ============================================================================
+// FULL 300-PATTERN MASTER MATRIX DATABASE
+// ============================================================================
+export const RAW_300_PATTERNS: readonly string[] = [
+  'SB','BS','SBS','BSB','SBSB','BSBS','SBSBS','BSBSB','SBSBSB','BSBSBS',
+  'SBSBSBS','BSBSBSB','SBSBSBSB','BSBSBSBS','SBSBSBSBS','BSBSBSBSB','SBSBSBSBSB','BSBSBSBSBS','SBSBSBSBSBS','BSBSBSBSBSB',
+  'SSBB','BBSS','SSB','BBS','SSBSSB','BBSBBS','SSBBSS','BBSSBB','SSBBSSBB','BBSSBBSS',
+  'SSBSBB','BBSBSS','SBBSS','BSSBB','SSBBB','BBSSS','SSSBB','BBBSS','SSBBS','BBSSB',
+  'SSS','BBB','SSSB','BBBS','SSSBB','BBBSS','SSSBBB','BBBSSS','SSSBSSS','BBBSBBB',
+  'SSSBS','BBBSB','SBSSS','BSBBB','SSBSSS','BBSBBB','SSSSB','BBBBS','SSSSBB','BBBBSS',
+  'SSSS','BBBB','SSSSB','BBBBS','SSSSBB','BBBBSS','SSSSBBB','BBBBSSS','SSSSBBBB','BBBBSSSS',
+  'SSSSBS','BBBBSB','SBSSSS','BSBBBB','SSSBSSSS','BBBSBBBB','SSBSSSS','BBSBBBB','SSSSSB','BBBBBS',
+  'SSSSS','BBBBB','SSSSSB','BBBBBS','SSSSSBB','BBBBBSS','SSSSSBBB','BBBBBSSS','SSSSSBS','BBBBBSB',
+  'SBSSSSS','BSBBBBB','SSBSSSSS','BBSBBBBB','SSSSBSS','BBBBSBB','SSSSSSB','BBBBBBS','SSSSSSBB','BBBBBBSS',
+  'SSB','BBS','SSBSSB','BBSBBS','SSBSSBSSB','BBSBBSBBS','SSSBSSSB','BBBSBBBS','SSBBSSB','BBSSBBS',
+  'SSSBBS','BBBSSB','SBB','BSS','SBBSBB','BSSBSS','SBBSBBSBB','BSSBSSBSS','SSBBBSSBBB','BBSSSBBSSS',
+  'SBSS','BSBB','SBSSB','BSBBS','SBSSBS','BSBBSB','SBBSS','BSSBB','SBBSSB','BSSBBS',
+  'SBSSBBS','BSBBSSB','SBBBS','BSSSB','SBBBSB','BSSSBS','SBSSSB','BSBBBS','SBBSBS','BSSBBS',
+  'SBS','BSB','SBBS','BSSB','SSBBS','BBSSB','SBSBS','BSBSB','SSBSS','BBSBB',
+  'SBBBS','BSSSB','SSBBSS','BBSSBB','SBSSBS','BSBBSB','SSBSBSS','BBSBSBB','SBBSSBBS','BSSBBSBB',
+  'SSBSB','BBSBS','SBBSB','BSSBS','SSBBSB','BBSSBS','SBSSBB','BSBBSS','SSBSBB','BBSBSS',
+  'SBBSSB','BSSBBS','SSBSSBB','BBSBBSS','SBSBBSS','BSBSSBB','SSBBSBS','BBSSBSB','SBSSBSB','BSBBSBS',
+  'SBBSB','BSSBS','SBSSB','BSBBS','SSBSB','BBSBS','SBBSS','BSSBB','SSBBSB','BBSSBS',
+  'SBSBBS','BSBSSB','SBBSBB','BSSBSS','SSBSBS','BBSBSB','SBSSBBS','BSBBSSB','SSBBSBB','BBSSBSS',
+  'SSB','SSSB','SSBS','SSSBS','SSBBS','SSSBBS','SSBSS','SSSBSS','SSSSBS','SSBSB',
+  'SSBBBS','SSSBBBS','SSBSSB','SSSBSB','SSSSBBS','SSBSSSB','SSSBSSB','SSBBSSS','SSSSBSB','SSBSBSS',
+  'BBS','BBBS','BBSB','BBBSB','BBSSB','BBBSSB','BBSBB','BBBSBB','BBBBSB','BBSBS',
+  'BBSSSB','BBBSSSB','BBSBBS','BBBSBS','BBBBSSB','BBSBBBS','BBBSBBS','BBSSBBB','BBBBSBS','BBSBSBB',
+  'SSSBS','SSSBSS','SSSSBS','SSBSSS','SSBSBS','SSSBBS','SSBBSSS','SSSBSBS','SSBSSBS','SSSSBBS',
+  'SSBSBBS','SSSBBSB','SSBBSBS','SSSBSSB','SSBSSSB','SSSSBSSB','SSBBSSBS','SSSBSBBS','SSBSBSSB','SSSBBSBB',
+  'BBBSB','BBBSBB','BBBBSB','BBSBBB','BBSBSB','BBBSSB','BBSSBBB','BBBSBSB','BBSBBSB','BBBBSSB',
+  'BBSBSSB','BBBSSBS','BBSSBSB','BBBSBBS','BBSBBBS','BBBBSBBS','BBSSBBSB','BBBSBSSB','BBSBSBBS','BBBSSBBS',
+  'SBSSBB','BSBBSS','SBBSSB','BSSBBS','SSBSBB','BBSBSS','SBSBBS','BSBSSB','SSBBBS','BBSSSB',
+  'SBBBSS','BSSSBB','SBSSSBB','BSBBBSS','SSBSBBS','BBSBSSB','SBBSBSS','BSSBBSB','SSBBSBS','BBSSBSB',
+];
+
+export const API_ENDPOINTS: Record<Timeframe, readonly string[]> = {
+  '30S': [
+    'https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=',
+    'https://corsproxy.io/?https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=',
+    'https://api.allorigins.win/raw?url=https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=',
+  ],
+  '1M': [
+    'https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=',
+    'https://corsproxy.io/?https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=',
+    'https://api.allorigins.win/raw?url=https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json?pageNo=1&pageSize=50&t=',
+  ],
+};
+
+export const ENGINE_META: Record<ServerEngine, { name: string; subtitle: string }> = {
+  S1: { name: 'Plabon S1', subtitle: 'Khata Matrix + Pair Memory' },
+  S2: { name: 'Dragon S2', subtitle: '20-Draw Flow & Streak' },
+  S3: { name: 'Sniper S3', subtitle: '300-Pattern 20D Scanner' },
+};
+
+export function isBigNum(n: number): boolean {
+  return n >= 5;
+}
+
+export function formatBdt(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 100) / 100;
+  if (Object.is(rounded, -0)) return '0';
+  return Number.isInteger(rounded)
+    ? rounded.toLocaleString()
+    : rounded.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+}
+
+export function getNumberColorMeta(n: number): {
+  color: ColorPrediction;
+  label: string;
+  shortTag: 'G' | 'R' | 'V';
+} {
+  if (n === 0) return { color: 'VIOLET+RED', label: 'Violet + Red', shortTag: 'V' };
+  if (n === 5) return { color: 'VIOLET+GREEN', label: 'Violet + Green', shortTag: 'V' };
+  if (n % 2 === 1) return { color: 'GREEN', label: 'Green', shortTag: 'G' };
+  return { color: 'RED', label: 'Red', shortTag: 'R' };
+}
+
+export function safeComparePeriodDesc(a: string, b: string): number {
+  try {
+    const ba = BigInt(a);
+    const bb = BigInt(b);
+    if (bb > ba) return 1;
+    if (bb < ba) return -1;
+    return 0;
+  } catch {
+    return b.localeCompare(a);
+  }
+}
+
+export function safeNextPeriod(latestIssue: string): string {
+  try {
+    return (BigInt(latestIssue) + 1n).toString();
+  } catch {
+    const parsed = parseInt(latestIssue, 10);
+    return Number.isFinite(parsed) ? String(parsed + 1) : String(Date.now());
+  }
+}
+
+export function getPatternCategoryName(id: number): string {
+  if (id <= 20) return 'Zig-Zag';
+  if (id <= 40) return 'Double Pair';
+  if (id <= 60) return 'Triple Block';
+  if (id <= 80) return 'Quad Block';
+  if (id <= 100) return 'Dragon Streak';
+  if (id <= 120) return 'Staircase';
+  if (id <= 140) return 'Reverse Stair';
+  if (id <= 160) return 'Mirror Sync';
+  if (id <= 180) return 'Wave Flow';
+  if (id <= 200) return 'Switchback';
+  if (id <= 220) return 'Small Dominant';
+  if (id <= 240) return 'Big Dominant';
+  if (id <= 260) return 'Small Break';
+  if (id <= 280) return 'Big Break';
+  return 'Mixed Cycle';
+}
+
+export function evaluateNotebookMatrix(nums: number[]): NotebookEvaluation {
+  const topNum = Number.isInteger(nums[0]) ? nums[0] : 2;
+  const bottomNum = Number.isInteger(nums[1]) ? nums[1] : 3;
+  const pairKey = `${topNum}/${bottomNum}`;
+  const exactLetter = NOTEBOOK_MATRIX_BS[pairKey] ?? (topNum >= 5 ? 'B' : 'S');
+  const exactSide: SizeSide = exactLetter === 'B' ? 'BIG' : 'SMALL';
+  const isCircledAnchor = NOTEBOOK_CIRCLED_ANCHORS.has(pairKey);
+
+  return {
+    pairKey,
+    topNum,
+    bottomNum,
+    exactLetter,
+    exactSide,
+    isCircledAnchor,
+  };
+}
+
+// Precompute deduplicated patterns with original IDs & balanced B/S next-character normalization
+interface CleanPatternEntry {
+  pat: string;
+  prefix: string;
+  nextPred: 'B' | 'S';
+  id: number;
+  cat: string;
+}
+
+const CLEAN_PATTERNS: CleanPatternEntry[] = (() => {
+  const seen = new Set<string>();
+  const list: CleanPatternEntry[] = [];
+  for (let i = 0; i < RAW_300_PATTERNS.length; i++) {
+    const pat = RAW_300_PATTERNS[i];
+    if (pat.length < 3 || seen.has(pat)) continue;
+    seen.add(pat);
+    list.push({
+      pat,
+      prefix: pat.slice(0, -1),
+      nextPred: pat.slice(-1) as 'B' | 'S',
+      id: i + 1,
+      cat: getPatternCategoryName(i + 1),
+    });
+  }
+  return list;
+})();
+
+const PATTERN_SIDE_BALANCE: { B: number; S: number } = (() => {
+  let countB = 0;
+  let countS = 0;
+  for (const entry of CLEAN_PATTERNS) {
+    if (entry.nextPred === 'B') countB++;
+    else countS++;
+  }
+  const avg = (countB + countS) / 2 || 1;
+  return {
+    B: countB > 0 ? avg / countB : 1,
+    S: countS > 0 ? avg / countS : 1,
+  };
+})();
+
+export function match300PatternsOnLast20(numsSlice: number[]): PatternMatchResult {
+  const last20Nums = numsSlice.slice(0, 20);
+  const chronoStr = [...last20Nums]
+    .reverse()
+    .map((n) => (isBigNum(n) ? 'B' : 'S'))
+    .join('');
+
+  let voteB = 0;
+  let voteS = 0;
+  let topMatch = { id: 1, cat: 'Zig-Zag', next: 'B' as 'B' | 'S', weight: 0, len: 0 };
+
+  for (let i = 0; i < CLEAN_PATTERNS.length; i++) {
+    const entry = CLEAN_PATTERNS[i];
+    if (chronoStr.endsWith(entry.prefix)) {
+      const rawWeight = Math.pow(entry.prefix.length, 1.9);
+      const balancedWeight = rawWeight * PATTERN_SIDE_BALANCE[entry.nextPred];
+      if (entry.nextPred === 'B') voteB += balancedWeight;
+      else voteS += balancedWeight;
+
+      if (balancedWeight > topMatch.weight) {
+        topMatch = {
+          id: entry.id,
+          cat: entry.cat,
+          next: entry.nextPred,
+          weight: balancedWeight,
+          len: entry.prefix.length,
+        };
+      }
+    }
+  }
+
+  // Mine live sequence recurrences inside the 20-draw window (lengths 2..4) with recency priority
+  for (let len = 2; len <= 4; len++) {
+    if (chronoStr.length <= len + 1) continue;
+    const tail = chronoStr.slice(-len);
+    for (let pos = 0; pos <= chronoStr.length - len - 2; pos++) {
+      if (chronoStr.slice(pos, pos + len) === tail) {
+        const follower = chronoStr[pos + len];
+        const recencyBoost = 0.8 + (pos / Math.max(1, chronoStr.length)) * 1.8;
+        const w = Math.pow(len, 1.65) * recencyBoost;
+        if (follower === 'B') voteB += w;
+        else if (follower === 'S') voteS += w;
+      }
+    }
+  }
+
+  const totalVote = voteB + voteS;
+  const fallbackSide: SizeSide = isBigNum(numsSlice[0] ?? 5) ? 'BIG' : 'SMALL';
+  const winningSide: SizeSide =
+    totalVote > 0 ? (voteB >= voteS ? 'BIG' : 'SMALL') : fallbackSide;
+  const voteRatio = totalVote > 0 ? Math.max(voteB, voteS) / totalVote : 0.5;
+
+  return {
+    predBS: winningSide,
+    patId: topMatch.id,
+    patCat: topMatch.cat,
+    matchLength: topMatch.len,
+    voteRatio,
+  };
+}
+
+// Keep backward-compatible alias
+export const match300PatternsOnLast10 = match300PatternsOnLast20;
+
+/**
+ * Three genuinely distinct, zero-overlap sub-engines operating over 20+ draws:
+ * - S1 (Plabon S1): 100-Cell Khata Matrix + Circled Anchors + Exact Pair Memory
+ * - S2 (Dragon S2): Smart Trend-Follow & Regime Detector (Dragon Follow vs Zig-Zag vs Double-Pair)
+ * - S3 (Sniper S3): Clean Deduplicated 300-Pattern + Live 20D Sequence Scanner
+ */
+export function runSubEngine(engine: ServerEngine, numsSlice: number[]): SizeSide {
+  const nbMat = evaluateNotebookMatrix(numsSlice);
+
+  if (engine === 'S1') {
+    // 100% Khata Matrix authority on Circled Anchors
+    if (nbMat.isCircledAnchor) return nbMat.exactSide;
+
+    // Primary authority: Khata 100-cell table, refined only by strong exact-pair history
+    let scoreB = nbMat.exactSide === 'BIG' ? 2.6 : 0;
+    let scoreS = nbMat.exactSide === 'SMALL' ? 2.6 : 0;
+
+    const topNum = numsSlice[0];
+    const bottomNum = numsSlice[1];
+    const scanLimit = Math.min(numsSlice.length - 1, 28);
+    let pairVoteB = 0;
+    let pairVoteS = 0;
+    for (let i = 1; i < scanLimit; i++) {
+      if (numsSlice[i] === topNum) {
+        const followedSide = isBigNum(numsSlice[i - 1]) ? 'BIG' : 'SMALL';
+        const exactPairMatch = i + 1 < numsSlice.length && numsSlice[i + 1] === bottomNum;
+        const recency = 1 - i / Math.max(1, scanLimit + 4);
+        const w = (exactPairMatch ? 2.1 : 0.45) * (0.65 + recency);
+        if (followedSide === 'BIG') pairVoteB += w;
+        else pairVoteS += w;
+      }
+    }
+
+    // Cap live pair memory contribution so Khata remains S1's core identity
+    scoreB += Math.min(3.2, pairVoteB);
+    scoreS += Math.min(3.2, pairVoteS);
+
+    return scoreB >= scoreS ? 'BIG' : 'SMALL';
+  }
+
+  if (engine === 'S2') {
+    const window20 = numsSlice.slice(0, 20);
+    const sides = window20.map((n) => (isBigNum(n) ? 'BIG' : 'SMALL'));
+    const topSide: SizeSide = sides[0] ?? 'BIG';
+    const oppSide: SizeSide = topSide === 'BIG' ? 'SMALL' : 'BIG';
+
+    // Measure current streak length
+    let streak = 1;
+    for (let i = 1; i < sides.length; i++) {
+      if (sides[i] === topSide) streak++;
+      else break;
+    }
+
+    // Fast 6-draw Micro-Wave + 8-draw run rhythm detection
+    const recent6 = sides.slice(0, Math.min(6, sides.length));
+    const recent8 = sides.slice(0, Math.min(8, sides.length));
+    let recentRuns = 1;
+    for (let i = 1; i < recent8.length; i++) {
+      if (recent8[i] !== recent8[i - 1]) recentRuns++;
+    }
+    const recentAvgRun = recent8.length / Math.max(1, recentRuns);
+
+    // 20-draw macro run profile
+    let runs20 = 1;
+    let maxRun20 = 1;
+    let curRun = 1;
+    for (let i = 1; i < sides.length; i++) {
+      if (sides[i] === sides[i - 1]) {
+        curRun++;
+        if (curRun > maxRun20) maxRun20 = curRun;
+      } else {
+        runs20++;
+        curRun = 1;
+      }
+    }
+    const avgRun20 = sides.length / Math.max(1, runs20);
+
+    // 1. Dragon Trend-Follow on 3+ streaks (never fight active Dragon)
+    if (streak >= 3) {
+      return topSide;
+    }
+
+    let scoreB = 0;
+    let scoreS = 0;
+    const addVote = (side: SizeSide, w: number) => {
+      if (side === 'BIG') scoreB += w;
+      else scoreS += w;
+    };
+
+    // Pre-compute 6-draw dominant flow so S2 won't mistake a 1-draw breather for a new dragon
+    const big6 = recent6.filter((s) => s === 'BIG').length;
+    const small6 = recent6.length - big6;
+    const topCount6 = topSide === 'BIG' ? big6 : small6;
+    const oppCount6 = recent6.length - topCount6;
+    const oppDominates6 = oppCount6 >= topCount6 + 2;
+
+    // 2. Instant Zig-Zag lock on 3-draw alternation (B-S-B or S-B-S) or choppy Micro-Wave
+    if (
+      (sides.length >= 3 && sides[0] !== sides[1] && sides[1] !== sides[2]) ||
+      recentAvgRun <= 1.38
+    ) {
+      addVote(oppSide, 2.7);
+    } else if (
+      // 3. Double-Pair cadence (AABB / BBSS): switch after 2, complete pair after 1
+      sides.length >= 5 &&
+      sides[0] === sides[1] &&
+      sides[1] !== sides[2] &&
+      sides[2] === sides[3]
+    ) {
+      addVote(oppSide, 2.3);
+    } else if (
+      sides.length >= 4 &&
+      sides[0] !== sides[1] &&
+      sides[1] === sides[2] &&
+      sides[2] !== sides[3]
+    ) {
+      addVote(topSide, 2.1);
+    } else if (
+      // 4. Fast 2-draw momentum confirmation when recent 8 draws are streaky
+      (streak === 2 && recentAvgRun >= 1.8) ||
+      recentAvgRun >= 1.95 ||
+      avgRun20 >= 2.05 ||
+      maxRun20 >= 4
+    ) {
+      // Single-Break Guard: if streak === 1 inside a 1-sided dominant 6-draw flow (e.g. 3B-1S-2B),
+      // treat as a 1-draw breather rather than a brand-new opposite dragon (preserves balanced 3B-3S!)
+      if (streak === 1 && oppDominates6) {
+        addVote(oppSide, 1.35);
+      } else {
+        addVote(topSide, 2.3);
+      }
+    } else {
+      addVote(streak === 2 ? topSide : oppSide, 1.15);
+    }
+
+    // 5. Micro 6-draw dominant flow alignment
+    if (big6 >= small6 + 2) addVote('BIG', 0.95);
+    else if (small6 >= big6 + 2) addVote('SMALL', 0.95);
+
+    return scoreB >= scoreS ? 'BIG' : 'SMALL';
+  }
+
+  // S3: Clean Deduplicated 300-Pattern + Live 20D Sequence Scanner
+  return match300PatternsOnLast20(numsSlice).predBS;
+}
+
+/**
+ * Fast recency-weighted rolling backtest over the last 12 live draws.
+ * Recent 6 draws carry ~78% of total weight so the panel adapts within 2–3 rounds
+ * whenever the live market flips between Dragon streaks, Zig-Zag, or Double-Pairs.
+ */
+export function backtestEngines(nums: number[]): EngineBacktestScore[] {
+  const engines: ServerEngine[] = ['S1', 'S2', 'S3'];
+  const maxWindow = Math.min(12, Math.max(0, nums.length - 4));
+
+  return engines.map((engine) => {
+    let hits = 0;
+    let evaluated = 0;
+    let weightedHits = 0;
+    let weightedTotal = 0;
+
+    for (let offset = 0; offset < maxWindow; offset++) {
+      const actualNum = nums[offset];
+      const priorSlice = nums.slice(offset + 1, offset + 35);
+      if (priorSlice.length < 4) continue;
+      const predicted = runSubEngine(engine, priorSlice);
+      const actualSide: SizeSide = isBigNum(actualNum) ? 'BIG' : 'SMALL';
+
+      // Fast exponential recency decay: offset 0 = 3.8x, offset 3 = 1.85x, offset 6 = 0.90x, offset 11 = 0.27x
+      const recencyW = Math.max(0.25, 3.8 * Math.exp(-offset * 0.24));
+      if (predicted === actualSide) {
+        hits++;
+        weightedHits += recencyW;
+      }
+      weightedTotal += recencyW;
+      evaluated++;
+    }
+
+    const accuracy = evaluated > 0 ? Math.round((hits / evaluated) * 100) : 50;
+    const recentAccuracy =
+      weightedTotal > 0 ? Math.round((weightedHits / weightedTotal) * 100) : 50;
+    const currentRawSide = runSubEngine(engine, nums);
+
+    return {
+      engine,
+      name: ENGINE_META[engine].name,
+      hits,
+      total: evaluated,
+      accuracy,
+      recentAccuracy,
+      alignedAccuracy: recentAccuracy,
+      inverted: false,
+      effectiveSide: currentRawSide,
+      weight: 0,
+    };
+  });
+}
+
+/**
+ * Evaluates each sub-engine's raw hit count and trailing consecutive misses over the latest 5 draws.
+ * Used to quickly mute cold engines (0/5, 1/5, or 3+ straight misses) before they poison the fusion vote.
+ */
+function evaluateLast5EngineHits(
+  nums: number[]
+): Record<ServerEngine, { hits: number; total: number; consecutiveMisses: number }> {
+  const result: Record<ServerEngine, { hits: number; total: number; consecutiveMisses: number }> = {
+    S1: { hits: 0, total: 0, consecutiveMisses: 0 },
+    S2: { hits: 0, total: 0, consecutiveMisses: 0 },
+    S3: { hits: 0, total: 0, consecutiveMisses: 0 },
+  };
+  const window5 = Math.min(5, Math.max(0, nums.length - 4));
+  for (const engine of ['S1', 'S2', 'S3'] as ServerEngine[]) {
+    let hits = 0;
+    let total = 0;
+    let consecutiveMisses = 0;
+    let missChainOpen = true;
+    for (let offset = 0; offset < window5; offset++) {
+      const priorSlice = nums.slice(offset + 1, offset + 35);
+      if (priorSlice.length < 4) continue;
+      const predicted = runSubEngine(engine, priorSlice);
+      const actualSide: SizeSide = isBigNum(nums[offset]) ? 'BIG' : 'SMALL';
+      if (predicted === actualSide) {
+        hits++;
+        missChainOpen = false;
+      } else if (missChainOpen) {
+        consecutiveMisses++;
+      }
+      total++;
+    }
+    result[engine] = { hits, total, consecutiveMisses };
+  }
+  return result;
+}
+
+/**
+ * Inspects trailing completed SKIP rounds and true live loss streaks at the top of panel history:
+ * - consecutiveSkips: number of consecutive completed SKIP rounds at the top
+ * - lastSkipHit: true when the most recent skipped round's lean actually hit
+ * - trailingRealLosses: true consecutive live losses BEFORE any leading SKIP block
+ *   (survives Max-Step S1 resets, and cleanly resets to 1 after an auto-resumed Bad-Market Wait block)
+ * - recent3Hits / recent3Count: shadow/live hits in the latest 3 completed rounds for Good-Market auto-resume
+ */
+function analyzeTrailingSkips(
+  panelRecords: PredictionRecord[],
+  currentLossStreak: number
+): {
+  consecutiveSkips: number;
+  lastSkipHit: boolean;
+  allTrailingSkipsMissed: boolean;
+  trailingRealLosses: number;
+  effectiveRealLosses: number;
+  recent3Hits: number;
+  recent3Count: number;
+} {
+  const completed = panelRecords.filter((r) => r.status !== 'WAIT' && r.drawBS !== null);
+  const trailing: PredictionRecord[] = [];
+  for (const rec of completed) {
+    if (rec.status === 'SKIP') trailing.push(rec);
+    else break;
+  }
+
+  const consecutiveSkips = trailing.length;
+  const lastSkipHit =
+    consecutiveSkips > 0 && trailing[0].drawBS !== null && trailing[0].drawBS === trailing[0].bs;
+  const allTrailingSkipsMissed =
+    consecutiveSkips >= 2 &&
+    trailing.every((r) => r.drawBS !== null && r.drawBS !== r.bs);
+
+  // Count real consecutive live losses immediately preceding the leading SKIP block.
+  // A prior completed Bad-Market Wait pause (2+ SKIPs, or a 1-SKIP hit that followed 3+ losses)
+  // marks a clean reset boundary so post-resume losses start fresh at 1.
+  let trailingRealLosses = 0;
+  let innerSkipRun = 0;
+  for (let i = consecutiveSkips; i < completed.length; i++) {
+    const rec = completed[i];
+    if (rec.status === 'SKIP') {
+      innerSkipRun++;
+      if (innerSkipRun >= 2) break;
+      if (rec.drawBS !== null && rec.drawBS === rec.bs) {
+        let olderLosses = 0;
+        for (let j = i + 1; j < completed.length; j++) {
+          const older = completed[j];
+          if (older.status === 'LOSS' || older.status === 'LOSS_JACK') {
+            olderLosses++;
+            if (olderLosses >= 3) break;
+          } else {
+            break;
+          }
+        }
+        if (olderLosses >= 3) break;
+      }
+      continue;
+    }
+    if (rec.status === 'LOSS' || rec.status === 'LOSS_JACK') {
+      innerSkipRun = 0;
+      trailingRealLosses++;
+    } else {
+      break;
+    }
+  }
+
+  const recent3 = completed.slice(0, 3);
+  const recent3Count = recent3.length;
+  const recent3Hits = recent3.filter((r) => r.drawBS === r.bs).length;
+  const effectiveRealLosses = Math.max(trailingRealLosses, currentLossStreak);
+
+  return {
+    consecutiveSkips,
+    lastSkipHit,
+    allTrailingSkipsMissed,
+    trailingRealLosses,
+    effectiveRealLosses,
+    recent3Hits,
+    recent3Count,
+  };
+}
+
+/**
+ * Live Market Health / Bad-Market Detector (Option A: Advisory Meter + Auto-Resume Detection).
+ * Combines 3 measurable real-time signals:
+ * 1) Last-5 + 20D natural health across S1/S2/S3
+ * 2) Panel's own last 5 evaluated rounds INCLUDING SKIP shadow outcomes
+ * 3) Recent 10-draw table regime chop / sudden streak whiplash
+ */
+function evaluateMarketHealth(
+  nums: number[],
+  last5HitsMap: Record<ServerEngine, { hits: number; total: number }>,
+  rawRecencyMap: Record<ServerEngine, number>,
+  panelRecords: PredictionRecord[],
+  currentLossStreak: number
+): ActivePrediction['marketHealth'] {
+  const engList: ServerEngine[] = ['S1', 'S2', 'S3'];
+  const last5Values = engList.map((e) => last5HitsMap[e]);
+  const hasFull5 = last5Values.every((v) => v.total >= 5);
+  const bestLast5 = Math.max(...last5Values.map((v) => v.hits));
+  const best20D = Math.max(rawRecencyMap.S1, rawRecencyMap.S2, rawRecencyMap.S3);
+  const coldEnginesCount = hasFull5 ? last5Values.filter((v) => v.hits <= 1).length : 0;
+  const allEnginesWeak = hasFull5 && last5Values.every((v) => v.hits <= 2);
+
+  // Inspect last 5 completed panel rounds INCLUDING SKIP shadow results
+  const evaluated = panelRecords
+    .filter((r) => r.status !== 'WAIT' && r.drawBS !== null)
+    .slice(0, 5);
+  const panelCount5 = evaluated.length;
+  const panelHits5 = evaluated.filter((r) => r.drawBS === r.bs).length;
+  const last3 = evaluated.slice(0, 3);
+  const panelCount3 = last3.length;
+  const panelHits3 = last3.filter((r) => r.drawBS === r.bs).length;
+
+  let trailingPanelMisses = 0;
+  for (const r of evaluated) {
+    if (r.drawBS !== r.bs) trailingPanelMisses++;
+    else break;
+  }
+
+  // Detect abrupt streak whiplash in last 10 draws (e.g. 4-Small abruptly flipping into 3-Big -> 2-Small)
+  const sides10 = nums.slice(0, 10).map((n) => (isBigNum(n) ? 'B' : 'S'));
+  const runs: number[] = [];
+  let runLen = 1;
+  for (let i = 1; i < sides10.length; i++) {
+    if (sides10[i] === sides10[i - 1]) runLen++;
+    else {
+      runs.push(runLen);
+      runLen = 1;
+    }
+  }
+  if (sides10.length > 0) runs.push(runLen);
+  const sharpWhiplash =
+    runs.length >= 3 && runs[0] >= 2 && runs[1] >= 3 && runs[2] >= 3;
+
+  let score = 56;
+  if (hasFull5) {
+    if (bestLast5 >= 4) score += 20;
+    else if (bestLast5 === 3) score += 10;
+    else score -= 16;
+  }
+  if (best20D >= 62) score += 10;
+  else if (best20D < 50) score -= 10;
+  if (coldEnginesCount >= 2) score -= 12;
+
+  if (panelCount5 >= 3) {
+    const rate5 = panelHits5 / panelCount5;
+    if (rate5 >= 0.6) score += 15;
+    else if (rate5 <= 0.25) score -= 24;
+    else if (rate5 <= 0.4) score -= 10;
+  }
+  if (trailingPanelMisses >= 4) score -= 18;
+  else if (trailingPanelMisses === 3) score -= 10;
+
+  if (currentLossStreak >= 3) score -= 14;
+  else if (currentLossStreak === 2) score -= 7;
+
+  if (sharpWhiplash) score -= 6;
+
+  score = Math.max(5, Math.min(98, Math.round(score)));
+
+  // Auto-Resume proof: require clean recovery (never falsely flip BAD -> GOOD mid-loss-streak on 2 choppy hits)
+  const recoveredClearly =
+    panelCount3 >= 3 &&
+    trailingPanelMisses === 0 &&
+    bestLast5 >= 3 &&
+    best20D >= 55 &&
+    ((currentLossStreak < 2 && panelHits3 >= 2) || panelHits3 === 3);
+
+  const isBad =
+    !recoveredClearly &&
+    (trailingPanelMisses >= 4 ||
+      currentLossStreak >= 3 ||
+      (panelCount5 >= 4 && panelHits5 <= 1) ||
+      (allEnginesWeak && coldEnginesCount >= 2) ||
+      score < 42);
+
+  if (isBad) {
+    const reason =
+      trailingPanelMisses >= 4
+        ? `${trailingPanelMisses} straight misses (anti-phase wave)`
+        : currentLossStreak >= 3
+          ? `${currentLossStreak} live losses — pause & wait for Green`
+          : panelCount5 >= 4 && panelHits5 <= 1
+            ? `Low panel sync (${panelHits5}/${panelCount5} recent)`
+            : 'All engines cooling — choppy table';
+    return {
+      status: 'BAD',
+      score: Math.min(score, 39),
+      label: 'Bad Market · Pause',
+      reason,
+    };
+  }
+
+  const isGood =
+    recoveredClearly ||
+    (score >= 64 &&
+      (!hasFull5 || bestLast5 >= 3) &&
+      trailingPanelMisses <= 1 &&
+      currentLossStreak < 2);
+
+  if (isGood) {
+    const reason = recoveredClearly
+      ? `Market synced (${panelHits3}/${panelCount3} hits) — safe to play`
+      : `Hot engine active (${bestLast5}/5 recent · ${best20D}% 20D)`;
+    return {
+      status: 'GOOD',
+      score: Math.max(score, 66),
+      label: 'Good Market · Play',
+      reason,
+    };
+  }
+
+  const reason =
+    currentLossStreak === 2 || trailingPanelMisses >= 2
+      ? '2 recent misses — keep stakes small'
+      : 'Mixed wave — watch closely before big steps';
+  return {
+    status: 'CAUTION',
+    score: Math.max(42, Math.min(63, score)),
+    label: 'Caution · Low Bet',
+    reason,
+  };
+}
+
+/**
+ * Reads our panel's own live Prediction History (all evaluated rounds including SKIP shadows)
+ * so an engine's live accuracy NEVER freezes at 0% while recovering during skips.
+ */
+function evaluatePanelHistoryFeedback(panelRecords: PredictionRecord[]): {
+  engineLiveAcc: Partial<Record<ServerEngine, number>>;
+  completedCount: number;
+} {
+  const completed = panelRecords
+    .filter((r) => r.status !== 'WAIT' && r.drawBS !== null)
+    .slice(0, 16);
+
+  const engineLiveAcc: Partial<Record<ServerEngine, number>> = {};
+  if (completed.length === 0) {
+    return { engineLiveAcc, completedCount: 0 };
+  }
+
+  for (const eng of ['S1', 'S2', 'S3'] as ServerEngine[]) {
+    const engRows = completed.filter((r) => r.engineUsed === eng).slice(0, 8);
+    if (engRows.length < 2) continue;
+
+    let wHits = 0;
+    let wTotal = 0;
+    engRows.forEach((r, idx) => {
+      const isHit = r.drawBS === r.bs;
+      const w = Math.max(0.5, 2.0 * Math.exp(-idx * 0.22));
+      if (isHit) wHits += w;
+      wTotal += w;
+    });
+
+    engineLiveAcc[eng] = wTotal > 0 ? Math.round((wHits / wTotal) * 100) : 50;
+  }
+
+  return { engineLiveAcc, completedCount: completed.length };
+}
+
+/**
+ * Merges live API draw history with any completed draw numbers recorded in our
+ * own panel history (including shadowed SKIP rounds) for a deep 20+ draw window.
+ */
+function buildMergedNumberSequence(
+  history: LotteryDrawItem[],
+  panelRecords: PredictionRecord[]
+): number[] {
+  const byPeriod = new Map<string, number>();
+
+  for (const item of history) {
+    const n = parseInt(item.number, 10);
+    if (item.issueNumber && !Number.isNaN(n) && n >= 0 && n <= 9) {
+      byPeriod.set(item.issueNumber, n);
+    }
+  }
+
+  for (const rec of panelRecords) {
+    if (rec.period && rec.drawNum !== null && !byPeriod.has(rec.period)) {
+      byPeriod.set(rec.period, rec.drawNum);
+    }
+  }
+
+  const merged = Array.from(byPeriod.entries())
+    .sort((a, b) => safeComparePeriodDesc(a[0], b[0]))
+    .slice(0, 60)
+    .map(([, n]) => n);
+
+  if (merged.length >= 10) return merged;
+  return [2, 3, 8, 1, 9, 4, 7, 0, 5, 6, 4, 8, 1, 6, 2, 9, 3, 7, 1, 8];
+}
+
+export function generatePrediction(
+  periodStr: string,
+  history: LotteryDrawItem[],
+  selectedEngine: ServerEngine,
+  isAutoPilot: boolean,
+  lastUsedPair: { main: number; opp: number },
+  panelRecords: PredictionRecord[] = [],
+  safeSkipEnabled = true,
+  currentLossStreak = 0
+): ActivePrediction {
+  const nums = buildMergedNumberSequence(history, panelRecords);
+  const analyzedDraws = Math.min(20, nums.length);
+
+  const notebook = evaluateNotebookMatrix(nums);
+  const pattern = match300PatternsOnLast20(nums);
+  const rawEngineScores = backtestEngines(nums);
+  const last5HitsMap = evaluateLast5EngineHits(nums);
+  const { engineLiveAcc, completedCount: panelRoundsUsed } =
+    evaluatePanelHistoryFeedback(panelRecords);
+  const { effectiveRealLosses } = analyzeTrailingSkips(panelRecords, currentLossStreak);
+
+  const rawSideMap: Record<ServerEngine, SizeSide> = {
+    S1: runSubEngine('S1', nums),
+    S2: runSubEngine('S2', nums),
+    S3: runSubEngine('S3', nums),
+  };
+
+  const rawRecencyMap: Record<ServerEngine, number> = {
+    S1: rawEngineScores.find((e) => e.engine === 'S1')?.recentAccuracy ?? 50,
+    S2: rawEngineScores.find((e) => e.engine === 'S2')?.recentAccuracy ?? 50,
+    S3: rawEngineScores.find((e) => e.engine === 'S3')?.recentAccuracy ?? 50,
+  };
+
+  // Fast-Adapting 3-Pillar Fusion with Cold-Engine Mute:
+  // - Engines missing 3+ straight or <= 1/5 recently are muted to 0.05–0.12 so they cannot 2-vs-1 override a hot engine.
+  // - Hot engines (>= 4/5 recently) receive a decisive lead boost.
+  const alignedAcc: Record<ServerEngine, number> = { S1: 50, S2: 50, S3: 50 };
+  const invertedMap: Record<ServerEngine, boolean> = { S1: false, S2: false, S3: false };
+  const effectiveSideMap: Record<ServerEngine, SizeSide> = { ...rawSideMap };
+  const weights: Record<ServerEngine, number> = { S1: 0.12, S2: 0.12, S3: 0.12 };
+
+  for (const eng of ['S1', 'S2', 'S3'] as ServerEngine[]) {
+    const recencyAcc = rawRecencyMap[eng];
+    const liveAcc = engineLiveAcc[eng];
+    const last5 = last5HitsMap[eng];
+    // Blend fast 12-draw recency backtest (80%) with fresh live panel performance (20%)
+    const blendedRaw = liveAcc !== undefined ? Math.round(recencyAcc * 0.8 + liveAcc * 0.2) : recencyAcc;
+
+    invertedMap[eng] = false;
+    effectiveSideMap[eng] = rawSideMap[eng];
+    alignedAcc[eng] = Math.max(0, Math.min(100, Math.round(blendedRaw)));
+
+    // Hard-mute cold engines actively on a 3+ miss streak or 0/5 cold spell
+    if (last5.consecutiveMisses >= 3 || (last5.total >= 4 && last5.hits === 0)) {
+      weights[eng] = 0.05;
+      continue;
+    }
+
+    if (alignedAcc[eng] >= 52) {
+      let w = Math.pow((alignedAcc[eng] - 45) / 18, 1.45);
+      // Hot-hand acceleration for engines hitting 4/5 or 5/5 right now
+      if (last5.total >= 5 && last5.hits >= 4) {
+        w *= 1.35;
+      } else if (recencyAcc >= 60) {
+        w *= 1.15;
+      }
+      // Fast cold dampener on 2 straight misses or 1/5
+      if (last5.consecutiveMisses === 2 || (last5.total >= 5 && last5.hits === 1)) {
+        w *= 0.32;
+      }
+      // Khata Circled Anchor boost on S1
+      if (eng === 'S1' && notebook.isCircledAnchor) {
+        w *= 1.25;
+      }
+      // Clean long pattern boost on S3
+      if (eng === 'S3' && pattern.matchLength >= 4 && pattern.voteRatio >= 0.64) {
+        w *= 1.15;
+      }
+      weights[eng] = Math.round(Math.max(0.08, w) * 100) / 100;
+    } else {
+      // Proportional low weight instead of flat tie so colder engines never tie warmer ones
+      const baseLow = Math.max(0.06, Math.min(0.18, (alignedAcc[eng] / 100) * 0.34));
+      weights[eng] = Math.round((last5.consecutiveMisses >= 2 ? baseLow * 0.5 : baseLow) * 100) / 100;
+    }
+  }
+
+  const engineScores: EngineBacktestScore[] = rawEngineScores.map((s) => ({
+    ...s,
+    alignedAccuracy: alignedAcc[s.engine],
+    inverted: invertedMap[s.engine],
+    effectiveSide: effectiveSideMap[s.engine],
+    weight: weights[s.engine],
+  }));
+
+  let bigScore = 0;
+  let smallScore = 0;
+  const castVote = (side: SizeSide, weight: number) => {
+    if (side === 'BIG') bigScore += weight;
+    else smallScore += weight;
+  };
+
+  castVote(effectiveSideMap.S1, weights.S1);
+  castVote(effectiveSideMap.S2, weights.S2);
+  castVote(effectiveSideMap.S3, weights.S3);
+
+  const totalFusion = bigScore + smallScore;
+  const fusionMargin = totalFusion > 0 ? Math.abs(bigScore - smallScore) / totalFusion : 0;
+  const marginPct = Math.round(fusionMargin * 100);
+  const topRecencyEngine = (['S1', 'S2', 'S3'] as ServerEngine[]).sort(
+    (a, b) =>
+      last5HitsMap[b].hits - last5HitsMap[a].hits ||
+      alignedAcc[b] - alignedAcc[a] ||
+      rawRecencyMap[b] - rawRecencyMap[a]
+  )[0];
+  const fusedSide: SizeSide =
+    bigScore === smallScore
+      ? effectiveSideMap[topRecencyEngine]
+      : bigScore > smallScore
+        ? 'BIG'
+        : 'SMALL';
+
+  // Measure live table streak before finalizing AutoPilot side
+  const topSideLive: SizeSide = isBigNum(nums[0] ?? 5) ? 'BIG' : 'SMALL';
+  let currentStreak = 1;
+  for (let i = 1; i < Math.min(nums.length, 12); i++) {
+    if ((isBigNum(nums[i]) ? 'BIG' : 'SMALL') === topSideLive) currentStreak++;
+    else break;
+  }
+
+  let activeEngine: ServerEngine = selectedEngine;
+  let predBS: SizeSide;
+
+  if (isAutoPilot) {
+    predBS = fusedSide;
+    const rankedEngines = (['S1', 'S2', 'S3'] as ServerEngine[]).sort(
+      (a, b) => weights[b] - weights[a] || last5HitsMap[b].hits - last5HitsMap[a].hits || alignedAcc[b] - alignedAcc[a]
+    );
+    activeEngine =
+      rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? rankedEngines[0];
+
+    // FIX 1: Dragon Flow Priority — never let cold/break-biased S1+S3 fight an active 3–6 Dragon Streak 2-vs-1
+    if (currentStreak >= 3 && currentStreak <= 6 && predBS !== topSideLive) {
+      const strongCounterProof =
+        last5HitsMap.S1.hits >= 4 &&
+        last5HitsMap.S3.hits >= 4 &&
+        alignedAcc.S1 >= 62 &&
+        alignedAcc.S3 >= 62;
+      if (!strongCounterProof) {
+        predBS = topSideLive;
+        activeEngine = 'S2';
+      }
+    }
+
+    // FIX 2: 2-Loss Auto-Pivot Protection — stop slamming into the same losing wall 3+ times straight
+    const recentLiveRounds = panelRecords
+      .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP' && r.drawBS !== null)
+      .slice(0, 3);
+    const hasTwoStraightLosses =
+      effectiveRealLosses >= 2 ||
+      (recentLiveRounds.length >= 2 &&
+        recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
+        recentLiveRounds[1].drawBS !== recentLiveRounds[1].bs);
+
+    if (hasTwoStraightLosses) {
+      const lastTwoSameStuckSide =
+        recentLiveRounds.length >= 2 &&
+        recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
+        recentLiveRounds[1].drawBS !== recentLiveRounds[1].bs &&
+        recentLiveRounds[0].bs === recentLiveRounds[1].bs;
+
+      if (lastTwoSameStuckSide && predBS === recentLiveRounds[0].bs) {
+        // Wall-collision pivot: we just lost 2x betting the same side against the live flow — switch sides now!
+        predBS = recentLiveRounds[0].bs === 'BIG' ? 'SMALL' : 'BIG';
+        activeEngine =
+          rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? 'S2';
+      } else if (last5HitsMap[activeEngine].consecutiveMisses >= 2 || last5HitsMap[activeEngine].hits <= 1) {
+        // Current lead engine is actively cold during a 2+ loss streak: hand off cleanly to a hotter engine
+        const hotterEngine = rankedEngines.find(
+          (eng) => last5HitsMap[eng].hits >= 3 && last5HitsMap[eng].consecutiveMisses === 0
+        );
+        if (hotterEngine) {
+          predBS = effectiveSideMap[hotterEngine];
+          activeEngine = hotterEngine;
+        }
+      }
+    }
+  } else {
+    activeEngine = selectedEngine;
+    predBS = rawSideMap[selectedEngine];
+  }
+
+  const s1Side = isAutoPilot ? effectiveSideMap.S1 : rawSideMap.S1;
+  const s2Side = isAutoPilot ? effectiveSideMap.S2 : rawSideMap.S2;
+  const s3Side = isAutoPilot ? effectiveSideMap.S3 : rawSideMap.S3;
+  const agreementCount = [s1Side, s2Side, s3Side].filter((s) => s === predBS).length;
+
+  const naturalAgreeCount = (['S1', 'S2', 'S3'] as ServerEngine[]).filter(
+    (eng) => !invertedMap[eng] && rawSideMap[eng] === predBS
+  ).length;
+  const naturalHotAgreeCount = (['S1', 'S2', 'S3'] as ServerEngine[]).filter(
+    (eng) => !invertedMap[eng] && rawSideMap[eng] === predBS && rawRecencyMap[eng] >= 60
+  ).length;
+  const leadNaturallyHot = !invertedMap[activeEngine] && rawRecencyMap[activeEngine] >= 65;
+
+  // Direct Live Prediction Mode + Advisory Market Health Meter:
+  // - 100% direct live predictions every round (no Shadow / WAIT / SKIP blocking winning trend flips).
+  // - Market Health meter (Good / Caution / Bad) remains active purely as a real-time visual indicator.
+  const marketHealth: ActivePrediction['marketHealth'] = evaluateMarketHealth(
+    nums,
+    last5HitsMap,
+    rawRecencyMap,
+    panelRecords,
+    effectiveRealLosses
+  );
+
+  const shouldSkip = false;
+  const skipReason: string | null = null;
+  const isRecoveryShot = effectiveRealLosses >= 2;
+
+  // Calibrated signal strength based on aligned engine accuracy + agreement + margin
+  const leadAcc = alignedAcc[activeEngine];
+  let confidence = Math.round(
+    50 +
+      (agreementCount === 3 ? 16 : agreementCount === 2 ? 7 : 0) +
+      fusionMargin * 18 +
+      Math.max(0, leadAcc - 50) * 0.45
+  );
+  if (notebook.isCircledAnchor && notebook.exactSide === predBS && !invertedMap.S1) {
+    confidence += 4;
+  }
+  confidence = Math.min(96, Math.max(48, confidence));
+
+  // Strict & Anti-Trap Strong Signal criteria:
+  // 1. Must NOT be a skipped round
+  // 2. Anti-Trap Guard: never fire Strong Signal at the tail end of a 4+ overextended streak
+  // 3. Natural (non-inverted) conviction: leading engine must be naturally hot (>= 65%), not forced via Mirror
+  // 4. Genuine natural agreement: all 3 agree naturally OR 2+ naturally hot engines (>= 60%) with high margin (>= 55%)
+  const isStrongSignal =
+    !shouldSkip &&
+    currentStreak <= 3 &&
+    leadNaturallyHot &&
+    (naturalAgreeCount === 3 ||
+      (naturalHotAgreeCount >= 2 && marginPct >= 55 && confidence >= 78) ||
+      (notebook.isCircledAnchor &&
+        notebook.exactSide === predBS &&
+        !invertedMap.S1 &&
+        naturalHotAgreeCount >= 2));
+
+  // -------------------------------------------------------------------------
+  // Smart Violet Radar + Separate 0/5 Surge Lock (100% Same-Side Safe)
+  // - Single Violet hit (0 or 5 once) -> Watch badge ONLY (zero interference with normal 2 numbers!)
+  // - Long dry spell (8+ draws without 0/5) -> Due badge + gentle +6 natural tiebreak (not forced)
+  // - Active chain/surge (2+ Violets in last 5 draws) -> Track 0 and 5 SEPARATELY:
+  //     * Pure 0 chain (00, 0n0, 0nn0, 00000) -> locks 0 ONLY on SMALL signals
+  //     * Pure 5 chain (55, 5n5, 5nn5, 55555) -> locks 5 ONLY on BIG signals
+  //     * Mixed surge (05, 50, 5n0, 0n5, 5nn0, 00550) -> locks matching side Violet (0 or 5) in Slot #2
+  // -------------------------------------------------------------------------
+  const isVioletDigit = (n: number): boolean => n === 0 || n === 5;
+  const sideVioletDigit: 0 | 5 = predBS === 'BIG' ? 5 : 0;
+
+  const last5 = nums.slice(0, 5);
+  const zeroCount5 = last5.filter((n) => n === 0).length;
+  const fiveCount5 = last5.filter((n) => n === 5).length;
+  const violetCount5 = zeroCount5 + fiveCount5;
+
+  const firstVioletIdx = nums.findIndex(isVioletDigit);
+  const violetGap = firstVioletIdx === -1 ? nums.length : firstVioletIdx;
+
+  const last0IsV = nums.length >= 1 && isVioletDigit(nums[0]);
+  const gap1IsV = nums.length >= 2 && isVioletDigit(nums[1]);
+  const gap2IsV = nums.length >= 3 && isVioletDigit(nums[2]);
+
+  const isMixedSurge = zeroCount5 >= 1 && fiveCount5 >= 1;
+  const isZeroChain = zeroCount5 >= 2;
+  const isFiveChain = fiveCount5 >= 2;
+
+  const shouldSurgeLock =
+    (predBS === 'SMALL' && (isZeroChain || isMixedSurge)) ||
+    (predBS === 'BIG' && (isFiveChain || isMixedSurge));
+
+  let violetRadar: ActivePrediction['violetRadar'] = {
+    active: false,
+    level: 'NONE',
+    targetDigit: null,
+    label: '',
+    lockedInSlot2: false,
+  };
+
+  if (shouldSurgeLock) {
+    const surgeKind = isMixedSurge ? '0/5 Surge' : isZeroChain ? '00 Chain' : '55 Chain';
+    violetRadar = {
+      active: true,
+      level: 'SURGE',
+      targetDigit: sideVioletDigit,
+      label: `Violet ${surgeKind} · #${sideVioletDigit} Lock`,
+      lockedInSlot2: true,
+    };
+  } else if (last0IsV || gap1IsV || gap2IsV || violetCount5 >= 1) {
+    const watchDigit: 0 | 5 =
+      isZeroChain ? 0 : isFiveChain ? 5 : last0IsV ? (nums[0] === 5 ? 5 : 0) : sideVioletDigit;
+    const echoTag = last0IsV
+      ? `${nums[0]}${nums[0]} Watch`
+      : gap1IsV
+        ? `${nums[1]}n${watchDigit} Echo`
+        : gap2IsV
+          ? `${nums[2]}nn${watchDigit} Echo`
+          : 'Violet Watch';
+    violetRadar = {
+      active: true,
+      level: 'WATCH',
+      targetDigit: watchDigit,
+      label: `Violet Radar · ${echoTag}`,
+      lockedInSlot2: false,
+    };
+  } else if (violetGap >= 8) {
+    violetRadar = {
+      active: true,
+      level: 'DUE',
+      targetDigit: sideVioletDigit,
+      label: `Violet Due (${violetGap} gap)`,
+      lockedInSlot2: false,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // 50–60 Draw Deep Same-Side Jackpot Number Scoring (Zero Artificial Color Distortion)
+  // Strictly inside targetPool (5-9 for BIG, 0-4 for SMALL) — 100% platform-rule safe
+  // -------------------------------------------------------------------------
+  const bigPool = [5, 6, 7, 8, 9];
+  const smallPool = [0, 1, 2, 3, 4];
+  const targetPool = predBS === 'BIG' ? bigPool : smallPool;
+
+  const topNum = nums[0];
+  const bottomNum = nums[1];
+  const last10 = nums.slice(0, 10);
+  const last20 = nums.slice(0, 20);
+
+  // Normalized 50-60 draw exact 2-step & 1-step Markov transition counts (properly scaled & capped)
+  const pairFollowers = new Array<number>(10).fill(0);
+  const singleFollowers = new Array<number>(10).fill(0);
+  const scanLimit = Math.min(nums.length - 1, 60);
+  for (let i = 1; i < scanLimit; i++) {
+    const recencyWeight = i <= 20 ? 1.5 : 1.0;
+    if (nums[i] === topNum) {
+      singleFollowers[nums[i - 1]] += recencyWeight;
+      if (nums[i + 1] === bottomNum) {
+        pairFollowers[nums[i - 1]] += recencyWeight;
+      }
+    }
+  }
+
+  const scoreTwoSameSideNumbers = (pool: number[]): { primary: number; secondary: number } => {
+    const scored = pool.map((n) => {
+      let score = 0;
+      const recentFreq10 = last10.filter((x) => x === n).length;
+      const recentFreq20 = last20.filter((x) => x === n).length;
+      const lastSeenIdx = last20.indexOf(n); // -1 if absent in last 20 draws
+
+      // 1. Live active table frequency (hot digits in last 10 & 20 draws take primary authority)
+      score += recentFreq10 * 9.0;
+      score += recentFreq20 * 5.0;
+      if (lastSeenIdx >= 4 && lastSeenIdx <= 10) {
+        score += 7.5;
+      } else if (lastSeenIdx === -1) {
+        score += 2.5;
+      }
+
+      // 2. Capped 50-60 draw Markov resonance (never allows 1 old match to overwhelm live hot digits)
+      score += Math.min(26.0, pairFollowers[n] * 14.0);
+      score += Math.min(18.0, singleFollowers[n] * 5.5);
+
+      // 3. Khata / mirror digit arithmetic resonance
+      if (n === bottomNum) score += 9.0;
+      if (n === topNum && recentFreq10 >= 1) score += 7.0;
+
+      const sumDigit = (topNum + bottomNum) % 10;
+      const diffDigit = Math.abs(topNum - bottomNum);
+      if (n === sumDigit || n === diffDigit) score += 8.5;
+
+      // 4. Gentle natural tiebreak ONLY when Violet is long-overdue (8+ gap) — never forced
+      if (violetRadar.level === 'DUE' && n === sideVioletDigit) {
+        score += 5.0;
+      }
+
+      // Light anti-stale guard so identical pairs rotate cleanly when scores are close
+      if (n === lastUsedPair.main || n === lastUsedPair.opp) {
+        score -= 7.0;
+      }
+
+      return { n, score };
+    });
+
+    // Pick the 2 genuinely highest-scoring distinct digits inside targetPool (no artificial color force)
+    scored.sort((a, b) => b.score - a.score);
+    const primary = scored[0].n;
+    let secondary = scored[1]?.n ?? primary;
+
+    // ONLY during an active matching-side Violet Surge/Chain, lock sideVioletDigit into Slot #2
+    // while keeping Slot #1 completely pure!
+    if (shouldSurgeLock && primary !== sideVioletDigit) {
+      secondary = sideVioletDigit;
+    }
+
+    return { primary, secondary };
+  };
+
+  const { primary: mainNum, secondary: secondNum } = scoreTwoSameSideNumbers(targetPool);
+  const colorMeta = getNumberColorMeta(mainNum);
+
+  return {
+    period: periodStr,
+    shortP: '#' + periodStr.slice(-5),
+    bs: predBS,
+    shouldSkip,
+    skipReason,
+    isRecoveryShot,
+    isStrongSignal,
+    violetRadar,
+    marketHealth,
+    color: colorMeta.color,
+    colorLabel: colorMeta.label,
+    violet: mainNum === 0 || mainNum === 5 || secondNum === 0 || secondNum === 5,
+    mainNum,
+    oppNum: secondNum,
+    confidence,
+    agreementCount,
+    engineUsed: activeEngine,
+    notebook,
+    pattern,
+    engineScores,
+    fusion: {
+      mode: isAutoPilot ? 'FUSION' : 'MANUAL',
+      khataSide: notebook.exactSide,
+      s1Side,
+      s2Side,
+      s3Side,
+      patternSide: pattern.predBS,
+      bigScore: Math.round(bigScore * 100) / 100,
+      smallScore: Math.round(smallScore * 100) / 100,
+      marginPct,
+      analyzedDraws,
+      panelRoundsUsed,
+    },
+  };
+}
+
+/**
+ * Generates a realistic deterministic fallback draw history when upstream
+ * third-party lottery APIs are unreachable or blocked by CORS in browser sandboxes.
+ */
+export function buildSimulatedHistory(timeframe: Timeframe, nowMs: number): LotteryDrawItem[] {
+  const intervalMs = timeframe === '1M' ? 60_000 : 30_000;
+  const currentBucket = Math.floor(nowMs / intervalMs);
+  const list: LotteryDrawItem[] = [];
+
+  for (let i = 1; i <= 30; i++) {
+    const bucket = currentBucket - i;
+    // Deterministic hash for consistent period numbers across ticks
+    const hash = Math.abs(Math.imul(bucket ^ 0x5bd1e995, 0x27d4eb2d)) % 10;
+    const d = new Date(bucket * intervalMs);
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(d.getUTCDate()).padStart(2, '0');
+    const seq = String(bucket % 100000).padStart(5, '0');
+    list.push({
+      issueNumber: `${y}${m}${day}1000${seq}`,
+      number: String(hash),
+    });
+  }
+
+  return list;
+}
+
+export interface MarketSentimentSummary {
+  sampleCount: number;
+  bigPct: number;
+  smallPct: number;
+  greenPct: number;
+  redPct: number;
+  violetPct: number;
+  violetCount: number;
+  biasLabel: 'BIG Bias' | 'SMALL Bias' | 'Balanced';
+  regime: 'Zig-Zag' | 'Streak Flow' | 'Mixed Flow';
+}
+
+/**
+ * Computes a compact Market Sentiment Trend summary from the latest live draws
+ * (BIG vs SMALL ratio, Green vs Red balance, Violet percentage/count, and short-term wave regime).
+ */
+export function computeMarketSentiment(
+  recentDraws: LotteryDrawItem[],
+  windowSize = 20
+): MarketSentimentSummary | null {
+  const nums: number[] = [];
+  for (const item of recentDraws) {
+    const n = parseInt(item.number, 10);
+    if (!Number.isNaN(n) && n >= 0 && n <= 9) {
+      nums.push(n);
+      if (nums.length >= windowSize) break;
+    }
+  }
+  if (nums.length < 4) return null;
+
+  let bigCount = 0;
+  let greenCount = 0;
+  let violetCount = 0;
+  for (const n of nums) {
+    if (isBigNum(n)) bigCount++;
+    if (n % 2 === 1) greenCount++;
+    if (n === 0 || n === 5) violetCount++;
+  }
+
+  const total = nums.length;
+  const bigPct = Math.round((bigCount / total) * 100);
+  const smallPct = 100 - bigPct;
+  const greenPct = Math.round((greenCount / total) * 100);
+  const redPct = 100 - greenPct;
+  const violetPct = Math.round((violetCount / total) * 100);
+
+  const biasLabel: MarketSentimentSummary['biasLabel'] =
+    bigPct >= 60 ? 'BIG Bias' : smallPct >= 60 ? 'SMALL Bias' : 'Balanced';
+
+  // Detect short-term flow regime across latest 10 draws
+  const wave = nums.slice(0, 10).map((n) => (isBigNum(n) ? 'B' : 'S'));
+  let switches = 0;
+  let curRun = 1;
+  let maxRun = 1;
+  for (let i = 1; i < wave.length; i++) {
+    if (wave[i] !== wave[i - 1]) {
+      switches++;
+      curRun = 1;
+    } else {
+      curRun++;
+      if (curRun > maxRun) maxRun = curRun;
+    }
+  }
+  const switchRate = wave.length > 1 ? switches / (wave.length - 1) : 0.5;
+  const regime: MarketSentimentSummary['regime'] =
+    switchRate >= 0.72
+      ? 'Zig-Zag'
+      : maxRun >= 4 || switchRate <= 0.35
+        ? 'Streak Flow'
+        : 'Mixed Flow';
+
+  return {
+    sampleCount: total,
+    bigPct,
+    smallPct,
+    greenPct,
+    redPct,
+    violetPct,
+    violetCount,
+    biasLabel,
+    regime,
+  };
+}

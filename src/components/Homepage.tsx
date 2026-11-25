@@ -1,0 +1,1825 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  Calculator,
+  Globe,
+  History,
+  LogOut,
+  Menu,
+  Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RotateCcw,
+  Send,
+  ShieldCheck,
+  Sun,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import type {
+  ActivePrediction,
+  ApiConnectionState,
+  LotteryDrawItem,
+  NavTab,
+  PredictionRecord,
+  RecordStatus,
+  RiskConfig,
+  ServerEngine,
+  SessionStats,
+  SiteKey,
+  Timeframe,
+} from '../types/signal';
+import {
+  API_ENDPOINTS,
+  ENGINE_META,
+  formatBdt,
+  generatePrediction,
+  isBigNum,
+  safeComparePeriodDesc,
+  safeNextPeriod,
+} from '../lib/predictionEngine';
+import { playSound } from '../lib/sound';
+import { BrandMark } from './BrandMark';
+import { SignalCard } from './SignalCard';
+import { HistoryTable } from './HistoryTable';
+import { StepPlanner, type AppliedStepPlanPayload } from './StepPlanner';
+import { RiskGuardPanel } from './RiskGuardPanel';
+import { GamePortalView } from './GamePortalView';
+import {
+  OutcomeEffectsOverlay,
+  type OutcomeEffectEvent,
+} from './OutcomeEffectsOverlay';
+import {
+  StrongSignalAlertOverlay,
+  type StrongSignalAlertEvent,
+} from './StrongSignalAlertOverlay';
+import { Toast } from './Toast';
+
+interface HomepageProps {
+  isDark: boolean;
+  onToggleTheme: () => void;
+  isMuted: boolean;
+  onToggleMute: () => void;
+  onLogout: () => void;
+}
+
+const DEFAULT_RISK_CONFIG: RiskConfig = {
+  baseBet: 10,
+  takeProfit: 500,
+  stopLoss: 500,
+  maxStreak: 6,
+  multiplier: 2.1,
+};
+
+const RISK_STORAGE_KEY = 'tz_plabon_risk_config_v1';
+const SAFE_SKIP_STORAGE_KEY = 'tz_plabon_safe_skip_v1';
+
+function loadSavedSafeSkip(): boolean {
+  try {
+    const raw = localStorage.getItem(SAFE_SKIP_STORAGE_KEY);
+    if (raw === '0' || raw === 'false') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Activity }[] = [
+  { id: 'signals', label: 'Live Signals', icon: Activity },
+  { id: 'history', label: 'History', icon: History },
+  { id: 'planner', label: 'Step Planner', icon: Calculator },
+  { id: 'risk', label: 'Risk Guard', icon: ShieldCheck },
+  { id: 'portal', label: 'Game Portal', icon: Globe },
+];
+
+function loadSavedRiskConfig(): RiskConfig {
+  try {
+    const raw = localStorage.getItem(RISK_STORAGE_KEY);
+    if (!raw) return DEFAULT_RISK_CONFIG;
+    const parsed = JSON.parse(raw) as Partial<RiskConfig>;
+    const validStepPlan =
+      Array.isArray(parsed.stepPlan) &&
+      parsed.stepPlan.length > 0 &&
+      parsed.stepPlan.every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0)
+        ? parsed.stepPlan.slice(0, 15).map((v) => Math.max(1, Math.round(v)))
+        : undefined;
+    return {
+      baseBet: Number(parsed.baseBet) > 0 ? Number(parsed.baseBet) : 10,
+      takeProfit: Number(parsed.takeProfit) >= 10 ? Number(parsed.takeProfit) : 500,
+      stopLoss: Number(parsed.stopLoss) >= 10 ? Number(parsed.stopLoss) : 500,
+      maxStreak: validStepPlan
+        ? validStepPlan.length
+        : Number(parsed.maxStreak) >= 1
+          ? Math.min(15, Number(parsed.maxStreak))
+          : 6,
+      multiplier:
+        Number(parsed.multiplier) >= 1.1 && Number(parsed.multiplier) <= 5
+          ? Number(parsed.multiplier)
+          : 2.1,
+      stepPlan: validStepPlan,
+    };
+  } catch {
+    return DEFAULT_RISK_CONFIG;
+  }
+}
+
+const SESSION_STORAGE_PREFIX = 'tz_plabon_session_v2_';
+
+interface SavedTimeframeSession {
+  records: PredictionRecord[];
+  recentDraws: LotteryDrawItem[];
+  stats: SessionStats;
+  sessionPnL: number;
+  consecutiveLosses: number;
+  lockReason: 'profit' | 'loss' | 'streak' | null;
+}
+
+const EMPTY_SESSION: SavedTimeframeSession = {
+  records: [],
+  recentDraws: [],
+  stats: { win: 0, jack: 0, loss: 0 },
+  sessionPnL: 0,
+  consecutiveLosses: 0,
+  lockReason: null,
+};
+
+function loadSavedSession(tf: Timeframe): SavedTimeframeSession {
+  try {
+    const raw = localStorage.getItem(`${SESSION_STORAGE_PREFIX}${tf}`);
+    if (!raw) return EMPTY_SESSION;
+    const parsed = JSON.parse(raw) as Partial<SavedTimeframeSession>;
+    const records = Array.isArray(parsed.records) ? parsed.records.slice(0, 120) : [];
+    const recentDraws = Array.isArray(parsed.recentDraws) ? parsed.recentDraws.slice(0, 100) : [];
+    const stats: SessionStats = {
+      win: Number(parsed.stats?.win) || 0,
+      jack: Number(parsed.stats?.jack) || 0,
+      loss: Number(parsed.stats?.loss) || 0,
+    };
+    const sessionPnL =
+      typeof parsed.sessionPnL === 'number' && Number.isFinite(parsed.sessionPnL)
+        ? Math.round(parsed.sessionPnL * 100) / 100
+        : 0;
+    const consecutiveLosses =
+      typeof parsed.consecutiveLosses === 'number' && parsed.consecutiveLosses >= 0
+        ? Math.floor(parsed.consecutiveLosses)
+        : 0;
+    const lockReason =
+      parsed.lockReason === 'profit' ||
+      parsed.lockReason === 'loss' ||
+      parsed.lockReason === 'streak'
+        ? parsed.lockReason
+        : null;
+    return { records, recentDraws, stats, sessionPnL, consecutiveLosses, lockReason };
+  } catch {
+    return EMPTY_SESSION;
+  }
+}
+
+function saveSessionSnapshot(tf: Timeframe, data: SavedTimeframeSession): void {
+  try {
+    localStorage.setItem(
+      `${SESSION_STORAGE_PREFIX}${tf}`,
+      JSON.stringify({
+        records: data.records.slice(0, 120),
+        recentDraws: data.recentDraws.slice(0, 100),
+        stats: data.stats,
+        sessionPnL: Math.round(data.sessionPnL * 100) / 100,
+        consecutiveLosses: data.consecutiveLosses,
+        lockReason: data.lockReason,
+      })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function computePeriodGap(newer: string, older: string): number {
+  try {
+    const diff = BigInt(newer) - BigInt(older);
+    if (diff <= 0n) return 0;
+    return diff > 1000n ? 1001 : Number(diff);
+  } catch {
+    return 0;
+  }
+}
+
+export function Homepage({
+  isDark,
+  onToggleTheme,
+  isMuted,
+  onToggleMute,
+  onLogout,
+}: HomepageProps) {
+  const initial30s = useMemo(() => loadSavedSession('30S'), []);
+
+  const [activeTab, setActiveTab] = useState<NavTab>('signals');
+  const [hasMountedPortal, setHasMountedPortal] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab === 'portal' && !hasMountedPortal) {
+      setHasMountedPortal(true);
+    }
+  }, [activeTab, hasMountedPortal]);
+
+  const [timeframe, setTimeframe] = useState<Timeframe>('30S');
+  const [selectedEngine, setSelectedEngine] = useState<ServerEngine>('S1');
+  const [isAutoPilot, setIsAutoPilot] = useState<boolean>(true);
+  const [safeSkipEnabled, setSafeSkipEnabled] = useState<boolean>(loadSavedSafeSkip);
+  const [site, setSite] = useState<SiteKey>('hgnice');
+
+  const [apiState, setApiState] = useState<ApiConnectionState>('loading');
+  const [isNetworkOnline, setIsNetworkOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [recentDraws, setRecentDraws] = useState<LotteryDrawItem[]>(initial30s.recentDraws);
+  const [activePrediction, setActivePrediction] = useState<ActivePrediction | null>(null);
+  const [records, setRecords] = useState<PredictionRecord[]>(initial30s.records);
+  const [stats, setStats] = useState<SessionStats>(initial30s.stats);
+
+  const [riskConfig, setRiskConfig] = useState<RiskConfig>(loadSavedRiskConfig);
+  const [sessionPnL, setSessionPnL] = useState<number>(initial30s.sessionPnL);
+  const [consecutiveLosses, setConsecutiveLosses] = useState<number>(initial30s.consecutiveLosses);
+  const [lockReason, setLockReason] = useState<'profit' | 'loss' | 'streak' | null>(null);
+
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(30);
+  const [effectsEnabled, setEffectsEnabled] = useState<boolean>(true);
+  const [activeEffect, setActiveEffect] = useState<OutcomeEffectEvent | null>(null);
+  const [strongAlert, setStrongAlert] = useState<StrongSignalAlertEvent | null>(null);
+
+  // Refs for stable interval callbacks without stale closures
+  const currentPeriodRef = useRef<string>('0');
+  const apiIndexRef = useRef<number>(0);
+  const isFetchingRef = useRef<boolean>(false);
+  const lastUsedPairRef = useRef<{ main: number; opp: number }>({ main: -1, opp: -1 });
+  const recentDrawsRef = useRef<LotteryDrawItem[]>(initial30s.recentDraws);
+  const recordsRef = useRef<PredictionRecord[]>(initial30s.records);
+  const statsRef = useRef<SessionStats>(initial30s.stats);
+  const riskConfigRef = useRef<RiskConfig>(riskConfig);
+  const sessionPnLRef = useRef<number>(initial30s.sessionPnL);
+  const consecutiveLossesRef = useRef<number>(initial30s.consecutiveLosses);
+  const lockReasonRef = useRef<'profit' | 'loss' | 'streak' | null>(null);
+  const timeframeRef = useRef<Timeframe>(timeframe);
+  const selectedEngineRef = useRef<ServerEngine>(selectedEngine);
+  const isAutoPilotRef = useRef<boolean>(isAutoPilot);
+  const safeSkipEnabledRef = useRef<boolean>(safeSkipEnabled);
+  const isMutedRef = useRef<boolean>(isMuted);
+  const effectsEnabledRef = useRef<boolean>(effectsEnabled);
+  const effectSeqRef = useRef<number>(0);
+  const strongAlertSeqRef = useRef<number>(0);
+  const lastStrongAlertPeriodRef = useRef<string>('');
+  const prevMarketHealthRef = useRef<'GOOD' | 'CAUTION' | 'BAD' | null>(null);
+  const wasInBadMarketRef = useRef<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const persistCurrentSession = useCallback(() => {
+    saveSessionSnapshot(timeframeRef.current, {
+      records: recordsRef.current,
+      recentDraws: recentDrawsRef.current,
+      stats: statsRef.current,
+      sessionPnL: sessionPnLRef.current,
+      consecutiveLosses: consecutiveLossesRef.current,
+      lockReason: lockReasonRef.current,
+    });
+  }, []);
+
+  useEffect(() => {
+    riskConfigRef.current = riskConfig;
+  }, [riskConfig]);
+
+  useEffect(() => {
+    timeframeRef.current = timeframe;
+  }, [timeframe]);
+
+  useEffect(() => {
+    selectedEngineRef.current = selectedEngine;
+  }, [selectedEngine]);
+
+  useEffect(() => {
+    isAutoPilotRef.current = isAutoPilot;
+  }, [isAutoPilot]);
+
+  useEffect(() => {
+    safeSkipEnabledRef.current = safeSkipEnabled;
+  }, [safeSkipEnabled]);
+
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+  }, [isMuted]);
+
+  useEffect(() => {
+    effectsEnabledRef.current = effectsEnabled;
+  }, [effectsEnabled]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 3000);
+  }, []);
+
+  const computeStepBet = useCallback((losses: number, cfg: RiskConfig) => {
+    if (cfg.stepPlan && cfg.stepPlan.length > 0) {
+      const idx = Math.min(Math.max(0, losses), cfg.stepPlan.length - 1);
+      return Math.max(1, Math.round(cfg.stepPlan[idx]));
+    }
+    const idx = Math.min(Math.max(0, losses), Math.max(0, cfg.maxStreak - 1));
+    return Math.max(1, Math.round(cfg.baseBet * Math.pow(cfg.multiplier, idx)));
+  }, []);
+
+  const syncPendingBetAmt = useCallback((betAmt: number, stepNum?: number) => {
+    let updatedAny = false;
+    const nextRecords = recordsRef.current.map((rec) => {
+      if (rec.status !== 'WAIT' || rec.isSkipped) return rec;
+      const nextStep = stepNum ?? rec.stepNum;
+      if (rec.betAmt !== betAmt || rec.stepNum !== nextStep) {
+        updatedAny = true;
+        return { ...rec, betAmt, stepNum: nextStep };
+      }
+      return rec;
+    });
+    if (updatedAny) {
+      recordsRef.current = nextRecords;
+      setRecords(nextRecords);
+    }
+  }, []);
+
+  const nextBet = useMemo(
+    () => computeStepBet(consecutiveLosses, riskConfig),
+    [computeStepBet, consecutiveLosses, riskConfig]
+  );
+
+  const totalPlanSteps = riskConfig.stepPlan?.length || riskConfig.maxStreak;
+  const currentStepNumber = Math.min(
+    Math.max(1, consecutiveLosses + 1),
+    Math.max(1, totalPlanSteps)
+  );
+
+  const runAnalysis = useCallback(
+    (periodStr: string, historyList: LotteryDrawItem[]) => {
+      const pred = generatePrediction(
+        periodStr,
+        historyList,
+        selectedEngineRef.current,
+        isAutoPilotRef.current,
+        lastUsedPairRef.current,
+        recordsRef.current,
+        safeSkipEnabledRef.current,
+        consecutiveLossesRef.current
+      );
+
+      lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
+      setActivePrediction(pred);
+
+      const cfg = riskConfigRef.current;
+      const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
+      const stepNum = pred.shouldSkip
+        ? undefined
+        : Math.min(Math.max(1, consecutiveLossesRef.current + 1), Math.max(1, totalSteps));
+      const nextBetAmt = pred.shouldSkip ? 0 : computeStepBet(consecutiveLossesRef.current, cfg);
+      const updated = [...recordsRef.current];
+      const existingIdx = updated.findIndex((r) => r.period === periodStr);
+
+      if (existingIdx !== -1) {
+        const isPending = updated[existingIdx].status === 'WAIT';
+        updated[existingIdx] = {
+          ...updated[existingIdx],
+          shortP: '#' + periodStr.slice(-5),
+          bs: pred.bs,
+          isSkipped: isPending ? pred.shouldSkip : updated[existingIdx].isSkipped,
+          color: pred.color,
+          violet: pred.violet,
+          mainNum: pred.mainNum,
+          oppNum: pred.oppNum,
+          engineUsed: pred.engineUsed,
+          stepNum: isPending ? stepNum : updated[existingIdx].stepNum,
+          betAmt: isPending ? nextBetAmt : updated[existingIdx].betAmt,
+        };
+      } else {
+        updated.unshift({
+          period: periodStr,
+          shortP: '#' + periodStr.slice(-5),
+          bs: pred.bs,
+          isSkipped: pred.shouldSkip,
+          color: pred.color,
+          violet: pred.violet,
+          mainNum: pred.mainNum,
+          oppNum: pred.oppNum,
+          engineUsed: pred.engineUsed,
+          stepNum,
+          betAmt: nextBetAmt,
+          drawNum: null,
+          drawBS: null,
+          isJackpot: false,
+          pnlDelta: 0,
+          status: 'WAIT',
+          timestamp: Date.now(),
+        });
+      }
+
+      recordsRef.current = updated.slice(0, 120);
+      setRecords([...recordsRef.current]);
+      persistCurrentSession();
+
+      // Trigger non-blocking Strong Signal Alert (notification + visual effect + chime) once per period
+      if (
+        pred.isStrongSignal &&
+        !pred.shouldSkip &&
+        !lockReasonRef.current &&
+        lastStrongAlertPeriodRef.current !== periodStr
+      ) {
+        lastStrongAlertPeriodRef.current = periodStr;
+        strongAlertSeqRef.current += 1;
+        playSound('strong', isMutedRef.current);
+        setStrongAlert({
+          id: strongAlertSeqRef.current,
+          period: pred.shortP,
+          bs: pred.bs,
+          confidence: pred.confidence,
+          agreementCount: pred.agreementCount,
+          mainNum: pred.mainNum,
+          stepNum: stepNum ?? 1,
+          betAmt: nextBetAmt,
+        });
+      }
+
+      // Market Health transition notifications (works across BAD -> CAUTION -> GOOD too, never spams)
+      const prevHealth = prevMarketHealthRef.current;
+      const nextHealth = pred.marketHealth.status;
+      if (nextHealth === 'BAD') {
+        if (prevHealth !== null && prevHealth !== 'BAD') {
+          playSound('market_bad', isMutedRef.current);
+          showToast('Bad Market Detected — Pause betting & wait for Green signal');
+        }
+        wasInBadMarketRef.current = true;
+      } else if (nextHealth === 'GOOD' && wasInBadMarketRef.current) {
+        wasInBadMarketRef.current = false;
+        playSound('market_good', isMutedRef.current);
+        showToast('Market Back to Good — Safe to Resume Play');
+      }
+      prevMarketHealthRef.current = nextHealth;
+    },
+    [computeStepBet, persistCurrentSession, showToast]
+  );
+
+  const evaluateCompleted = useCallback((apiList: LotteryDrawItem[], silent = false) => {
+    if (!apiList.length) return;
+
+    let changed = false;
+    const nextRecords = [...recordsRef.current];
+    const nextStats = { ...statsRef.current };
+    let nextPnL = sessionPnLRef.current;
+    let nextLosses = consecutiveLossesRef.current;
+    let nextLock = lockReasonRef.current;
+
+    // Sort oldest-first so consecutiveLosses and step progression always evaluate chronologically
+    const chronologicalList = [...apiList].sort((a, b) =>
+      safeComparePeriodDesc(b.issueNumber, a.issueNumber)
+    );
+
+    for (const item of chronologicalList) {
+      const idx = nextRecords.findIndex(
+        (r) => r.period === item.issueNumber && r.status === 'WAIT'
+      );
+      if (idx === -1) continue;
+
+      const rec = nextRecords[idx];
+      const actualNum = parseInt(item.number, 10);
+      if (Number.isNaN(actualNum)) continue;
+
+      const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
+      const bsWin = actualBS === rec.bs;
+      const numHit = actualNum === rec.mainNum || actualNum === rec.oppNum;
+
+      // Shadow-evaluated SKIP round: records real draw for engine analytics without risking stake or step
+      if (rec.isSkipped) {
+        nextRecords[idx] = {
+          ...rec,
+          betAmt: 0,
+          stepNum: undefined,
+          drawNum: actualNum,
+          drawBS: actualBS,
+          isJackpot: numHit,
+          pnlDelta: 0,
+          status: 'SKIP',
+        };
+        changed = true;
+        continue;
+      }
+
+      const betAmt = Math.max(1, rec.betAmt);
+
+      let status: Exclude<RecordStatus, 'WAIT' | 'SKIP'> = 'LOSS';
+      let pnlDelta = -betAmt;
+
+      const cfgNow = riskConfigRef.current;
+      let autoResetToS1 = false;
+
+      if (bsWin && numHit) {
+        status = 'WIN_JACK';
+        nextStats.win += 1;
+        nextStats.jack += 1;
+        pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+        nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+        nextLosses = 0;
+        if (!silent) playSound('jackpot', isMutedRef.current);
+      } else if (bsWin) {
+        status = 'WIN';
+        nextStats.win += 1;
+        pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+        nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+        nextLosses = 0;
+        if (!silent) playSound('win', isMutedRef.current);
+      } else if (!bsWin && numHit) {
+        status = 'LOSS_JACK';
+        nextStats.loss += 1;
+        nextStats.jack += 1;
+        nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+        nextLosses += 1;
+        if (nextLosses >= cfgNow.maxStreak) {
+          nextLosses = 0;
+          autoResetToS1 = true;
+        }
+        if (!silent) playSound('loss', isMutedRef.current);
+      } else {
+        status = 'LOSS';
+        nextStats.loss += 1;
+        nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+        nextLosses += 1;
+        if (nextLosses >= cfgNow.maxStreak) {
+          nextLosses = 0;
+          autoResetToS1 = true;
+        }
+        if (!silent) playSound('loss', isMutedRef.current);
+      }
+
+      if (autoResetToS1 && !silent) {
+        showToast(
+          `Step ${cfgNow.maxStreak} limit reached — Auto-reset to S1 (${computeStepBet(0, cfgNow)}৳)`
+        );
+      }
+
+      if (effectsEnabledRef.current && !silent) {
+        effectSeqRef.current += 1;
+        setActiveEffect({
+          id: effectSeqRef.current,
+          type: status,
+          period: rec.shortP,
+          drawNum: actualNum,
+          pnlDelta,
+          nextBet: computeStepBet(nextLosses, cfgNow),
+        });
+      }
+
+      nextRecords[idx] = {
+        ...rec,
+        drawNum: actualNum,
+        drawBS: actualBS,
+        isJackpot: numHit,
+        pnlDelta,
+        status,
+      };
+      changed = true;
+    }
+
+    if (changed) {
+      nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
+
+      // Never auto-pause / turn off live signals; user controls when to pause or reset
+      nextLock = null;
+
+      recordsRef.current = nextRecords;
+      statsRef.current = nextStats;
+      sessionPnLRef.current = nextPnL;
+      consecutiveLossesRef.current = nextLosses;
+      lockReasonRef.current = nextLock;
+
+      setRecords(nextRecords);
+      setStats(nextStats);
+      setSessionPnL(nextPnL);
+      setConsecutiveLosses(nextLosses);
+      setLockReason(nextLock);
+      persistCurrentSession();
+    }
+  }, [computeStepBet, persistCurrentSession, showToast]);
+
+  // Smart Auto-Catchup Replay: chronologically fills missed rounds when browser was minimized or throttled
+  const catchupMissedRounds = useCallback(
+    (fullDrawsDesc: LotteryDrawItem[]): number => {
+      if (!fullDrawsDesc.length || recordsRef.current.length === 0) return 0;
+
+      // Find the newest period already tracked in this active session
+      let anchorPeriod = recordsRef.current[0].period;
+      for (const r of recordsRef.current) {
+        if (safeComparePeriodDesc(r.period, anchorPeriod) < 0) {
+          anchorPeriod = r.period;
+        }
+      }
+
+      const latestIssue = fullDrawsDesc[0].issueNumber;
+      const gap = computePeriodGap(latestIssue, anchorPeriod);
+      // Only auto-catchup realistic minimize/throttle gaps (1 to 200 rounds)
+      if (gap <= 0 || gap > 200) return 0;
+
+      const existingPeriods = new Set(recordsRef.current.map((r) => r.period));
+      const missedDrawsAsc = fullDrawsDesc
+        .filter(
+          (d) =>
+            d.issueNumber &&
+            safeComparePeriodDesc(d.issueNumber, anchorPeriod) < 0 &&
+            !existingPeriods.has(d.issueNumber)
+        )
+        .sort((a, b) => safeComparePeriodDesc(b.issueNumber, a.issueNumber))
+        .slice(-110);
+
+      if (missedDrawsAsc.length === 0) return 0;
+
+      const cfg = riskConfigRef.current;
+      const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
+      const nextRecords = [...recordsRef.current];
+      const nextStats = { ...statsRef.current };
+      let nextPnL = sessionPnLRef.current;
+      let nextLosses = consecutiveLossesRef.current;
+      let replayedCount = 0;
+
+      for (const item of missedDrawsAsc) {
+        const actualNum = parseInt(item.number, 10);
+        if (Number.isNaN(actualNum)) continue;
+
+        // Strict zero-lookahead slice: ONLY draws that occurred BEFORE item.issueNumber
+        const priorHistory = fullDrawsDesc.filter(
+          (d) => safeComparePeriodDesc(d.issueNumber, item.issueNumber) > 0
+        );
+        if (priorHistory.length < 10) continue;
+
+        const pred = generatePrediction(
+          item.issueNumber,
+          priorHistory,
+          selectedEngineRef.current,
+          isAutoPilotRef.current,
+          lastUsedPairRef.current,
+          nextRecords,
+          safeSkipEnabledRef.current,
+          nextLosses
+        );
+
+        lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
+
+        const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
+        const bsWin = actualBS === pred.bs;
+        const numHit = actualNum === pred.mainNum || actualNum === pred.oppNum;
+
+        if (pred.shouldSkip) {
+          nextRecords.unshift({
+            period: item.issueNumber,
+            shortP: '#' + item.issueNumber.slice(-5),
+            bs: pred.bs,
+            isSkipped: true,
+            color: pred.color,
+            violet: pred.violet,
+            mainNum: pred.mainNum,
+            oppNum: pred.oppNum,
+            engineUsed: pred.engineUsed,
+            stepNum: undefined,
+            betAmt: 0,
+            drawNum: actualNum,
+            drawBS: actualBS,
+            isJackpot: numHit,
+            pnlDelta: 0,
+            status: 'SKIP',
+            timestamp: Date.now(),
+          });
+          replayedCount += 1;
+          continue;
+        }
+
+        const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
+        const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
+
+        let status: Exclude<RecordStatus, 'WAIT' | 'SKIP'> = 'LOSS';
+        let pnlDelta = -betAmt;
+
+        if (bsWin && numHit) {
+          status = 'WIN_JACK';
+          nextStats.win += 1;
+          nextStats.jack += 1;
+          pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses = 0;
+        } else if (bsWin) {
+          status = 'WIN';
+          nextStats.win += 1;
+          pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses = 0;
+        } else if (!bsWin && numHit) {
+          status = 'LOSS_JACK';
+          nextStats.loss += 1;
+          nextStats.jack += 1;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses += 1;
+          if (nextLosses >= cfg.maxStreak) {
+            nextLosses = 0;
+          }
+        } else {
+          status = 'LOSS';
+          nextStats.loss += 1;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses += 1;
+          if (nextLosses >= cfg.maxStreak) {
+            nextLosses = 0;
+          }
+        }
+
+        nextRecords.unshift({
+          period: item.issueNumber,
+          shortP: '#' + item.issueNumber.slice(-5),
+          bs: pred.bs,
+          isSkipped: false,
+          color: pred.color,
+          violet: pred.violet,
+          mainNum: pred.mainNum,
+          oppNum: pred.oppNum,
+          engineUsed: pred.engineUsed,
+          stepNum,
+          betAmt,
+          drawNum: actualNum,
+          drawBS: actualBS,
+          isJackpot: numHit,
+          pnlDelta,
+          status,
+          timestamp: Date.now(),
+        });
+        replayedCount += 1;
+      }
+
+      if (replayedCount > 0) {
+        nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
+        const trimmed = nextRecords.slice(0, 120);
+
+        recordsRef.current = trimmed;
+        statsRef.current = nextStats;
+        sessionPnLRef.current = nextPnL;
+        consecutiveLossesRef.current = nextLosses;
+        lockReasonRef.current = null;
+
+        setRecords(trimmed);
+        setStats(nextStats);
+        setSessionPnL(nextPnL);
+        setConsecutiveLosses(nextLosses);
+        setLockReason(null);
+        persistCurrentSession();
+
+        if (replayedCount >= 2) {
+          showToast(`Auto-synced ${replayedCount} missed rounds`);
+        }
+      }
+
+      return replayedCount;
+    },
+    [computeStepBet, persistCurrentSession, showToast]
+  );
+
+  const fetchLotteryFeed = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    setApiState((prev) => (prev === 'online' ? 'online' : 'loading'));
+
+    const tf = timeframeRef.current;
+    const sources = API_ENDPOINTS[tf];
+    let loadedList: LotteryDrawItem[] | null = null;
+    let usedOnlineSource: string | null = null;
+
+    for (let attempt = 0; attempt < sources.length; attempt++) {
+      const idx = (apiIndexRef.current + attempt) % sources.length;
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+
+      try {
+        const res = await fetch(sources[idx] + Date.now(), {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        window.clearTimeout(timeoutId);
+        if (!res.ok) continue;
+
+        const json = (await res.json()) as {
+          data?: { list?: LotteryDrawItem[] };
+        };
+        if (json?.data?.list && json.data.list.length > 0) {
+          apiIndexRef.current = idx;
+          loadedList = json.data.list;
+          usedOnlineSource = sources[idx];
+          setApiState('online');
+          break;
+        }
+      } catch {
+        window.clearTimeout(timeoutId);
+      }
+    }
+
+    // Abort applying results if user switched timeframe mid-flight
+    if (timeframeRef.current !== tf) {
+      isFetchingRef.current = false;
+      return;
+    }
+
+    // Never inject fake simulated periods when Real API temporarily fails/times out
+    if (!loadedList || loadedList.length === 0) {
+      setApiState('simulated');
+      isFetchingRef.current = false;
+      return;
+    }
+
+    // Determine authoritative real latest issue from the live API response
+    const sortedLiveInitial = [...loadedList]
+      .filter((d) => Boolean(d?.issueNumber))
+      .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber));
+    if (sortedLiveInitial.length === 0) {
+      setApiState('simulated');
+      isFetchingRef.current = false;
+      return;
+    }
+
+    const liveLatestIssue = sortedLiveInitial[0].issueNumber;
+    const liveNextPeriod = safeNextPeriod(liveLatestIssue);
+
+    // Auto-heal any previously cached fake/future periods (e.g. from older simulated fallback)
+    const hadFutureRecords = recordsRef.current.some(
+      (r) => safeComparePeriodDesc(r.period, liveNextPeriod) < 0
+    );
+    if (hadFutureRecords) {
+      const cleanedRecords = recordsRef.current.filter(
+        (r) => safeComparePeriodDesc(r.period, liveNextPeriod) >= 0
+      );
+      recordsRef.current = cleanedRecords;
+      setRecords(cleanedRecords);
+    }
+
+    // If browser was minimized for a long gap (>35 rounds), fetch pageNo=2 & pageNo=3 for full catchup context
+    if (usedOnlineSource && recordsRef.current.length > 0) {
+      let anchorPeriod = recordsRef.current[0].period;
+      for (const r of recordsRef.current) {
+        if (safeComparePeriodDesc(r.period, anchorPeriod) < 0) {
+          anchorPeriod = r.period;
+        }
+      }
+      const gap = computePeriodGap(liveLatestIssue, anchorPeriod);
+      if (gap > 35 && gap <= 180 && usedOnlineSource.includes('pageNo=1')) {
+        const extraPages = gap > 85 ? [2, 3] : [2];
+        const extraResults = await Promise.all(
+          extraPages.map(async (pageNo) => {
+            const pageController = new AbortController();
+            const pageTimeout = window.setTimeout(() => pageController.abort(), 6000);
+            try {
+              const pageUrl = usedOnlineSource.replace('pageNo=1', `pageNo=${pageNo}`) + Date.now();
+              const pageRes = await fetch(pageUrl, {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                cache: 'no-store',
+                signal: pageController.signal,
+              });
+              window.clearTimeout(pageTimeout);
+              if (!pageRes.ok) return [] as LotteryDrawItem[];
+              const pageJson = (await pageRes.json()) as {
+                data?: { list?: LotteryDrawItem[] };
+              };
+              return pageJson?.data?.list ?? [];
+            } catch {
+              window.clearTimeout(pageTimeout);
+              return [] as LotteryDrawItem[];
+            }
+          })
+        );
+        if (timeframeRef.current !== tf) {
+          isFetchingRef.current = false;
+          return;
+        }
+        for (const extraList of extraResults) {
+          if (extraList.length > 0) {
+            loadedList = [...loadedList, ...extraList];
+          }
+        }
+      }
+    }
+
+    // Accumulate ONLY verified live draws <= liveLatestIssue (auto-purging any stale/fake future draws)
+    const mergedMap = new Map<string, LotteryDrawItem>();
+    for (const d of loadedList) {
+      if (d?.issueNumber) mergedMap.set(d.issueNumber, d);
+    }
+    for (const prev of recentDrawsRef.current) {
+      if (
+        prev?.issueNumber &&
+        !mergedMap.has(prev.issueNumber) &&
+        safeComparePeriodDesc(prev.issueNumber, liveLatestIssue) >= 0
+      ) {
+        mergedMap.set(prev.issueNumber, prev);
+      }
+    }
+    const fullMergedDraws = Array.from(mergedMap.values())
+      .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber))
+      .slice(0, 180);
+    const persistedDraws = fullMergedDraws.slice(0, 100);
+
+    recentDrawsRef.current = persistedDraws;
+    setRecentDraws(persistedDraws);
+
+    // Detect if multiple rounds passed while minimized so pending evaluation stays silent (no stale sound/fx)
+    let missedBeforeReturn = 0;
+    if (recordsRef.current.length > 0 && fullMergedDraws.length > 0) {
+      let newestTracked = recordsRef.current[0].period;
+      for (const r of recordsRef.current) {
+        if (safeComparePeriodDesc(r.period, newestTracked) < 0) {
+          newestTracked = r.period;
+        }
+      }
+      missedBeforeReturn = computePeriodGap(fullMergedDraws[0].issueNumber, newestTracked);
+    }
+
+    evaluateCompleted(fullMergedDraws, missedBeforeReturn >= 2);
+    catchupMissedRounds(fullMergedDraws);
+
+    const latestIssue = fullMergedDraws[0].issueNumber;
+    const nextPeriod = safeNextPeriod(latestIssue);
+
+    if (currentPeriodRef.current !== nextPeriod || hadFutureRecords) {
+      currentPeriodRef.current = nextPeriod;
+      runAnalysis(nextPeriod, persistedDraws);
+    } else {
+      persistCurrentSession();
+    }
+
+    isFetchingRef.current = false;
+  }, [catchupMissedRounds, evaluateCompleted, persistCurrentSession, runAnalysis]);
+
+  // Countdown ticker & periodic sync
+  useEffect(() => {
+    let lastSyncMs = 0;
+
+    const tick = () => {
+      const nowMs = Date.now();
+      const d = new Date(nowMs);
+      const totalSec = timeframeRef.current === '1M' ? 60 : 30;
+      const rem = totalSec - (d.getSeconds() % totalSec);
+      setRemainingSeconds(rem);
+
+      if (
+        rem === totalSec ||
+        rem === totalSec - 1 ||
+        rem === totalSec - 2 ||
+        rem === 15 ||
+        rem === 2 ||
+        nowMs - lastSyncMs > 12000
+      ) {
+        lastSyncMs = nowMs;
+        void fetchLotteryFeed();
+      }
+    };
+
+    tick();
+    const interval = window.setInterval(tick, 1000);
+
+    const handleResume = () => {
+      if (typeof navigator !== 'undefined') {
+        setIsNetworkOnline(navigator.onLine);
+      }
+      if (!document.hidden) {
+        tick();
+        void fetchLotteryFeed();
+      }
+    };
+    const handleOffline = () => {
+      setIsNetworkOnline(false);
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', handleResume);
+    window.addEventListener('online', handleResume);
+    window.addEventListener('offline', handleOffline);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', handleResume);
+      window.removeEventListener('online', handleResume);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [fetchLotteryFeed]);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mobileMenuOpen) {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const handleTimeframeChange = (tf: Timeframe) => {
+    if (tf === timeframe) return;
+    playSound('click', isMuted);
+
+    // Persist current timeframe before switching so History never clears
+    persistCurrentSession();
+
+    const saved = loadSavedSession(tf);
+    setTimeframe(tf);
+    timeframeRef.current = tf;
+    currentPeriodRef.current = '0';
+    prevMarketHealthRef.current = null;
+    wasInBadMarketRef.current = false;
+    recentDrawsRef.current = saved.recentDraws;
+    recordsRef.current = saved.records;
+    statsRef.current = saved.stats;
+    sessionPnLRef.current = saved.sessionPnL;
+    consecutiveLossesRef.current = saved.consecutiveLosses;
+    lockReasonRef.current = null;
+    setRecentDraws(saved.recentDraws);
+    setRecords(saved.records);
+    setStats(saved.stats);
+    setSessionPnL(saved.sessionPnL);
+    setConsecutiveLosses(saved.consecutiveLosses);
+    setLockReason(null);
+    showToast(`Switched to WinGo ${tf} (${saved.records.filter((r) => r.status !== 'WAIT').length} saved rounds)`);
+    void fetchLotteryFeed();
+  };
+
+  const handleSelectEngine = (eng: ServerEngine) => {
+    playSound('click', isMuted);
+    setSelectedEngine(eng);
+    selectedEngineRef.current = eng;
+    if (isAutoPilot) {
+      setIsAutoPilot(false);
+      isAutoPilotRef.current = false;
+    }
+    showToast(`Engine locked to ${ENGINE_META[eng].name}`);
+    if (currentPeriodRef.current !== '0') {
+      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+    }
+  };
+
+  const handleToggleAutoPilot = () => {
+    playSound('click', isMuted);
+    const next = !isAutoPilot;
+    setIsAutoPilot(next);
+    isAutoPilotRef.current = next;
+    showToast(next ? 'Auto-Pilot enabled (3-pillar recency fusion)' : 'Manual engine lock enabled');
+    if (currentPeriodRef.current !== '0') {
+      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+    }
+  };
+
+  const handleToggleSafeSkip = () => {
+    playSound('click', isMuted);
+    const next = !safeSkipEnabled;
+    setSafeSkipEnabled(next);
+    safeSkipEnabledRef.current = next;
+    try {
+      localStorage.setItem(SAFE_SKIP_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+    showToast(
+      next
+        ? 'Safe Skip ON (skips 50/50 split & cold rounds)'
+        : 'Safe Skip OFF (signals every round)'
+    );
+    if (currentPeriodRef.current !== '0') {
+      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+    }
+  };
+
+  const handleRecalculate = () => {
+    playSound('click', isMuted);
+    if (currentPeriodRef.current !== '0') {
+      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+      showToast('Signal recalculated');
+    }
+  };
+
+  const handleUnlockSession = () => {
+    playSound('click', isMuted);
+    const step1Bet = computeStepBet(0, riskConfigRef.current);
+    sessionPnLRef.current = 0;
+    consecutiveLossesRef.current = 0;
+    lockReasonRef.current = null;
+    setSessionPnL(0);
+    setConsecutiveLosses(0);
+    setLockReason(null);
+    syncPendingBetAmt(step1Bet, 1);
+    persistCurrentSession();
+    showToast(`Session P&L reset · Next Bet: S1 (${step1Bet}৳)`);
+    if (currentPeriodRef.current !== '0') {
+      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+    }
+  };
+
+  const handleSaveRiskConfig = (nextCfg: RiskConfig) => {
+    playSound('click', isMuted);
+    setRiskConfig(nextCfg);
+    riskConfigRef.current = nextCfg;
+    try {
+      localStorage.setItem(RISK_STORAGE_KEY, JSON.stringify(nextCfg));
+    } catch {
+      // Ignore storage quota issues
+    }
+    handleUnlockSession();
+    syncPendingBetAmt(computeStepBet(0, nextCfg), 1);
+    persistCurrentSession();
+    showToast(`Risk Guard saved (Step 1: ${computeStepBet(0, nextCfg)}৳)`);
+  };
+
+  const handleApplyStepPlan = ({
+    stepBets,
+    multiplier,
+    totalAllocated,
+    startStepIndex = 0,
+  }: AppliedStepPlanPayload) => {
+    if (!stepBets.length) return;
+    playSound('click', isMuted);
+
+    const sanitizedBets = stepBets.slice(0, 15).map((b) => Math.max(1, Math.round(b)));
+    const nextCfg: RiskConfig = {
+      ...riskConfigRef.current,
+      baseBet: sanitizedBets[0],
+      maxStreak: sanitizedBets.length,
+      multiplier,
+      takeProfit: Math.max(riskConfigRef.current.takeProfit, Math.round(totalAllocated)),
+      stopLoss: Math.max(riskConfigRef.current.stopLoss, Math.round(totalAllocated)),
+      stepPlan: sanitizedBets,
+    };
+
+    const clampedStepIdx = Math.min(Math.max(0, startStepIndex), sanitizedBets.length - 1);
+    const activeBet = computeStepBet(clampedStepIdx, nextCfg);
+
+    setRiskConfig(nextCfg);
+    riskConfigRef.current = nextCfg;
+    consecutiveLossesRef.current = clampedStepIdx;
+    lockReasonRef.current = null;
+    setConsecutiveLosses(clampedStepIdx);
+    setLockReason(null);
+
+    try {
+      localStorage.setItem(RISK_STORAGE_KEY, JSON.stringify(nextCfg));
+    } catch {
+      // Ignore storage quota issues
+    }
+
+    syncPendingBetAmt(activeBet, clampedStepIdx + 1);
+    persistCurrentSession();
+    if (
+      currentPeriodRef.current !== '0' &&
+      !recordsRef.current.some((r) => r.period === currentPeriodRef.current && r.status === 'WAIT')
+    ) {
+      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+    }
+    showToast(
+      `Applied ${sanitizedBets.length}-step plan · Step ${clampedStepIdx + 1}: ${activeBet}৳`
+    );
+  };
+
+  const handleAdjustStepIndex = (delta: number) => {
+    playSound('click', isMuted);
+    const cfg = riskConfigRef.current;
+    const maxSteps = cfg.stepPlan?.length || cfg.maxStreak;
+    const nextIdx = Math.min(Math.max(0, consecutiveLossesRef.current + delta), maxSteps - 1);
+    if (nextIdx === consecutiveLossesRef.current) return;
+
+    const newBet = computeStepBet(nextIdx, cfg);
+    consecutiveLossesRef.current = nextIdx;
+    lockReasonRef.current = null;
+    setConsecutiveLosses(nextIdx);
+    setLockReason(null);
+    syncPendingBetAmt(newBet, nextIdx + 1);
+    persistCurrentSession();
+    showToast(`Active bet: Step ${nextIdx + 1}/${maxSteps} (${newBet}৳)`);
+  };
+
+  const handleClearHistory = () => {
+    playSound('click', isMuted);
+    const resetBet = computeStepBet(0, riskConfigRef.current);
+    const activeWait = recordsRef.current
+      .filter((r) => r.status === 'WAIT')
+      .map((r) => ({ ...r, betAmt: resetBet, stepNum: 1 }));
+    recordsRef.current = activeWait;
+    statsRef.current = { win: 0, jack: 0, loss: 0 };
+    sessionPnLRef.current = 0;
+    consecutiveLossesRef.current = 0;
+    lockReasonRef.current = null;
+    setRecords(activeWait);
+    setStats({ win: 0, jack: 0, loss: 0 });
+    setSessionPnL(0);
+    setConsecutiveLosses(0);
+    setLockReason(null);
+    persistCurrentSession();
+    showToast('Session history & P&L reset');
+  };
+
+  const handleToggleEffects = () => {
+    playSound('click', isMuted);
+    setEffectsEnabled((prev) => {
+      const next = !prev;
+      showToast(next ? 'Outcome rocket & lightning FX enabled' : 'Outcome FX disabled');
+      return next;
+    });
+  };
+
+  const handlePreviewEffect = (type: Exclude<RecordStatus, 'WAIT' | 'SKIP'>) => {
+    if (type === 'WIN_JACK') playSound('jackpot', isMuted);
+    else if (type === 'WIN') playSound('win', isMuted);
+    else playSound('loss', isMuted);
+
+    effectSeqRef.current += 1;
+    setActiveEffect({
+      id: effectSeqRef.current,
+      type,
+      period: activePrediction?.shortP ?? '#LIVE',
+      drawNum: activePrediction?.mainNum ?? 7,
+      pnlDelta:
+        type === 'WIN' || type === 'WIN_JACK'
+          ? Math.round(nextBet * 0.96 * 100) / 100
+          : -nextBet,
+      nextBet: computeStepBet(consecutiveLosses + 1, riskConfig),
+    });
+  };
+
+  const totalEvaluated = stats.win + stats.loss;
+  const winRate = totalEvaluated > 0 ? Math.round((stats.win / totalEvaluated) * 100) : 0;
+  const latestEvaluated = useMemo(
+    () => records.find((r) => r.status !== 'WAIT') ?? null,
+    [records]
+  );
+
+  const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
+
+  const renderSidebarContent = (collapsed = false) => (
+    <div className="flex flex-col h-full">
+      <div
+        className={`${
+          collapsed ? 'h-12 justify-center px-1' : 'h-16 justify-between px-4'
+        } border-b border-slate-200 dark:border-slate-800 flex items-center gap-2`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <BrandMark size={collapsed ? 'xs' : 'sm'} />
+          {!collapsed && (
+            <span className="font-display text-base font-bold tracking-tight text-slate-950 dark:text-white truncate">
+              TZ Plabon
+            </span>
+          )}
+        </div>
+
+        {/* Desktop Sidebar Collapse Button (shown when expanded) */}
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click', isMuted);
+              setSidebarCollapsed(true);
+            }}
+            aria-label="Minimize sidebar menu"
+            title="Minimize menu"
+            className="hidden lg:inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white cursor-pointer shrink-0"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-label="Close navigation menu"
+          className="lg:hidden inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      <nav
+        aria-label="Workspace navigation"
+        className={`flex-1 ${collapsed ? 'p-1.5' : 'p-3'} space-y-1 overflow-y-auto`}
+      >
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                playSound('click', isMuted);
+                setActiveTab(item.id);
+                setMobileMenuOpen(false);
+              }}
+              aria-current={isActive ? 'page' : undefined}
+              aria-label={item.label}
+              title={collapsed ? item.label : undefined}
+              className={`w-full flex items-center ${
+                collapsed ? 'justify-center px-0 h-9 rounded-lg' : 'gap-3 px-3.5 h-11 rounded-xl'
+              } text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                isActive
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white'
+              }`}
+            >
+              <Icon
+                className={`h-4 w-4 shrink-0 ${
+                  isActive
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+                aria-hidden="true"
+              />
+              {!collapsed && <span>{item.label}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div
+        className={`${
+          collapsed ? 'p-1.5' : 'p-3'
+        } border-t border-slate-200 dark:border-slate-800 space-y-1`}
+      >
+        {collapsed && (
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click', isMuted);
+              setSidebarCollapsed(false);
+            }}
+            aria-label="Expand sidebar menu"
+            title="Expand menu"
+            className="hidden lg:flex w-full items-center justify-center h-9 rounded-lg text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            <PanelLeftOpen className="h-4 w-4 shrink-0" />
+          </button>
+        )}
+
+        <a
+          href="https://t.me/TZPLABON"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Telegram @TZPLABON"
+          title={collapsed ? 'Telegram @TZPLABON' : undefined}
+          className={`w-full flex items-center ${
+            collapsed ? 'justify-center px-0 h-9 rounded-lg' : 'gap-3 px-3.5 h-11 rounded-xl'
+          } text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors whitespace-nowrap`}
+        >
+          <Send className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+          {!collapsed && <span>Telegram @TZPLABON</span>}
+        </a>
+
+        <button
+          type="button"
+          onClick={() => {
+            playSound('click', isMuted);
+            onLogout();
+          }}
+          aria-label="Sign Out"
+          title={collapsed ? 'Sign Out' : undefined}
+          className={`w-full flex items-center ${
+            collapsed ? 'justify-center px-0 h-9 rounded-lg' : 'gap-3 px-3.5 h-11 rounded-xl'
+          } text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-700 dark:hover:text-rose-300 transition-colors cursor-pointer whitespace-nowrap`}
+        >
+          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {!collapsed && <span>Sign Out</span>}
+        </button>
+      </div>
+    </div>
+  );
+
+  const handleEffectComplete = useCallback(() => {
+    setActiveEffect(null);
+  }, []);
+
+  const handleStrongAlertComplete = useCallback(() => {
+    setStrongAlert(null);
+  }, []);
+
+  return (
+    <div
+      className={`w-full bg-slate-50 text-slate-900 dark:bg-[#090C12] dark:text-slate-100 flex ${
+        activeTab === 'portal' ? 'min-h-screen lg:h-screen lg:overflow-hidden' : 'min-h-screen'
+      }`}
+    >
+      {/* Skip to content link for keyboard accessibility */}
+      <a
+        href="#main-workspace"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-amber-500 focus:text-slate-950 focus:font-semibold"
+      >
+        Skip to main content
+      </a>
+
+      {/* Desktop Collapsible Sidebar (snap width without animating so cross-origin game iframe never triggers resize reloads) */}
+      <aside
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D111A] ${
+          sidebarCollapsed ? 'lg:w-12' : 'lg:w-64'
+        }`}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
+      </aside>
+
+      {/* Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-[#0D111A] border-r border-slate-200 dark:border-slate-800 shadow-xl z-10">
+            {renderSidebarContent(false)}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div
+        className={`flex-1 flex flex-col min-w-0 ${
+          activeTab === 'portal' ? 'lg:h-full lg:overflow-hidden' : ''
+        }`}
+      >
+        {/* Clean Contextual Top Bar */}
+        <header
+          className={`sticky top-0 z-30 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#090C12]/90 backdrop-blur-sm px-3 sm:px-5 flex items-center justify-between gap-4 ${
+            activeTab === 'portal'
+              ? 'h-11'
+              : activeTab === 'signals' || activeTab === 'history'
+                ? 'h-12'
+                : 'h-16'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className={`lg:hidden inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer shrink-0 ${
+                activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
+            >
+              <Menu className={activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-4 w-4' : 'h-5 w-5'} />
+            </button>
+
+            {/* Desktop Quick Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click', isMuted);
+                setSidebarCollapsed((prev) => !prev);
+              }}
+              aria-label={sidebarCollapsed ? 'Expand sidebar menu' : 'Minimize sidebar menu'}
+              aria-pressed={sidebarCollapsed}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar'}
+              className={`hidden lg:inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer shrink-0 ${
+                activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+
+            <div className={`flex items-center gap-2 min-w-0 ${activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'text-xs' : 'text-sm'}`}>
+              <span className="lg:hidden inline-flex shrink-0">
+                <BrandMark size={activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'xs' : 'sm'} />
+              </span>
+              <span className="hidden sm:inline text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                Workspace
+              </span>
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline text-slate-300 dark:text-slate-700"
+              >
+                /
+              </span>
+              <h1 className="font-display font-bold text-slate-950 dark:text-white truncate">
+                {activeNavMeta.label}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onToggleMute();
+                showToast(isMuted ? 'Sound alerts enabled' : 'Sound alerts muted');
+              }}
+              aria-label={isMuted ? 'Unmute audio alerts' : 'Mute audio alerts'}
+              aria-pressed={isMuted}
+              className={`inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer ${
+                activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
+            >
+              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click', isMuted);
+                onToggleTheme();
+              }}
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              className={`inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer ${
+                activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
+              }`}
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click', isMuted);
+                setActiveTab(activeTab === 'portal' ? 'signals' : 'portal');
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 px-3' : 'h-10 px-4'
+              }`}
+            >
+              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{activeTab === 'portal' ? 'Live Signals' : 'Game Split'}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main Scrollable Viewport */}
+        <main
+          id="main-workspace"
+          className={`flex-1 mx-auto w-full ${
+            activeTab === 'portal'
+              ? 'max-w-none px-2 sm:px-2.5 py-1.5 lg:min-h-0 lg:overflow-hidden'
+              : activeTab === 'signals' || activeTab === 'history'
+                ? 'max-w-6xl px-2.5 sm:px-5 py-2.5 sm:py-3 space-y-2.5 sm:space-y-3'
+                : 'max-w-6xl px-4 sm:px-6 py-6 space-y-6'
+          }`}
+        >
+          {/* Full-Width 4-Column Session KPI Strip (Shown on dashboard views; Game Portal integrates compact stats in its top dock) */}
+          {activeTab !== 'portal' && (
+          <section
+            aria-label="Session performance summary"
+            className={`${activeTab === 'signals' || activeTab === 'history' ? 'rounded-xl' : 'rounded-2xl'} border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 sm:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden`}
+          >
+            <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
+              <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Wins</p>
+              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-emerald-700 dark:text-emerald-400 tabular-nums`}>
+                  {stats.win}
+                </span>
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
+                  {totalEvaluated > 0 ? `${winRate}% rate` : 'No rounds'}
+                </span>
+              </div>
+            </div>
+
+            <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
+              <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Jackpot Hits</p>
+              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-amber-700 dark:text-amber-400 tabular-nums`}>
+                  {stats.jack}
+                </span>
+                <span className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 truncate`}>
+                  Exact match
+                </span>
+              </div>
+            </div>
+
+            <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
+              <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Losses</p>
+              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-rose-700 dark:text-rose-400 tabular-nums`}>
+                  {stats.loss}
+                </span>
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
+                  Streak {consecutiveLosses}/{riskConfig.maxStreak}
+                </span>
+              </div>
+            </div>
+
+            <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
+              <div className="flex items-center justify-between gap-1.5">
+                <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400 truncate`}>
+                  Session P&amp;L
+                </p>
+                <button
+                  type="button"
+                  onClick={handleUnlockSession}
+                  aria-label="Reset Session P&L and Next Bet"
+                  title="Reset Session P&L & Next Bet to Step 1"
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer shrink-0"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span>Reset</span>
+                </button>
+              </div>
+              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 font-mono tabular-nums flex-wrap`}>
+                <span
+                  className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold ${
+                    sessionPnL >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  {sessionPnL >= 0 ? '+' : ''}
+                  {formatBdt(sessionPnL)}৳
+                </span>
+                <span className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap`}>
+                  S{currentStepNumber} · {nextBet}৳
+                </span>
+              </div>
+            </div>
+          </section>
+          )}
+
+          {/* Active Workspace View */}
+          {activeTab === 'signals' && (
+            <div className="space-y-3">
+              <SignalCard
+                prediction={activePrediction}
+                remainingSeconds={remainingSeconds}
+                timeframe={timeframe}
+                selectedEngine={selectedEngine}
+                isAutoPilot={isAutoPilot}
+                safeSkipEnabled={safeSkipEnabled}
+                apiState={apiState}
+                isNetworkOnline={isNetworkOnline}
+                recentDraws={recentDraws}
+                latestResult={latestEvaluated}
+                isSessionLocked={lockReason !== null}
+                lockReason={lockReason}
+                sessionPnL={sessionPnL}
+                onUnlockSession={handleUnlockSession}
+                onChangeTimeframe={handleTimeframeChange}
+                onSelectEngine={handleSelectEngine}
+                onToggleAutoPilot={handleToggleAutoPilot}
+                onToggleSafeSkip={handleToggleSafeSkip}
+                onRefresh={() => {
+                  playSound('click', isMuted);
+                  void fetchLotteryFeed();
+                }}
+                onRecalculate={handleRecalculate}
+              />
+
+              <HistoryTable
+                records={records}
+                compact
+                onRefresh={() => {
+                  playSound('click', isMuted);
+                  void fetchLotteryFeed();
+                }}
+                onClearHistory={handleClearHistory}
+              />
+            </div>
+          )}
+
+          {activeTab === 'history' && (
+            <HistoryTable
+              records={records}
+              onRefresh={() => {
+                playSound('click', isMuted);
+                void fetchLotteryFeed();
+              }}
+              onClearHistory={handleClearHistory}
+            />
+          )}
+
+          {activeTab === 'planner' && (
+            <StepPlanner
+              activeConfig={riskConfig}
+              currentStepIndex={consecutiveLosses}
+              onApplyPlan={handleApplyStepPlan}
+              onOpenPortal={() => {
+                playSound('click', isMuted);
+                setActiveTab('portal');
+              }}
+            />
+          )}
+
+          {activeTab === 'risk' && (
+            <RiskGuardPanel
+              config={riskConfig}
+              sessionPnL={sessionPnL}
+              consecutiveLosses={consecutiveLosses}
+              nextBet={nextBet}
+              onSaveConfig={handleSaveRiskConfig}
+              onResetSession={handleUnlockSession}
+            />
+          )}
+
+          {hasMountedPortal && (
+            <div
+              aria-hidden={activeTab !== 'portal'}
+              className={
+                activeTab === 'portal'
+                  ? 'block lg:h-full'
+                  : 'fixed -left-[9999px] top-0 w-[1280px] opacity-0 pointer-events-none invisible'
+              }
+            >
+              <GamePortalView
+                site={site}
+                onChangeSite={(nextSite) => {
+                  playSound('click', isMuted);
+                  setSite(nextSite);
+                  showToast(`Switched portal to ${nextSite.toUpperCase()}`);
+                }}
+                prediction={activePrediction}
+                remainingSeconds={remainingSeconds}
+                timeframe={timeframe}
+                selectedEngine={selectedEngine}
+                isAutoPilot={isAutoPilot}
+                safeSkipEnabled={safeSkipEnabled}
+                apiState={apiState}
+                isNetworkOnline={isNetworkOnline}
+                recentDraws={recentDraws}
+                records={records}
+                stats={stats}
+                consecutiveLosses={consecutiveLosses}
+                maxStreak={riskConfig.maxStreak}
+                nextBet={nextBet}
+                currentStepNumber={currentStepNumber}
+                totalSteps={totalPlanSteps}
+                sessionPnL={sessionPnL}
+                lockReason={lockReason}
+                onUnlockSession={handleUnlockSession}
+                effectsEnabled={effectsEnabled}
+                onToggleEffects={handleToggleEffects}
+                onPreviewEffect={handlePreviewEffect}
+                onChangeTimeframe={handleTimeframeChange}
+                onSelectEngine={handleSelectEngine}
+                onToggleAutoPilot={handleToggleAutoPilot}
+                onToggleSafeSkip={handleToggleSafeSkip}
+                onRecalculate={handleRecalculate}
+                onRefresh={() => {
+                  playSound('click', isMuted);
+                  void fetchLotteryFeed();
+                }}
+                onClearHistory={handleClearHistory}
+                onAdjustStep={handleAdjustStepIndex}
+                onNavigateTab={(tab) => {
+                  playSound('click', isMuted);
+                  setActiveTab(tab);
+                }}
+              />
+            </div>
+          )}
+        </main>
+
+        <footer
+          className={`border-t border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0D111A]/70 px-4 sm:px-6 py-2.5 text-xs text-slate-500 dark:text-slate-400 ${
+            activeTab === 'portal' ? 'lg:hidden' : ''
+          }`}
+        >
+          <div className="mx-auto flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
+              <BrandMark size="xs" />
+              <span>
+                Developed By{' '}
+                <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  S.Engg.Towhiduzzaman Plabon
+                </strong>
+              </span>
+            </span>
+            <a
+              href="https://github.com/towhiduzzaman-plabon"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="currentColor"
+                className="h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+              >
+                <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+              </svg>
+              <span>github.com/towhiduzzaman-plabon</span>
+            </a>
+          </div>
+        </footer>
+      </div>
+
+      <OutcomeEffectsOverlay
+        event={activeEffect}
+        onComplete={handleEffectComplete}
+      />
+      <StrongSignalAlertOverlay
+        event={strongAlert}
+        onComplete={handleStrongAlertComplete}
+      />
+      <Toast message={toastMessage} />
+    </div>
+  );
+}
