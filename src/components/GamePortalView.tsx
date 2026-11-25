@@ -260,171 +260,10 @@ export function GamePortalView({
 
       {/* Mobile & Tablet Ultra-Slim Live Signal Bar (< lg screens) */}
       <div className="lg:hidden mb-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden">
-        {/* Ultra-Slim Seconds Countdown Loading Bar along the top edge (right below navbar) */}
-        <div
-          className="h-[2px] w-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden"
-          aria-hidden="true"
-        >
-          <div
-            className={`h-full w-full origin-left transition-transform duration-700 ease-linear ${
-              remainingSeconds <= 5 ? 'bg-rose-500' : 'bg-amber-500'
-            }`}
-            style={{ transform: `scaleX(${progressRatio})` }}
-          />
-        </div>
-
-        <div className="px-2 sm:px-2.5 py-1 space-y-0.5">
-          {/* Row 1: Compact BIG/SMALL + 30px Digit Balls + Center Sentiment (440px+) + Live Timer */}
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <div className="flex flex-col justify-center shrink-0">
-                <span
-                  className={`font-display text-[17px] sm:text-lg font-extrabold tracking-tight leading-none ${
-                    prediction?.bs === 'SMALL'
-                      ? 'text-sky-600 dark:text-sky-400'
-                      : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  {prediction ? prediction.bs : '---'}
-                </span>
-                <span
-                  className={`mt-0.5 text-[9.5px] font-semibold leading-none truncate max-w-[74px] ${colorTextClass}`}
-                >
-                  {prediction ? prediction.colorLabel : '--'}
-                  {prediction?.shouldSkip ? ' · Shadow' : ''}
-                </span>
-              </div>
-
-              {prediction && (
-                <div className="flex items-center gap-1 shrink-0 [&>span]:!h-[30px] [&>span]:!w-[30px]">
-                  <NumberBall num={prediction.mainNum} size="sm" />
-                  <NumberBall num={prediction.oppNum} size="sm" />
-                </div>
-              )}
-            </div>
-
-            {/* Center Market Sentiment Bar (fills middle space on >= 440px screens without adding height) */}
-            {sentiment && (
-              <div
-                aria-label="Market sentiment trend"
-                title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-                className="hidden min-[440px]:flex flex-1 min-w-[92px] max-w-[162px] flex-col justify-center gap-[2px] px-0.5"
-              >
-                <div className="flex items-center justify-between gap-1 font-mono text-[8.5px] font-bold leading-none tabular-nums">
-                  <span className="text-amber-600 dark:text-amber-400">
-                    B {sentiment.bigPct}%
-                  </span>
-                  <span className="text-sky-600 dark:text-sky-400">
-                    S {sentiment.smallPct}%
-                  </span>
-                </div>
-                <div className="w-full h-[3px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
-                  <div
-                    className="h-full bg-amber-500 transition-all duration-300"
-                    style={{ width: `${sentiment.bigPct}%` }}
-                  />
-                  <div
-                    className="h-full bg-sky-500 transition-all duration-300"
-                    style={{ width: `${sentiment.smallPct}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-1 font-mono text-[8.5px] font-bold leading-none tabular-nums">
-                  <span className="text-emerald-600 dark:text-emerald-400">
-                    G{sentiment.greenPct}%
-                  </span>
-                  <span className="text-rose-600 dark:text-rose-400">
-                    R{sentiment.redPct}%
-                  </span>
-                  <span className="text-violet-600 dark:text-violet-400">
-                    V{sentiment.violetPct}%
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Right: Live status, Period & Countdown (single-line on >= 500px, tight stack on narrow mobile) */}
-            <div className="flex flex-col min-[500px]:flex-row items-end min-[500px]:items-center justify-center gap-0.5 min-[500px]:gap-1.5 font-mono tabular-nums shrink-0">
-              <div className="flex items-center gap-1 text-[10px] leading-none">
-                <span
-                  title={feedStatusLabel}
-                  className={`inline-flex items-center gap-1 font-sans text-[9.5px] font-semibold ${
-                    isLiveConnected
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : isSyncing
-                        ? 'text-amber-700 dark:text-amber-400'
-                        : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      isLiveConnected
-                        ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.85)]'
-                        : isSyncing
-                          ? 'bg-amber-400 animate-pulse'
-                          : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)] animate-pulse'
-                    }`}
-                  />
-                  <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
-                </span>
-                <span className="font-semibold text-slate-500 dark:text-slate-400">
-                  {prediction ? prediction.shortP : '#-----'}
-                </span>
-              </div>
-              <span
-                className={`px-1.5 py-[2px] rounded bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[10.5px] font-bold leading-none ${
-                  remainingSeconds <= 5
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-amber-700 dark:text-amber-400'
-                }`}
-              >
-                {formattedTimer}
-              </span>
-            </div>
-          </div>
-
-          {/* Narrow-Phone-Only Single-Line Sentiment Strip (< 440px) */}
-          {sentiment && (
-            <div
-              aria-label="Market sentiment trend"
-              title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-              className="min-[440px]:hidden pt-0.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1.5 font-mono text-[9px] font-bold leading-none tabular-nums"
-            >
-              <span className="text-amber-600 dark:text-amber-400 shrink-0">
-                B {sentiment.bigPct}%
-              </span>
-              <div className="flex-1 h-[3px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[36px]">
-                <div
-                  className="h-full bg-amber-500 transition-all duration-300"
-                  style={{ width: `${sentiment.bigPct}%` }}
-                />
-                <div
-                  className="h-full bg-sky-500 transition-all duration-300"
-                  style={{ width: `${sentiment.smallPct}%` }}
-                />
-              </div>
-              <span className="text-sky-600 dark:text-sky-400 shrink-0">
-                S {sentiment.smallPct}%
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                |
-              </span>
-              <span className="inline-flex items-center gap-1 shrink-0 text-[8.5px]">
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  G{sentiment.greenPct}%
-                </span>
-                <span className="text-rose-600 dark:text-rose-400">
-                  R{sentiment.redPct}%
-                </span>
-                <span className="text-violet-600 dark:text-violet-400">
-                  V{sentiment.violetPct}%
-                </span>
-              </span>
-            </div>
-          )}
-
-          {/* Row 2: Ultra-Slim Inline Aligned Metrics Strip (1 line on >= 480px, tight 2-line grid on < 480px) */}
-          <div className="pt-0.5 border-t border-slate-200/70 dark:border-slate-800/70 grid grid-cols-6 min-[480px]:flex min-[480px]:items-center min-[480px]:justify-between gap-x-1 gap-y-0.5 text-[9.5px] leading-tight font-mono tabular-nums">
+        {/* TOP SECTION: Ultra-Slim Metrics & Engine Votes (Directly under navbar) */}
+        <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
+          {/* Metrics Strip: Khata | Trend | P&L | Next Bet | Loss */}
+          <div className="grid grid-cols-6 min-[480px]:flex min-[480px]:items-center min-[480px]:justify-between gap-x-1 gap-y-0.5 text-[9.5px] leading-tight font-mono tabular-nums">
             {prediction && (
               <span className="col-span-3 min-[480px]:w-auto inline-flex items-center gap-1 min-w-0">
                 <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Khata</span>
@@ -510,7 +349,7 @@ export function GamePortalView({
             </span>
           </div>
 
-          {/* Row 3: Ultra-Slim Engine Votes (Left) & Status / Radar / Market Health (Right) */}
+          {/* Engine Votes (Left) & Status / Radar / Market Health (Right) */}
           {prediction && (
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9px] leading-tight font-mono tabular-nums">
               <div className="flex items-center gap-1.5 shrink-0">
@@ -605,6 +444,170 @@ export function GamePortalView({
                       : 'BAD MKT · PAUSE'}
                 </span>
               </div>
+            </div>
+          )}
+        </div>
+
+        {/* Ultra-Slim Seconds Countdown Loading Bar separating Top Info & Bottom Primary Signal */}
+        <div
+          className="h-[2px] w-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden"
+          aria-hidden="true"
+        >
+          <div
+            className={`h-full w-full origin-left transition-transform duration-700 ease-linear ${
+              remainingSeconds <= 5 ? 'bg-rose-500' : 'bg-amber-500'
+            }`}
+            style={{ transform: `scaleX(${progressRatio})` }}
+          />
+        </div>
+
+        {/* BOTTOM SECTION: Compact BIG/SMALL + 30px Balls + Sentiment + Live Timer (Closest to Game Portal) */}
+        <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex flex-col justify-center shrink-0">
+                <span
+                  className={`font-display text-[17px] sm:text-lg font-extrabold tracking-tight leading-none ${
+                    prediction?.bs === 'SMALL'
+                      ? 'text-sky-600 dark:text-sky-400'
+                      : 'text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {prediction ? prediction.bs : '---'}
+                </span>
+                <span
+                  className={`mt-0.5 text-[9.5px] font-semibold leading-none truncate max-w-[74px] ${colorTextClass}`}
+                >
+                  {prediction ? prediction.colorLabel : '--'}
+                  {prediction?.shouldSkip ? ' · Shadow' : ''}
+                </span>
+              </div>
+
+              {prediction && (
+                <div className="flex items-center gap-1 shrink-0 [&>span]:!h-[30px] [&>span]:!w-[30px]">
+                  <NumberBall num={prediction.mainNum} size="sm" />
+                  <NumberBall num={prediction.oppNum} size="sm" />
+                </div>
+              )}
+            </div>
+
+            {/* Center Market Sentiment Bar (fills middle space on >= 440px screens without adding height) */}
+            {sentiment && (
+              <div
+                aria-label="Market sentiment trend"
+                title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
+                className="hidden min-[440px]:flex flex-1 min-w-[92px] max-w-[162px] flex-col justify-center gap-[2px] px-0.5"
+              >
+                <div className="flex items-center justify-between gap-1 font-mono text-[8.5px] font-bold leading-none tabular-nums">
+                  <span className="text-amber-600 dark:text-amber-400">
+                    B {sentiment.bigPct}%
+                  </span>
+                  <span className="text-sky-600 dark:text-sky-400">
+                    S {sentiment.smallPct}%
+                  </span>
+                </div>
+                <div className="w-full h-[3px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                  <div
+                    className="h-full bg-amber-500 transition-all duration-300"
+                    style={{ width: `${sentiment.bigPct}%` }}
+                  />
+                  <div
+                    className="h-full bg-sky-500 transition-all duration-300"
+                    style={{ width: `${sentiment.smallPct}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-1 font-mono text-[8.5px] font-bold leading-none tabular-nums">
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    G{sentiment.greenPct}%
+                  </span>
+                  <span className="text-rose-600 dark:text-rose-400">
+                    R{sentiment.redPct}%
+                  </span>
+                  <span className="text-violet-600 dark:text-violet-400">
+                    V{sentiment.violetPct}%
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Right: Live status, Period & Countdown */}
+            <div className="flex flex-col min-[500px]:flex-row items-end min-[500px]:items-center justify-center gap-0.5 min-[500px]:gap-1.5 font-mono tabular-nums shrink-0">
+              <div className="flex items-center gap-1 text-[10px] leading-none">
+                <span
+                  title={feedStatusLabel}
+                  className={`inline-flex items-center gap-1 font-sans text-[9.5px] font-semibold ${
+                    isLiveConnected
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : isSyncing
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                      isLiveConnected
+                        ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.85)]'
+                        : isSyncing
+                          ? 'bg-amber-400 animate-pulse'
+                          : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)] animate-pulse'
+                    }`}
+                  />
+                  <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
+                </span>
+                <span className="font-semibold text-slate-500 dark:text-slate-400">
+                  {prediction ? prediction.shortP : '#-----'}
+                </span>
+              </div>
+              <span
+                className={`px-1.5 py-[2px] rounded bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[10.5px] font-bold leading-none ${
+                  remainingSeconds <= 5
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-700 dark:text-amber-400'
+                }`}
+              >
+                {formattedTimer}
+              </span>
+            </div>
+          </div>
+
+          {/* Narrow-Phone-Only Single-Line Sentiment Strip (< 440px) */}
+          {sentiment && (
+            <div
+              aria-label="Market sentiment trend"
+              title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
+              className="min-[440px]:hidden pt-0.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1.5 font-mono text-[9px] font-bold leading-none tabular-nums"
+            >
+              <span className="text-amber-600 dark:text-amber-400 shrink-0">
+                B {sentiment.bigPct}%
+              </span>
+              <div className="flex-1 h-[3px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[36px]">
+                <div
+                  className="h-full bg-amber-500 transition-all duration-300"
+                  style={{ width: `${sentiment.bigPct}%` }}
+                />
+                <div
+                  className="h-full bg-sky-500 transition-all duration-300"
+                  style={{ width: `${sentiment.smallPct}%` }}
+                />
+              </div>
+              <span className="text-sky-600 dark:text-sky-400 shrink-0">
+                S {sentiment.smallPct}%
+              </span>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                |
+              </span>
+              <span className="inline-flex items-center gap-1 shrink-0 text-[8.5px]">
+                <span className="text-emerald-600 dark:text-emerald-400">
+                  G{sentiment.greenPct}%
+                </span>
+                <span className="text-rose-600 dark:text-rose-400">
+                  R{sentiment.redPct}%
+                </span>
+                <span className="text-violet-600 dark:text-violet-400">
+                  V{sentiment.violetPct}%
+                </span>
+              </span>
             </div>
           )}
         </div>
