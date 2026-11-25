@@ -258,8 +258,8 @@ export function GamePortalView({
         />
       </div>
 
-      {/* Mobile & Tablet Live Signal + Session P&L / Next Bet / Loss Streak Bar (< lg screens) */}
-      <div className="lg:hidden mb-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden">
+      {/* Mobile & Tablet Ultra-Slim Live Signal Bar (< lg screens) */}
+      <div className="lg:hidden mb-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden">
         {/* Slim Seconds Countdown Loading Bar along the top edge (right below navbar) */}
         <div
           className="h-[3px] w-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden"
@@ -273,13 +273,13 @@ export function GamePortalView({
           />
         </div>
 
-        <div className="px-3 sm:px-3.5 py-2 space-y-2">
-          {/* Row 1: Prominent BIG/SMALL + Larger Digit Balls + Center Sentiment (sm+) + Live Timer */}
-          <div className="flex items-center justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <div className="px-2.5 sm:px-3 py-1.5 space-y-1">
+          {/* Row 1: Prominent BIG/SMALL + Larger Digit Balls + Center Sentiment (440px+) + Live Timer */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="flex flex-col justify-center shrink-0">
                 <span
-                  className={`font-display text-2xl sm:text-[26px] font-extrabold tracking-tight leading-none ${
+                  className={`font-display text-xl sm:text-2xl font-extrabold tracking-tight leading-none ${
                     prediction?.bs === 'SMALL'
                       ? 'text-sky-600 dark:text-sky-400'
                       : 'text-amber-600 dark:text-amber-400'
@@ -288,7 +288,7 @@ export function GamePortalView({
                   {prediction ? prediction.bs : '---'}
                 </span>
                 <span
-                  className={`mt-1 text-[11px] font-semibold leading-none truncate max-w-[96px] ${colorTextClass}`}
+                  className={`mt-0.5 text-[10px] font-semibold leading-none truncate max-w-[82px] ${colorTextClass}`}
                 >
                   {prediction ? prediction.colorLabel : '--'}
                   {prediction?.shouldSkip ? ' · Shadow' : ''}
@@ -296,21 +296,21 @@ export function GamePortalView({
               </div>
 
               {prediction && (
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
                   <NumberBall num={prediction.mainNum} size="md" />
                   <NumberBall num={prediction.oppNum} size="md" />
                 </div>
               )}
             </div>
 
-            {/* Center Market Sentiment Bar on wide mobile / tablet (>= sm) */}
+            {/* Center Market Sentiment Bar (fills middle space on >= 440px screens without adding height) */}
             {sentiment && (
               <div
                 aria-label="Market sentiment trend"
                 title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-                className="hidden sm:flex flex-1 min-w-[115px] max-w-[185px] flex-col justify-center gap-1 px-1"
+                className="hidden min-[440px]:flex flex-1 min-w-[96px] max-w-[168px] flex-col justify-center gap-0.5 px-1"
               >
-                <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] font-bold leading-none tabular-nums">
+                <div className="flex items-center justify-between gap-1 font-mono text-[9px] font-bold leading-none tabular-nums">
                   <span className="text-amber-600 dark:text-amber-400">
                     B {sentiment.bigPct}%
                   </span>
@@ -318,7 +318,7 @@ export function GamePortalView({
                     S {sentiment.smallPct}%
                   </span>
                 </div>
-                <div className="w-full h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                <div className="w-full h-1 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
                   <div
                     className="h-full bg-amber-500 transition-all duration-300"
                     style={{ width: `${sentiment.bigPct}%` }}
@@ -328,26 +328,26 @@ export function GamePortalView({
                     style={{ width: `${sentiment.smallPct}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-1 font-mono text-[9.5px] font-bold leading-none tabular-nums">
+                <div className="flex items-center justify-between gap-1 font-mono text-[9px] font-bold leading-none tabular-nums">
                   <span className="text-emerald-600 dark:text-emerald-400">
-                    G {sentiment.greenPct}%
+                    G{sentiment.greenPct}%
                   </span>
                   <span className="text-rose-600 dark:text-rose-400">
-                    R {sentiment.redPct}%
+                    R{sentiment.redPct}%
                   </span>
                   <span className="text-violet-600 dark:text-violet-400">
-                    V {sentiment.violetPct}%
+                    V{sentiment.violetPct}%
                   </span>
                 </div>
               </div>
             )}
 
             {/* Right: Live status, Period & Countdown */}
-            <div className="flex flex-col items-end justify-center gap-1 font-mono tabular-nums shrink-0">
-              <div className="flex items-center gap-1.5 text-[11px] leading-none">
+            <div className="flex flex-col items-end justify-center gap-0.5 font-mono tabular-nums shrink-0">
+              <div className="flex items-center gap-1.5 text-[10.5px] leading-none">
                 <span
                   title={feedStatusLabel}
-                  className={`inline-flex items-center gap-1 font-sans text-[10.5px] font-semibold ${
+                  className={`inline-flex items-center gap-1 font-sans text-[10px] font-semibold ${
                     isLiveConnected
                       ? 'text-emerald-700 dark:text-emerald-400'
                       : isSyncing
@@ -357,12 +357,12 @@ export function GamePortalView({
                 >
                   <span
                     aria-hidden="true"
-                    className={`h-2 w-2 rounded-full shrink-0 ${
+                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                       isLiveConnected
-                        ? 'bg-emerald-500 shadow-[0_0_7px_rgba(16,185,129,0.85)]'
+                        ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.85)]'
                         : isSyncing
                           ? 'bg-amber-400 animate-pulse'
-                          : 'bg-rose-500 shadow-[0_0_7px_rgba(244,63,94,0.85)] animate-pulse'
+                          : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)] animate-pulse'
                     }`}
                   />
                   <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
@@ -372,7 +372,7 @@ export function GamePortalView({
                 </span>
               </div>
               <span
-                className={`px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs font-bold leading-tight ${
+                className={`px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[11px] font-bold leading-none ${
                   remainingSeconds <= 5
                     ? 'text-rose-600 dark:text-rose-400'
                     : 'text-amber-700 dark:text-amber-400'
@@ -383,17 +383,17 @@ export function GamePortalView({
             </div>
           </div>
 
-          {/* Mobile-only Single-Line Market Sentiment Strip (< sm) */}
+          {/* Narrow-Phone-Only Single-Line Sentiment Strip (< 440px) */}
           {sentiment && (
             <div
               aria-label="Market sentiment trend"
               title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-              className="sm:hidden pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-2 font-mono text-[10px] font-bold leading-none tabular-nums"
+              className="min-[440px]:hidden pt-1 border-t border-slate-100 dark:border-slate-800/80 flex items-center gap-1.5 font-mono text-[9.5px] font-bold leading-none tabular-nums"
             >
               <span className="text-amber-600 dark:text-amber-400 shrink-0">
                 B {sentiment.bigPct}%
               </span>
-              <div className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[44px]">
+              <div className="flex-1 h-1 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[40px]">
                 <div
                   className="h-full bg-amber-500 transition-all duration-300"
                   style={{ width: `${sentiment.bigPct}%` }}
@@ -409,7 +409,7 @@ export function GamePortalView({
               <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                 |
               </span>
-              <span className="inline-flex items-center gap-1.5 shrink-0 text-[9.5px]">
+              <span className="inline-flex items-center gap-1 shrink-0 text-[9px]">
                 <span className="text-emerald-600 dark:text-emerald-400">
                   G{sentiment.greenPct}%
                 </span>
@@ -423,55 +423,12 @@ export function GamePortalView({
             </div>
           )}
 
-          {/* Row 2: Cleanly Aligned Structured Metrics Grid (3+2 on mobile, 5 equal columns on sm+) */}
-          <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-6 sm:grid-cols-5 gap-y-1.5 font-mono tabular-nums">
-            {/* Session P&L */}
-            <div className="col-span-2 sm:col-span-1 sm:order-3 sm:px-2 sm:border-l border-slate-200/80 dark:border-slate-800/80 min-w-0">
-              <span className="block font-sans text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-none">
-                Session P&amp;L
-              </span>
-              <strong
-                className={`mt-1 block text-[11px] leading-none truncate ${
-                  sessionPnL >= 0
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-rose-700 dark:text-rose-400'
-                }`}
-              >
-                {sessionPnL >= 0 ? '+' : ''}
-                {formatBdt(sessionPnL)}৳
-              </strong>
-            </div>
-
-            {/* Next Bet Step */}
-            <div className="col-span-2 sm:col-span-1 sm:order-4 px-2 border-l border-slate-200/80 dark:border-slate-800/80 text-center sm:text-left min-w-0">
-              <span className="block font-sans text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-none">
-                Next Bet
-              </span>
-              <strong className="mt-1 inline-flex items-center justify-center sm:justify-start gap-0.5 text-[11px] leading-none text-amber-700 dark:text-amber-400 whitespace-nowrap">
-                <Flame className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-                <span>S{currentStepNumber}</span>
-                <span aria-hidden="true" className="opacity-60">·</span>
-                <span>{nextBet}৳</span>
-              </strong>
-            </div>
-
-            {/* Loss Streak */}
-            <div className="col-span-2 sm:col-span-1 sm:order-5 pl-2 border-l border-slate-200/80 dark:border-slate-800/80 text-right sm:text-left min-w-0">
-              <span className="block font-sans text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-none">
-                Loss Streak
-              </span>
-              <strong className="mt-1 block text-[11px] leading-none text-slate-800 dark:text-slate-200">
-                {consecutiveLosses}/{maxStreak}
-              </strong>
-            </div>
-
-            {/* Khata */}
+          {/* Row 2: Ultra-Slim Inline Aligned Metrics Strip (1 line on >= 480px, compact 2-line grid on < 480px) */}
+          <div className="pt-1 border-t border-slate-200/70 dark:border-slate-800/80 grid grid-cols-6 min-[480px]:flex min-[480px]:items-center min-[480px]:justify-between gap-x-1.5 gap-y-1 text-[10px] leading-none font-mono tabular-nums">
             {prediction && (
-              <div className="col-span-3 sm:col-span-1 sm:order-1 pt-1.5 sm:pt-0 pr-2 border-t sm:border-t-0 border-slate-100 dark:border-slate-800/70 min-w-0">
-                <span className="block font-sans text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-none">
-                  Khata
-                </span>
-                <strong className="mt-1 block text-[11px] leading-none text-slate-800 dark:text-slate-200 truncate">
+              <span className="col-span-3 min-[480px]:w-auto inline-flex items-center gap-1 min-w-0">
+                <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Khata</span>
+                <strong className="text-slate-800 dark:text-slate-200 truncate">
                   {prediction.notebook.pairKey}=
                   <span
                     className={
@@ -483,26 +440,80 @@ export function GamePortalView({
                     {prediction.notebook.exactSide}
                   </span>
                 </strong>
-              </div>
+              </span>
             )}
 
-            {/* Trend */}
+            <span
+              aria-hidden="true"
+              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
+            >
+              |
+            </span>
+
             {prediction && (
-              <div className="col-span-3 sm:col-span-1 sm:order-2 pt-1.5 sm:pt-0 pl-2 sm:px-2 border-t sm:border-t-0 border-l border-slate-200/80 dark:border-slate-800/80 text-right sm:text-left min-w-0">
-                <span className="block font-sans text-[9px] font-medium text-slate-500 dark:text-slate-400 leading-none">
-                  Trend
-                </span>
-                <strong className="mt-1 block font-sans text-[11px] font-semibold leading-none text-violet-700 dark:text-violet-400 truncate">
+              <span className="col-span-3 min-[480px]:w-auto inline-flex items-center justify-end min-[480px]:justify-start gap-1 min-w-0">
+                <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Trend</span>
+                <strong className="font-sans font-semibold text-violet-700 dark:text-violet-400 truncate max-w-[96px]">
                   {prediction.pattern.patCat}
                 </strong>
-              </div>
+              </span>
             )}
+
+            <span
+              aria-hidden="true"
+              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
+            >
+              |
+            </span>
+
+            <span className="col-span-2 min-[480px]:w-auto inline-flex items-center gap-1 shrink-0">
+              <span className="font-sans text-slate-500 dark:text-slate-400">P&amp;L</span>
+              <strong
+                className={
+                  sessionPnL >= 0
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : 'text-rose-700 dark:text-rose-400'
+                }
+              >
+                {sessionPnL >= 0 ? '+' : ''}
+                {formatBdt(sessionPnL)}৳
+              </strong>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
+            >
+              |
+            </span>
+
+            <span className="col-span-2 min-[480px]:w-auto inline-flex items-center justify-center min-[480px]:justify-start gap-0.5 shrink-0">
+              <Flame className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+              <span className="font-sans text-slate-500 dark:text-slate-400">
+                S{currentStepNumber}
+              </span>
+              <strong className="text-amber-700 dark:text-amber-400">{nextBet}৳</strong>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
+            >
+              |
+            </span>
+
+            <span className="col-span-2 min-[480px]:w-auto inline-flex items-center justify-end min-[480px]:justify-start gap-1 shrink-0">
+              <span className="font-sans text-slate-500 dark:text-slate-400">Loss</span>
+              <strong className="text-slate-800 dark:text-slate-200">
+                {consecutiveLosses}/{maxStreak}
+              </strong>
+            </span>
           </div>
 
-          {/* Row 3: Clean Engine Votes (Left) & Status / Radar / Market Health (Right) */}
+          {/* Row 3: Slim Engine Votes (Left) & Status / Radar / Market Health (Right) */}
           {prediction && (
-            <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] leading-none font-mono tabular-nums">
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9.5px] leading-none font-mono tabular-nums">
+              <div className="flex items-center gap-1.5 shrink-0">
                 {(['S1', 'S2', 'S3'] as ServerEngine[]).map((eng, idx) => {
                   const scoreObj = prediction.engineScores.find((e) => e.engine === eng);
                   const vote =
@@ -518,7 +529,7 @@ export function GamePortalView({
                     : 50;
                   const isLead = (isAutoPilot ? prediction.engineUsed : selectedEngine) === eng;
                   return (
-                    <span key={eng} className="inline-flex items-center gap-1.5 sm:gap-2">
+                    <span key={eng} className="inline-flex items-center gap-1.5">
                       {idx > 0 && (
                         <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
                           ·
@@ -551,7 +562,7 @@ export function GamePortalView({
                 })}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-sans">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-sans">
                 {prediction.isStrongSignal && !prediction.shouldSkip && (
                   <span className="font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                     ★ Strong
