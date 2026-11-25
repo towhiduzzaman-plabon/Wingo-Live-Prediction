@@ -769,13 +769,10 @@ function evaluatePanelHistoryFeedback(panelRecords: PredictionRecord[]): {
 }
 
 /**
- * Merges live API draw history with any completed draw numbers recorded in our
- * own panel history (including shadowed SKIP rounds) for a deep 20+ draw window.
+ * Extracts a canonical, cross-device-identical sequence of the latest 50 live draws
+ * directly from the shared WinGo API feed (ignoring device-local cached history/records).
  */
-function buildMergedNumberSequence(
-  history: LotteryDrawItem[],
-  panelRecords: PredictionRecord[]
-): number[] {
+function buildCanonicalNumberSequence(history: LotteryDrawItem[]): number[] {
   const byPeriod = new Map<string, number>();
 
   for (const item of history) {
@@ -785,24 +782,18 @@ function buildMergedNumberSequence(
     }
   }
 
-  for (const rec of panelRecords) {
-    if (rec.period && rec.drawNum !== null && !byPeriod.has(rec.period)) {
-      byPeriod.set(rec.period, rec.drawNum);
-    }
-  }
-
-  const merged = Array.from(byPeriod.entries())
+  const canonical = Array.from(byPeriod.entries())
     .sort((a, b) => safeComparePeriodDesc(a[0], b[0]))
-    .slice(0, 60)
+    .slice(0, 50)
     .map(([, n]) => n);
 
-  if (merged.length >= 10) return merged;
+  if (canonical.length >= 10) return canonical;
   return [2, 3, 8, 1, 9, 4, 7, 0, 5, 6, 4, 8, 1, 6, 2, 9, 3, 7, 1, 8];
 }
 
-export function generatePrediction(
+function generatePredictionCore(
   periodStr: string,
-  history: LotteryDrawItem[],
+  nums: number[],
   selectedEngine: ServerEngine,
   isAutoPilot: boolean,
   lastUsedPair: { main: number; opp: number },
@@ -810,7 +801,7 @@ export function generatePrediction(
   safeSkipEnabled = true,
   currentLossStreak = 0
 ): ActivePrediction {
-  const nums = buildMergedNumberSequence(history, panelRecords);
+  void safeSkipEnabled;
   const analyzedDraws = Math.min(20, nums.length);
 
   const notebook = evaluateNotebookMatrix(nums);
@@ -1244,6 +1235,104 @@ export function generatePrediction(
       panelRoundsUsed,
     },
   };
+}
+
+const predictionSyncCache = new Map<string, ActivePrediction>();
+
+/**
+ * Deterministic Virtual Replay Sync:
+ * Replays the latest 16 draws chronologically from the shared canonical 50-draw API window
+ * so every device reconstructs the exact same virtual panel feedback, 2-Loss Auto-Pivot state,
+ * and anti-stale lastUsedPair — guaranteeing 100% identical BIG/SMALL and 2-number signals
+ * across all devices without changing a single prediction formula.
+ */
+export function generatePrediction(
+  periodStr: string,
+  history: LotteryDrawItem[],
+  selectedEngine: ServerEngine,
+  isAutoPilot: boolean,
+  lastUsedPair: { main: number; opp: number },
+  panelRecords: PredictionRecord[] = [],
+  safeSkipEnabled = true,
+  currentLossStreak = 0
+): ActivePrediction {
+  // Device-local session states are intentionally superseded by deterministic virtual replay
+  // so fresh devices and long-running sessions stay 100% synchronized.
+  void lastUsedPair;
+  void panelRecords;
+  void currentLossStreak;
+
+  const nums = buildCanonicalNumberSequence(history);
+  const cacheKey = `${periodStr}|${selectedEngine}|${isAutoPilot ? 1 : 0}|${safeSkipEnabled ? 1 : 0}|${nums.join(',')}`;
+  const cached = predictionSyncCache.get(cacheKey);
+  if (cached) return cached;
+
+  const replayDepth = Math.min(16, Math.max(0, nums.length - 16));
+  const virtualRecords: PredictionRecord[] = [];
+  let virtualLastUsedPair: { main: number; opp: number } = { main: -1, opp: -1 };
+  let virtualLossStreak = 0;
+
+  for (let offset = replayDepth - 1; offset >= 0; offset--) {
+    const priorNums = nums.slice(offset + 1);
+    const stepPred = generatePredictionCore(
+      `virtual-${offset}`,
+      priorNums,
+      selectedEngine,
+      isAutoPilot,
+      virtualLastUsedPair,
+      virtualRecords,
+      safeSkipEnabled,
+      virtualLossStreak
+    );
+
+    virtualLastUsedPair = { main: stepPred.mainNum, opp: stepPred.oppNum };
+
+    const actualNum = nums[offset];
+    const actualBS: SizeSide = isBigNum(actualNum) ? 'BIG' : 'SMALL';
+    const bsWin = actualBS === stepPred.bs;
+    const numHit = actualNum === stepPred.mainNum || actualNum === stepPred.oppNum;
+    virtualLossStreak = bsWin ? 0 : virtualLossStreak + 1;
+
+    virtualRecords.unshift({
+      period: `v-${offset}`,
+      shortP: `#v${offset}`,
+      bs: stepPred.bs,
+      isSkipped: false,
+      color: stepPred.color,
+      violet: stepPred.violet,
+      mainNum: stepPred.mainNum,
+      oppNum: stepPred.oppNum,
+      engineUsed: stepPred.engineUsed,
+      betAmt: 10,
+      drawNum: actualNum,
+      drawBS: actualBS,
+      isJackpot: numHit,
+      pnlDelta: bsWin ? 9.6 : -10,
+      status: bsWin ? (numHit ? 'WIN_JACK' : 'WIN') : numHit ? 'LOSS_JACK' : 'LOSS',
+      timestamp: 0,
+    });
+  }
+
+  const finalPred = generatePredictionCore(
+    periodStr,
+    nums,
+    selectedEngine,
+    isAutoPilot,
+    virtualLastUsedPair,
+    virtualRecords,
+    safeSkipEnabled,
+    virtualLossStreak
+  );
+
+  if (predictionSyncCache.size >= 8) {
+    const oldestKey = predictionSyncCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      predictionSyncCache.delete(oldestKey);
+    }
+  }
+  predictionSyncCache.set(cacheKey, finalPred);
+
+  return finalPred;
 }
 
 /**
