@@ -124,7 +124,8 @@ function loadSavedRiskConfig(): RiskConfig {
   }
 }
 
-const SESSION_STORAGE_PREFIX = 'tz_plabon_session_v2_';
+const SESSION_STORAGE_PREFIX = 'tz_plabon_session_v3_';
+const INITIAL_HISTORY_SYNC_ROUNDS = 50;
 
 interface SavedTimeframeSession {
   records: PredictionRecord[];
@@ -274,6 +275,8 @@ export function Homepage({
   const prevMarketHealthRef = useRef<'GOOD' | 'CAUTION' | 'BAD' | null>(null);
   const wasInBadMarketRef = useRef<boolean>(false);
   const toastTimerRef = useRef<number | null>(null);
+  const manualClearRef = useRef<Record<Timeframe, boolean>>({ '30S': false, '1M': false });
+  const page2RetryRef = useRef<Record<Timeframe, number>>({ '30S': 0, '1M': 0 });
 
   const persistCurrentSession = useCallback(() => {
     saveSessionSnapshot(timeframeRef.current, {
@@ -784,6 +787,152 @@ export function Homepage({
     [computeStepBet, persistCurrentSession, showToast]
   );
 
+  // Deterministic 50-Round Cross-Device History Sync:
+  // Replays the latest 50 live draws chronologically using each round's exact 50 prior draws
+  // (from pageNo=1 + pageNo=2 = 100 live draws) so every device shows 100% identical History.
+  const syncInitial50Rounds = useCallback(
+    (fullDrawsDesc: LotteryDrawItem[]): number => {
+      const tf = timeframeRef.current;
+      if (manualClearRef.current[tf]) return 0;
+
+      const existingCompleted = recordsRef.current.filter((r) => r.status !== 'WAIT').length;
+      if (existingCompleted > 0 || fullDrawsDesc.length < 20) return 0;
+
+      // Prefer waiting up to 2 poll ticks for pageNo=2 (100 draws) so all 50 rounds get exact 50 prior draws
+      if (fullDrawsDesc.length < 100 && page2RetryRef.current[tf] < 2) {
+        page2RetryRef.current[tf] += 1;
+        return 0;
+      }
+
+      const targetCount =
+        fullDrawsDesc.length >= 100
+          ? INITIAL_HISTORY_SYNC_ROUNDS
+          : Math.min(INITIAL_HISTORY_SYNC_ROUNDS, Math.max(0, fullDrawsDesc.length - 16));
+      if (targetCount <= 0) return 0;
+
+      const cfg = riskConfigRef.current;
+      const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
+      const latestDrawPeriod = fullDrawsDesc[0]?.issueNumber ?? '';
+      const activeWaits = recordsRef.current.filter(
+        (r) =>
+          r.status === 'WAIT' &&
+          (!latestDrawPeriod || safeComparePeriodDesc(r.period, latestDrawPeriod) < 0)
+      );
+      const nextRecords: PredictionRecord[] = [...activeWaits];
+      const nextStats: SessionStats = { win: 0, jack: 0, loss: 0 };
+      let nextPnL = 0;
+      let nextLosses = 0;
+      let syncedCount = 0;
+      const nowMs = Date.now();
+      const intervalMs = tf === '1M' ? 60_000 : 30_000;
+
+      for (let idx = targetCount - 1; idx >= 0; idx--) {
+        const item = fullDrawsDesc[idx];
+        const actualNum = parseInt(item.number, 10);
+        if (!item?.issueNumber || Number.isNaN(actualNum)) continue;
+
+        const prior50 = fullDrawsDesc.slice(idx + 1, idx + 51);
+        if (prior50.length < 10) continue;
+
+        const pred = generatePrediction(
+          item.issueNumber,
+          prior50,
+          selectedEngineRef.current,
+          isAutoPilotRef.current,
+          lastUsedPairRef.current,
+          nextRecords,
+          safeSkipEnabledRef.current,
+          nextLosses
+        );
+
+        lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
+
+        const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
+        const bsWin = actualBS === pred.bs;
+        const numHit = actualNum === pred.mainNum || actualNum === pred.oppNum;
+        const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
+        const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
+
+        let status: Exclude<RecordStatus, 'WAIT' | 'SKIP'> = 'LOSS';
+        let pnlDelta = -betAmt;
+
+        if (bsWin && numHit) {
+          status = 'WIN_JACK';
+          nextStats.win += 1;
+          nextStats.jack += 1;
+          pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses = 0;
+        } else if (bsWin) {
+          status = 'WIN';
+          nextStats.win += 1;
+          pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses = 0;
+        } else if (!bsWin && numHit) {
+          status = 'LOSS_JACK';
+          nextStats.loss += 1;
+          nextStats.jack += 1;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses += 1;
+          if (nextLosses >= cfg.maxStreak) {
+            nextLosses = 0;
+          }
+        } else {
+          status = 'LOSS';
+          nextStats.loss += 1;
+          nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+          nextLosses += 1;
+          if (nextLosses >= cfg.maxStreak) {
+            nextLosses = 0;
+          }
+        }
+
+        nextRecords.unshift({
+          period: item.issueNumber,
+          shortP: '#' + item.issueNumber.slice(-5),
+          bs: pred.bs,
+          isSkipped: false,
+          color: pred.color,
+          violet: pred.violet,
+          mainNum: pred.mainNum,
+          oppNum: pred.oppNum,
+          engineUsed: pred.engineUsed,
+          stepNum,
+          betAmt,
+          drawNum: actualNum,
+          drawBS: actualBS,
+          isJackpot: numHit,
+          pnlDelta,
+          status,
+          timestamp: nowMs - idx * intervalMs,
+        });
+        syncedCount += 1;
+      }
+
+      if (syncedCount > 0) {
+        nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
+        const trimmed = nextRecords.slice(0, 120);
+
+        recordsRef.current = trimmed;
+        statsRef.current = nextStats;
+        sessionPnLRef.current = nextPnL;
+        consecutiveLossesRef.current = nextLosses;
+        lockReasonRef.current = null;
+
+        setRecords(trimmed);
+        setStats(nextStats);
+        setSessionPnL(nextPnL);
+        setConsecutiveLosses(nextLosses);
+        setLockReason(null);
+        persistCurrentSession();
+      }
+
+      return syncedCount;
+    },
+    [computeStepBet, persistCurrentSession]
+  );
+
   const fetchLotteryFeed = useCallback(async () => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
@@ -862,17 +1011,29 @@ export function Homepage({
       setRecords(cleanedRecords);
     }
 
-    // If browser was minimized for a long gap (>35 rounds), fetch pageNo=2 & pageNo=3 for full catchup context
-    if (usedOnlineSource && recordsRef.current.length > 0) {
-      let anchorPeriod = recordsRef.current[0].period;
-      for (const r of recordsRef.current) {
-        if (safeComparePeriodDesc(r.period, anchorPeriod) < 0) {
-          anchorPeriod = r.period;
+    // Fetch pageNo=2 (and pageNo=3 on long minimize gaps) so fresh devices get 100 live draws
+    // for exact 50-round cross-device history sync, and returning devices get full catchup context.
+    if (usedOnlineSource && usedOnlineSource.includes('pageNo=1')) {
+      const completedCount = recordsRef.current.filter((r) => r.status !== 'WAIT').length;
+      const needsInitial50Sync = completedCount === 0 && !manualClearRef.current[tf];
+      let extraPages: number[] = [];
+
+      if (needsInitial50Sync) {
+        extraPages = [2];
+      } else if (recordsRef.current.length > 0) {
+        let anchorPeriod = recordsRef.current[0].period;
+        for (const r of recordsRef.current) {
+          if (safeComparePeriodDesc(r.period, anchorPeriod) < 0) {
+            anchorPeriod = r.period;
+          }
+        }
+        const gap = computePeriodGap(liveLatestIssue, anchorPeriod);
+        if (gap > 35 && gap <= 180) {
+          extraPages = gap > 85 ? [2, 3] : [2];
         }
       }
-      const gap = computePeriodGap(liveLatestIssue, anchorPeriod);
-      if (gap > 35 && gap <= 180 && usedOnlineSource.includes('pageNo=1')) {
-        const extraPages = gap > 85 ? [2, 3] : [2];
+
+      if (extraPages.length > 0) {
         const extraResults = await Promise.all(
           extraPages.map(async (pageNo) => {
             const pageController = new AbortController();
@@ -943,13 +1104,16 @@ export function Homepage({
       missedBeforeReturn = computePeriodGap(fullMergedDraws[0].issueNumber, newestTracked);
     }
 
-    evaluateCompleted(fullMergedDraws, missedBeforeReturn >= 2);
-    catchupMissedRounds(fullMergedDraws);
+    const syncedInitial = syncInitial50Rounds(fullMergedDraws);
+    if (syncedInitial === 0) {
+      evaluateCompleted(fullMergedDraws, missedBeforeReturn >= 2);
+      catchupMissedRounds(fullMergedDraws);
+    }
 
     const latestIssue = fullMergedDraws[0].issueNumber;
     const nextPeriod = safeNextPeriod(latestIssue);
 
-    if (currentPeriodRef.current !== nextPeriod || hadFutureRecords) {
+    if (currentPeriodRef.current !== nextPeriod || hadFutureRecords || syncedInitial > 0) {
       currentPeriodRef.current = nextPeriod;
       runAnalysis(nextPeriod, persistedDraws);
     } else {
@@ -957,7 +1121,7 @@ export function Homepage({
     }
 
     isFetchingRef.current = false;
-  }, [catchupMissedRounds, evaluateCompleted, persistCurrentSession, runAnalysis]);
+  }, [catchupMissedRounds, evaluateCompleted, persistCurrentSession, runAnalysis, syncInitial50Rounds]);
 
   // Countdown ticker & periodic sync
   useEffect(() => {
@@ -1205,6 +1369,7 @@ export function Homepage({
 
   const handleClearHistory = () => {
     playSound('click', isMuted);
+    manualClearRef.current[timeframeRef.current] = true;
     const resetBet = computeStepBet(0, riskConfigRef.current);
     const activeWait = recordsRef.current
       .filter((r) => r.status === 'WAIT')
