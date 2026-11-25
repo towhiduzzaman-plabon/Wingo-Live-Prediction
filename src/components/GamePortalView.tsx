@@ -258,8 +258,9 @@ export function GamePortalView({
         />
       </div>
 
-      {/* Mobile & Tablet Ultra-Slim Live Signal Bar (< lg screens) */}
-      <div className="lg:hidden mb-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden">
+      {/* Mobile & Tablet Sticky Ultra-Slim Live Signal Bar (< lg screens, pinned below h-11 navbar) */}
+      <div className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-1 pb-1.5 mb-0.5 bg-slate-50/95 dark:bg-[#090C12]/95 backdrop-blur-sm">
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shadow-sm">
         {/* TOP SECTION: Ultra-Slim Metrics & Engine Votes (Directly under navbar) */}
         <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
           {/* Metrics Strip: Khata | Trend | P&L | Next Bet | Loss */}
@@ -610,6 +611,7 @@ export function GamePortalView({
               </span>
             </div>
           )}
+        </div>
         </div>
       </div>
 
