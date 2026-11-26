@@ -1977,6 +1977,41 @@ export function Homepage({
 
   const totalEvaluated = stats.win + stats.loss;
   const winRate = totalEvaluated > 0 ? Math.round((stats.win / totalEvaluated) * 100) : 0;
+  const { winStreak, jackpotStreak } = useMemo(() => {
+    if (stats.win === 0 && stats.jack === 0) {
+      return { winStreak: 0, jackpotStreak: 0 };
+    }
+    const resetAfter = pnlResetAfterPeriodRef.current;
+    let wStreak = 0;
+    let jStreak = 0;
+    let wBroken = stats.win === 0;
+    let jBroken = stats.jack === 0;
+
+    for (const r of records) {
+      if (r.status === 'WAIT' || r.status === 'SKIP') continue;
+      if (resetAfter && safeComparePeriodDesc(r.period, resetAfter) >= 0) break;
+
+      if (!wBroken) {
+        if (r.status === 'WIN' || r.status === 'WIN_JACK') {
+          wStreak += 1;
+        } else {
+          wBroken = true;
+        }
+      }
+
+      if (!jBroken) {
+        if (r.isJackpot || r.status === 'WIN_JACK' || r.status === 'LOSS_JACK') {
+          jStreak += 1;
+        } else {
+          jBroken = true;
+        }
+      }
+
+      if (wBroken && jBroken) break;
+    }
+
+    return { winStreak: wStreak, jackpotStreak: jStreak };
+  }, [records, stats.jack, stats.win]);
   const latestEvaluated = useMemo(
     () => records.find((r) => r.status !== 'WAIT') ?? null,
     [records]
@@ -2298,24 +2333,24 @@ export function Homepage({
           >
             <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
               <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Wins</p>
-              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
+              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
                 <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-emerald-700 dark:text-emerald-400 tabular-nums`}>
                   {stats.win}
                 </span>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
-                  {totalEvaluated > 0 ? `${winRate}% rate` : 'No rounds'}
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
+                  {totalEvaluated > 0 ? `${winRate}%` : '0%'} · Streak {winStreak}
                 </span>
               </div>
             </div>
 
             <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
               <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Jackpot Hits</p>
-              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
+              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
                 <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-amber-700 dark:text-amber-400 tabular-nums`}>
                   {stats.jack}
                 </span>
-                <span className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 truncate`}>
-                  Exact match
+                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
+                  Streak {jackpotStreak}
                 </span>
               </div>
             </div>
