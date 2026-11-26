@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
   Cloud,
   Download,
+  Loader2,
   Lock,
   PauseCircle,
   RefreshCw,
@@ -21,6 +23,12 @@ interface HistoryTableProps {
   onClearHistory?: () => void;
   cloudStatus?: 'disconnected' | 'connecting' | 'connected';
   cloudEmail?: string | null;
+  cloudTotalCount?: number | null;
+  cloudHasMore?: boolean;
+  cloudLoadingMore?: boolean;
+  cloudExportingAll?: boolean;
+  onLoadMoreCloud?: () => void;
+  onExportAllCloudCsv?: () => void;
   onConnectCloud?: () => void;
   onDisconnectCloud?: () => void;
 }
@@ -38,11 +46,18 @@ export function HistoryTable({
   onRefresh,
   cloudStatus = 'disconnected',
   cloudEmail = null,
+  cloudTotalCount = null,
+  cloudHasMore = false,
+  cloudLoadingMore = false,
+  cloudExportingAll = false,
+  onLoadMoreCloud,
+  onExportAllCloudCsv,
   onConnectCloud,
   onDisconnectCloud,
 }: HistoryTableProps) {
   const [filter, setFilter] = useState<HistoryFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
+  const [renderLimit, setRenderLimit] = useState<number>(100);
 
   const completedRecords = useMemo(
     () => records.filter((r) => r.status !== 'WAIT'),
@@ -64,7 +79,18 @@ export function HistoryTable({
     });
   }, [completedRecords, filter, searchQuery]);
 
-  const visibleRows = compact ? filteredRecords.slice(0, 8) : filteredRecords;
+  const visibleRows = compact
+    ? filteredRecords.slice(0, 8)
+    : filteredRecords.slice(0, renderLimit);
+  const hasMoreRendered = !compact && filteredRecords.length > visibleRows.length;
+  const effectiveTotalCount =
+    cloudStatus === 'connected' && cloudTotalCount !== null
+      ? Math.max(cloudTotalCount, completedRecords.length)
+      : completedRecords.length;
+  const canExportAllCloud =
+    cloudStatus === 'connected' &&
+    Boolean(onExportAllCloudCsv) &&
+    (cloudHasMore || effectiveTotalCount > completedRecords.length);
 
   const handleExportCsv = () => {
     if (filteredRecords.length === 0) return;
@@ -110,13 +136,16 @@ export function HistoryTable({
           </h2>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5 flex items-center gap-1.5 flex-wrap">
             <span>
-              {completedRecords.length} {cloudStatus === 'connected' ? 'permanent' : 'completed'}{' '}
-              {completedRecords.length === 1 ? 'round' : 'rounds'}
+              {cloudStatus === 'connected' && effectiveTotalCount > completedRecords.length
+                ? `${completedRecords.length} loaded · ${effectiveTotalCount.toLocaleString()} total in Cloud`
+                : `${effectiveTotalCount.toLocaleString()} ${
+                    cloudStatus === 'connected' ? 'permanent' : 'completed'
+                  } ${effectiveTotalCount === 1 ? 'round' : 'rounds'}`}
             </span>
             {cloudStatus === 'connected' ? (
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
                 <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                <span>Cloud Permanent</span>
+                <span>Cloud Permanent · Unlimited</span>
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
@@ -209,12 +238,31 @@ export function HistoryTable({
             {!compact && (
               <button
                 type="button"
-                onClick={handleExportCsv}
-                disabled={filteredRecords.length === 0}
+                onClick={canExportAllCloud && onExportAllCloudCsv ? onExportAllCloudCsv : handleExportCsv}
+                disabled={
+                  cloudExportingAll ||
+                  (!canExportAllCloud && filteredRecords.length === 0) ||
+                  effectiveTotalCount === 0
+                }
+                title={
+                  canExportAllCloud
+                    ? `Export all ${effectiveTotalCount.toLocaleString()} permanent Cloud rounds to CSV`
+                    : 'Export visible history to CSV'
+                }
                 className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Export CSV</span>
+                {cloudExportingAll ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {cloudExportingAll
+                    ? 'Exporting...'
+                    : canExportAllCloud
+                      ? 'Export All CSV'
+                      : 'Export CSV'}
+                </span>
               </button>
             )}
           </div>
@@ -522,6 +570,55 @@ export function HistoryTable({
               </tbody>
             </table>
           </div>
+          {/* Progressive Display & Unlimited Cloud Pagination Footer */}
+          {!compact && (hasMoreRendered || (cloudStatus === 'connected' && cloudHasMore)) && (
+            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0D111A] flex flex-wrap items-center justify-between gap-2.5">
+              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                Showing {visibleRows.length.toLocaleString()} of{' '}
+                {filteredRecords.length.toLocaleString()} loaded
+                {cloudStatus === 'connected' && effectiveTotalCount > completedRecords.length
+                  ? ` (${effectiveTotalCount.toLocaleString()} total in Cloud)`
+                  : ''}
+              </span>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {hasMoreRendered && (
+                  <button
+                    type="button"
+                    onClick={() => setRenderLimit((prev) => prev + 150)}
+                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 transition-colors cursor-pointer"
+                  >
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Show More (+150)</span>
+                  </button>
+                )}
+
+                {cloudStatus === 'connected' && cloudHasMore && onLoadMoreCloud && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenderLimit((prev) => Math.max(prev + 300, completedRecords.length + 300));
+                      onLoadMoreCloud();
+                    }}
+                    disabled={cloudLoadingMore}
+                    className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-xs font-bold disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    {cloudLoadingMore ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>Loading Older...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Load Older History (+300)</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>
