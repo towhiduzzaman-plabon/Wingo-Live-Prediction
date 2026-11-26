@@ -368,6 +368,9 @@ export function Homepage({
   const [lockReason, setLockReason] = useState<'profit' | 'loss' | 'streak' | null>(
     initial30s.lockReason
   );
+  const [pnlResetAfterPeriod, setPnlResetAfterPeriod] = useState<string | null>(
+    initial30s.pnlResetAfterPeriod
+  );
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(30);
   const [effectsEnabled, setEffectsEnabled] = useState<boolean>(true);
@@ -1691,6 +1694,7 @@ export function Homepage({
     setSessionPnL(saved.sessionPnL);
     setConsecutiveLosses(saved.consecutiveLosses);
     setLockReason(saved.lockReason);
+    setPnlResetAfterPeriod(saved.pnlResetAfterPeriod);
     olderCloudRecordsRef.current[tf].clear();
     cloudCursorDocRef.current[tf] = null;
     cloudAllTimeFetchedRef.current[tf] = false;
@@ -1771,6 +1775,7 @@ export function Homepage({
     setSessionPnL(0);
     setConsecutiveLosses(0);
     setLockReason(null);
+    setPnlResetAfterPeriod(latestCompletedPeriod);
     syncPendingBetAmt(step1Bet, 1);
     persistCurrentSession();
     showToast(`Balance & stats reset to 0 · Next Bet: S1 (${step1Bet}৳) · History preserved`);
@@ -2041,7 +2046,10 @@ export function Homepage({
     if (stats.win === 0 && stats.jack === 0 && stats.loss === 0) {
       return { winStreak: 0, jackpotStreak: 0, lossStreak: 0 };
     }
-    const resetAfter = pnlResetAfterPeriodRef.current;
+    const resetAfter = pnlResetAfterPeriod ?? pnlResetAfterPeriodRef.current;
+    const sortedRecords = [...records].sort((a, b) =>
+      safeComparePeriodDesc(a.period, b.period)
+    );
     let wStreak = 0;
     let jStreak = 0;
     let lStreak = 0;
@@ -2049,14 +2057,16 @@ export function Homepage({
     let jBroken = stats.jack === 0;
     let lBroken = stats.loss === 0;
 
-    for (const r of records) {
-      if (r.status === 'WAIT' || r.status === 'SKIP') continue;
+    for (const r of sortedRecords) {
+      if (r.status === 'WAIT' || r.status === 'SKIP' || r.isSkipped) {
+        continue;
+      }
       if (resetAfter && safeComparePeriodDesc(r.period, resetAfter) >= 0) break;
 
       if (!wBroken) {
         if (r.status === 'WIN' || r.status === 'WIN_JACK') {
           wStreak += 1;
-        } else {
+        } else if (r.status === 'LOSS' || r.status === 'LOSS_JACK') {
           wBroken = true;
         }
       }
@@ -2072,7 +2082,7 @@ export function Homepage({
       if (!lBroken) {
         if (r.status === 'LOSS' || r.status === 'LOSS_JACK') {
           lStreak += 1;
-        } else {
+        } else if (r.status === 'WIN' || r.status === 'WIN_JACK') {
           lBroken = true;
         }
       }
@@ -2081,7 +2091,7 @@ export function Homepage({
     }
 
     return { winStreak: wStreak, jackpotStreak: jStreak, lossStreak: lStreak };
-  }, [records, stats.jack, stats.loss, stats.win]);
+  }, [pnlResetAfterPeriod, records, stats.jack, stats.loss, stats.win]);
   const latestEvaluated = useMemo(
     () => records.find((r) => r.status !== 'WAIT') ?? null,
     [records]
