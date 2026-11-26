@@ -144,6 +144,7 @@ interface SavedTimeframeSession {
   sessionPnL: number;
   consecutiveLosses: number;
   lockReason: 'profit' | 'loss' | 'streak' | null;
+  pnlResetAfterPeriod: string | null;
 }
 
 const EMPTY_SESSION: SavedTimeframeSession = {
@@ -153,6 +154,7 @@ const EMPTY_SESSION: SavedTimeframeSession = {
   sessionPnL: 0,
   consecutiveLosses: 0,
   lockReason: null,
+  pnlResetAfterPeriod: null,
 };
 
 function loadSavedSession(tf: Timeframe): SavedTimeframeSession {
@@ -181,7 +183,19 @@ function loadSavedSession(tf: Timeframe): SavedTimeframeSession {
       parsed.lockReason === 'streak'
         ? parsed.lockReason
         : null;
-    return { records, recentDraws, stats, sessionPnL, consecutiveLosses, lockReason };
+    const pnlResetAfterPeriod =
+      typeof parsed.pnlResetAfterPeriod === 'string' && parsed.pnlResetAfterPeriod.length > 0
+        ? parsed.pnlResetAfterPeriod
+        : null;
+    return {
+      records,
+      recentDraws,
+      stats,
+      sessionPnL,
+      consecutiveLosses,
+      lockReason,
+      pnlResetAfterPeriod,
+    };
   } catch {
     return EMPTY_SESSION;
   }
@@ -198,6 +212,7 @@ function saveSessionSnapshot(tf: Timeframe, data: SavedTimeframeSession): void {
         sessionPnL: Math.round(data.sessionPnL * 100) / 100,
         consecutiveLosses: data.consecutiveLosses,
         lockReason: data.lockReason,
+        pnlResetAfterPeriod: data.pnlResetAfterPeriod,
       })
     );
   } catch {
@@ -207,7 +222,8 @@ function saveSessionSnapshot(tf: Timeframe, data: SavedTimeframeSession): void {
 
 function summarizePermanentRecords(
   allRecords: PredictionRecord[],
-  maxStreak: number
+  maxStreak: number,
+  pnlResetAfterPeriod: string | null = null
 ): { stats: SessionStats; sessionPnL: number; consecutiveLosses: number } {
   const completedAsc = allRecords
     .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP')
@@ -218,24 +234,33 @@ function summarizePermanentRecords(
   let losses = 0;
 
   for (const r of completedAsc) {
+    const afterReset =
+      !pnlResetAfterPeriod || safeComparePeriodDesc(r.period, pnlResetAfterPeriod) < 0;
+
     if (r.status === 'WIN_JACK') {
       stats.win += 1;
       stats.jack += 1;
-      losses = 0;
+      if (afterReset) losses = 0;
     } else if (r.status === 'WIN') {
       stats.win += 1;
-      losses = 0;
+      if (afterReset) losses = 0;
     } else if (r.status === 'LOSS_JACK') {
       stats.loss += 1;
       stats.jack += 1;
-      losses += 1;
-      if (losses >= maxStreak) losses = 0;
+      if (afterReset) {
+        losses += 1;
+        if (losses >= maxStreak) losses = 0;
+      }
     } else if (r.status === 'LOSS') {
       stats.loss += 1;
-      losses += 1;
-      if (losses >= maxStreak) losses = 0;
+      if (afterReset) {
+        losses += 1;
+        if (losses >= maxStreak) losses = 0;
+      }
     }
-    pnl = Math.round((pnl + (Number.isFinite(r.pnlDelta) ? r.pnlDelta : 0)) * 100) / 100;
+    if (afterReset) {
+      pnl = Math.round((pnl + (Number.isFinite(r.pnlDelta) ? r.pnlDelta : 0)) * 100) / 100;
+    }
   }
 
   return { stats, sessionPnL: pnl, consecutiveLosses: losses };
@@ -309,6 +334,7 @@ export function Homepage({
   const sessionPnLRef = useRef<number>(initial30s.sessionPnL);
   const consecutiveLossesRef = useRef<number>(initial30s.consecutiveLosses);
   const lockReasonRef = useRef<'profit' | 'loss' | 'streak' | null>(null);
+  const pnlResetAfterPeriodRef = useRef<string | null>(initial30s.pnlResetAfterPeriod);
   const timeframeRef = useRef<Timeframe>(timeframe);
   const selectedEngineRef = useRef<ServerEngine>(selectedEngine);
   const isAutoPilotRef = useRef<boolean>(isAutoPilot);
@@ -355,6 +381,7 @@ export function Homepage({
       sessionPnL: sessionPnLRef.current,
       consecutiveLosses: consecutiveLossesRef.current,
       lockReason: lockReasonRef.current,
+      pnlResetAfterPeriod: pnlResetAfterPeriodRef.current,
     });
   }, []);
 
@@ -1299,7 +1326,11 @@ export function Homepage({
           .sort((a, b) => safeComparePeriodDesc(a.period, b.period))
           .slice(0, 300);
 
-        const summary = summarizePermanentRecords(mergedList, riskConfigRef.current.maxStreak);
+        const summary = summarizePermanentRecords(
+          mergedList,
+          riskConfigRef.current.maxStreak,
+          pnlResetAfterPeriodRef.current
+        );
 
         recordsRef.current = mergedList;
         statsRef.current = summary.stats;
@@ -1354,6 +1385,7 @@ export function Homepage({
     sessionPnLRef.current = saved.sessionPnL;
     consecutiveLossesRef.current = saved.consecutiveLosses;
     lockReasonRef.current = null;
+    pnlResetAfterPeriodRef.current = saved.pnlResetAfterPeriod;
     setRecentDraws(saved.recentDraws);
     setRecords(saved.records);
     setStats(saved.stats);
@@ -1420,6 +1452,11 @@ export function Homepage({
   const handleUnlockSession = () => {
     playSound('click', isMuted);
     const step1Bet = computeStepBet(0, riskConfigRef.current);
+    const latestCompletedPeriod =
+      recordsRef.current.find((r) => r.status !== 'WAIT')?.period ??
+      recentDrawsRef.current[0]?.issueNumber ??
+      null;
+    pnlResetAfterPeriodRef.current = latestCompletedPeriod;
     sessionPnLRef.current = 0;
     consecutiveLossesRef.current = 0;
     lockReasonRef.current = null;
@@ -1428,7 +1465,7 @@ export function Homepage({
     setLockReason(null);
     syncPendingBetAmt(step1Bet, 1);
     persistCurrentSession();
-    showToast(`Session P&L reset · Next Bet: S1 (${step1Bet}৳)`);
+    showToast(`Balance reset to 0৳ · Next Bet: S1 (${step1Bet}৳) · History preserved`);
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
     }
