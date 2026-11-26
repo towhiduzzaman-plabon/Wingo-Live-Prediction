@@ -1,7 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
   GoogleAuthProvider,
+  setPersistence,
   signInWithPopup,
   signOut,
   type User,
@@ -13,8 +15,15 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Fallback to default auth persistence if storage is restricted
+});
+
+const CLOUD_LOGIN_HINT_KEY = 'tz_plabon_cloud_login_hint';
+
 export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
+googleProvider.addScope('email');
+googleProvider.addScope('profile');
 
 export enum OperationType {
   CREATE = 'create',
@@ -81,7 +90,37 @@ async function testConnection(): Promise<void> {
 void testConnection();
 
 export async function signInWithGoogleForHistory(): Promise<User> {
-  const result = await signInWithPopup(auth, googleProvider);
+  if (auth.currentUser && auth.currentUser.emailVerified) {
+    return auth.currentUser;
+  }
+
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // Ignore persistence error and proceed with sign-in
+  }
+
+  const provider = new GoogleAuthProvider();
+  provider.addScope('email');
+  provider.addScope('profile');
+
+  try {
+    const savedHint = localStorage.getItem(CLOUD_LOGIN_HINT_KEY);
+    if (savedHint) {
+      provider.setCustomParameters({ login_hint: savedHint });
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+
+  const result = await signInWithPopup(auth, provider);
+  if (result.user.email) {
+    try {
+      localStorage.setItem(CLOUD_LOGIN_HINT_KEY, result.user.email);
+    } catch {
+      // Ignore storage access errors
+    }
+  }
   return result.user;
 }
 

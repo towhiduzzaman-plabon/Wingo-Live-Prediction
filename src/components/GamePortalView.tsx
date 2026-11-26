@@ -418,6 +418,14 @@ export function GamePortalView({
                     {prediction.violetRadar.label}
                   </span>
                 )}
+                {prediction.jackpotFocus.active && !prediction.shouldSkip && (
+                  <span
+                    title={prediction.jackpotFocus.reason}
+                    className="font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap"
+                  >
+                    ★ {prediction.jackpotFocus.label}
+                  </span>
+                )}
                 <span
                   title={prediction.marketHealth.reason}
                   className={`inline-flex items-center gap-1 font-bold whitespace-nowrap ${
@@ -814,6 +822,14 @@ export function GamePortalView({
                   {prediction?.violetRadar.active && (
                     <p className="font-mono text-[10.5px] font-semibold leading-tight mt-0.5 text-violet-700 dark:text-violet-300 truncate">
                       {prediction.violetRadar.label}
+                    </p>
+                  )}
+                  {prediction?.jackpotFocus.active && !prediction.shouldSkip && (
+                    <p
+                      title={prediction.jackpotFocus.reason}
+                      className="font-mono text-[10.5px] font-semibold leading-tight mt-0.5 text-amber-700 dark:text-amber-300 truncate"
+                    >
+                      ★ {prediction.jackpotFocus.label}
                     </p>
                   )}
                 </div>

@@ -1040,13 +1040,12 @@ function generatePredictionCore(
         naturalHotAgreeCount >= 2));
 
   // -------------------------------------------------------------------------
-  // Smart Violet Radar + Separate 0/5 Surge Lock (100% Same-Side Safe)
-  // - Single Violet hit (0 or 5 once) -> Watch badge ONLY (zero interference with normal 2 numbers!)
-  // - Long dry spell (8+ draws without 0/5) -> Due badge + gentle +6 natural tiebreak (not forced)
-  // - Active chain/surge (2+ Violets in last 5 draws) -> Track 0 and 5 SEPARATELY:
-  //     * Pure 0 chain (00, 0n0, 0nn0, 00000) -> locks 0 ONLY on SMALL signals
-  //     * Pure 5 chain (55, 5n5, 5nn5, 55555) -> locks 5 ONLY on BIG signals
-  //     * Mixed surge (05, 50, 5n0, 0n5, 5nn0, 00550) -> locks matching side Violet (0 or 5) in Slot #2
+  // Smart Violet Radar + Separate 0/5 Surge, High-Due & Echo Engine (100% Same-Side Safe)
+  // - Single Violet hit (0 or 5 in last 1-3 draws) -> Watch badge + smart same-side echo boost (not forced)
+  // - Progressive dry-spell pressure: 8-11 gap = medium due boost, 12+ gap = High-Due strong boost
+  // - Color + Violet synergy: Red dominant + SMALL (#0) or Green dominant + BIG (#5) gets extra priority
+  //   and locks into Slot #2 if dry spell reaches 14+ draws with strong color alignment
+  // - Active chain/surge (2+ Violets in last 5 draws) -> Track 0 and 5 SEPARATELY and lock Slot #2
   // -------------------------------------------------------------------------
   const isVioletDigit = (n: number): boolean => n === 0 || n === 5;
   const sideVioletDigit: 0 | 5 = predBS === 'BIG' ? 5 : 0;
@@ -1071,12 +1070,41 @@ function generatePredictionCore(
     (predBS === 'SMALL' && (isZeroChain || isMixedSurge)) ||
     (predBS === 'BIG' && (isFiveChain || isMixedSurge));
 
+  // Live Red vs Green dominance across last 10 draws (odd = Green, even = Red)
+  const last10 = nums.slice(0, 10);
+  const older10 = nums.slice(10, 20);
+  const last20 = nums.slice(0, 20);
+
+  const greenCount10 = last10.filter((n) => n % 2 === 1).length;
+  const greenPct10 = last10.length > 0 ? Math.round((greenCount10 / last10.length) * 100) : 50;
+  const redPct10 = 100 - greenPct10;
+  const strongColorDominance: 'GREEN' | 'RED' | null =
+    greenPct10 >= 70 ? 'GREEN' : redPct10 >= 70 ? 'RED' : null;
+  const mildColorLean: 'GREEN' | 'RED' | null =
+    greenPct10 >= 60 ? 'GREEN' : redPct10 >= 60 ? 'RED' : null;
+  const dominancePct = Math.max(greenPct10, redPct10);
+
+  const matchesColor = (n: number, col: 'GREEN' | 'RED'): boolean =>
+    col === 'GREEN' ? n % 2 === 1 : n % 2 === 0;
+
+  // Color + Violet synergy (#0 = Red+Violet, #5 = Green+Violet)
+  const violetStrongColorAligned =
+    (sideVioletDigit === 0 && strongColorDominance === 'RED') ||
+    (sideVioletDigit === 5 && strongColorDominance === 'GREEN');
+  const violetColorAligned =
+    violetStrongColorAligned ||
+    (sideVioletDigit === 0 && mildColorLean === 'RED') ||
+    (sideVioletDigit === 5 && mildColorLean === 'GREEN');
+  const shouldHighDueLock = !shouldSurgeLock && violetGap >= 14 && violetStrongColorAligned;
+  const shouldLockVioletSlot2 = shouldSurgeLock || shouldHighDueLock;
+
   let violetRadar: ActivePrediction['violetRadar'] = {
     active: false,
     level: 'NONE',
     targetDigit: null,
     label: '',
     lockedInSlot2: false,
+    violetGap,
   };
 
   if (shouldSurgeLock) {
@@ -1087,6 +1115,7 @@ function generatePredictionCore(
       targetDigit: sideVioletDigit,
       label: `Violet ${surgeKind} · #${sideVioletDigit} Lock`,
       lockedInSlot2: true,
+      violetGap,
     };
   } else if (last0IsV || gap1IsV || gap2IsV || violetCount5 >= 1) {
     const watchDigit: 0 | 5 =
@@ -1104,19 +1133,29 @@ function generatePredictionCore(
       targetDigit: watchDigit,
       label: `Violet Radar · ${echoTag}`,
       lockedInSlot2: false,
+      violetGap,
     };
   } else if (violetGap >= 8) {
+    const isHighDue = violetGap >= 12;
     violetRadar = {
       active: true,
       level: 'DUE',
       targetDigit: sideVioletDigit,
-      label: `Violet Due (${violetGap} gap)`,
-      lockedInSlot2: false,
+      label: shouldHighDueLock
+        ? `Violet High-Due (${violetGap} gap) · #${sideVioletDigit} Lock`
+        : isHighDue
+          ? `Violet High-Due (${violetGap} gap)`
+          : `Violet Due (${violetGap} gap)`,
+      lockedInSlot2: shouldHighDueLock,
+      violetGap,
     };
   }
 
   // -------------------------------------------------------------------------
-  // 50–60 Draw Deep Same-Side Jackpot Number Scoring (Zero Artificial Color Distortion)
+  // Option 2: Smart 2-Digit Same-Side Jackpot Engine (Zero Change to BIG/SMALL)
+  // - Live Red/Green color dominance alignment (last 10 draws)
+  // - Preserves hot repeating digits (no artificial -7 penalty on active hot digits)
+  // - Balanced 2-slot split: Slot #1 = Hot/Color Momentum · Slot #2 = Rebound/Cycle/Markov
   // Strictly inside targetPool (5-9 for BIG, 0-4 for SMALL) — 100% platform-rule safe
   // -------------------------------------------------------------------------
   const bigPool = [5, 6, 7, 8, 9];
@@ -1125,8 +1164,6 @@ function generatePredictionCore(
 
   const topNum = nums[0];
   const bottomNum = nums[1];
-  const last10 = nums.slice(0, 10);
-  const last20 = nums.slice(0, 20);
 
   // Normalized 50-60 draw exact 2-step & 1-step Markov transition counts (properly scaled & capped)
   const pairFollowers = new Array<number>(10).fill(0);
@@ -1142,63 +1179,187 @@ function generatePredictionCore(
     }
   }
 
-  const scoreTwoSameSideNumbers = (pool: number[]): { primary: number; secondary: number } => {
-    const scored = pool.map((n) => {
-      let score = 0;
-      const recentFreq10 = last10.filter((x) => x === n).length;
-      const recentFreq20 = last20.filter((x) => x === n).length;
+  const sumDigit = (topNum + bottomNum) % 10;
+  const diffDigit = Math.abs(topNum - bottomNum);
+
+  const scoreTwoSameSideNumbers = (
+    pool: number[]
+  ): { primary: number; secondary: number; combinedHotHits20: number } => {
+    const digitMetrics = pool.map((n) => {
+      const freq10 = last10.filter((x) => x === n).length;
+      const olderFreq10 = older10.filter((x) => x === n).length;
+      const freq20 = freq10 + olderFreq10;
       const lastSeenIdx = last20.indexOf(n); // -1 if absent in last 20 draws
+      const isActivelyHot = freq10 >= 2 || n === topNum || n === bottomNum;
 
-      // 1. Live active table frequency (hot digits in last 10 & 20 draws take primary authority)
-      score += recentFreq10 * 9.0;
-      score += recentFreq20 * 5.0;
-      if (lastSeenIdx >= 4 && lastSeenIdx <= 10) {
-        score += 7.5;
+      const colorBonusHot = strongColorDominance
+        ? matchesColor(n, strongColorDominance)
+          ? 14.0
+          : 0
+        : mildColorLean && matchesColor(n, mildColorLean)
+          ? 6.5
+          : 0;
+
+      const colorBonusRebound = strongColorDominance
+        ? matchesColor(n, strongColorDominance)
+          ? 11.0
+          : 0
+        : mildColorLean && matchesColor(n, mildColorLean)
+          ? 5.0
+          : 0;
+
+      const markovScore =
+        Math.min(26.0, pairFollowers[n] * 14.0) + Math.min(18.0, singleFollowers[n] * 5.5);
+
+      const arithmeticScore = n === sumDigit || n === diffDigit ? 8.0 : 0;
+
+      // Smart Violet (0 & 5) progressive due pressure + Color synergy + 1-2 round Echo boost
+      let violetHotBoost = 0;
+      let violetReboundBoost = 0;
+      if (n === sideVioletDigit) {
+        if (violetRadar.level === 'DUE') {
+          if (violetGap >= 12) {
+            violetHotBoost += 11.5;
+            violetReboundBoost += 15.5;
+            if (violetStrongColorAligned) {
+              violetHotBoost += 5.5;
+              violetReboundBoost += 7.5;
+            } else if (violetColorAligned) {
+              violetHotBoost += 3.5;
+              violetReboundBoost += 5.0;
+            }
+          } else {
+            // 8-11 draw dry spell
+            violetHotBoost += 6.5;
+            violetReboundBoost += 9.0;
+            if (violetColorAligned) {
+              violetHotBoost += 2.5;
+              violetReboundBoost += 3.5;
+            }
+          }
+        } else if (violetRadar.level === 'WATCH') {
+          // 1-2 round echo boost (0-0, 5-5, 0-x-0, 5-x-5, 0-x-x-0, 5-x-x-5)
+          if (nums[0] === sideVioletDigit) {
+            violetHotBoost += 5.0;
+            violetReboundBoost += 8.0;
+          } else if (nums[1] === sideVioletDigit) {
+            violetHotBoost += 5.5;
+            violetReboundBoost += 9.5;
+          } else if (nums[2] === sideVioletDigit) {
+            violetHotBoost += 3.5;
+            violetReboundBoost += 6.5;
+          } else if (last0IsV || gap1IsV) {
+            // Cross-side Violet echo (e.g. 5 followed by SMALL -> #0 echo)
+            violetHotBoost += 2.0;
+            violetReboundBoost += 4.0;
+          }
+          if (violetColorAligned) {
+            violetReboundBoost += 2.5;
+          }
+        }
+      }
+
+      // Slot #1 score: Hot Momentum + Live Color Dominance + Markov Lead
+      let hotScore = 0;
+      hotScore += freq10 * 10.5;
+      hotScore += olderFreq10 * 4.0;
+      hotScore += colorBonusHot;
+      hotScore += markovScore;
+      hotScore += arithmeticScore;
+      hotScore += violetHotBoost;
+      if (n === topNum && freq10 >= 1) hotScore += 8.0; // Allow back-to-back hot repeat
+      if (n === bottomNum) hotScore += 9.0; // Zig-zag echo (e.g. 7-3-7-3)
+      // Only tiny rotation nudge on cold digits — NEVER penalize actively hot/repeating digits
+      if (!isActivelyHot && (n === lastUsedPair.main || n === lastUsedPair.opp)) {
+        hotScore -= 1.5;
+      }
+
+      // Slot #2 score: Complementary Rebound / Cycle / Overdue + Markov + Color alignment
+      let reboundScore = 0;
+      if (lastSeenIdx >= 4 && lastSeenIdx <= 12) {
+        reboundScore += 12.5; // Prime rebound window
       } else if (lastSeenIdx === -1) {
-        score += 2.5;
+        reboundScore += 9.5; // Long-overdue bounce candidate
+      } else if (lastSeenIdx >= 2 && lastSeenIdx <= 3) {
+        reboundScore += 6.0;
+      } else if (freq10 >= 1) {
+        reboundScore += 3.5;
+      }
+      reboundScore += olderFreq10 * 4.5;
+      reboundScore += markovScore * 1.05;
+      reboundScore += colorBonusRebound;
+      reboundScore += arithmeticScore;
+      reboundScore += violetReboundBoost;
+      if (n === bottomNum) reboundScore += 8.0;
+      if (!isActivelyHot && (n === lastUsedPair.main || n === lastUsedPair.opp)) {
+        reboundScore -= 1.5;
       }
 
-      // 2. Capped 50-60 draw Markov resonance (never allows 1 old match to overwhelm live hot digits)
-      score += Math.min(26.0, pairFollowers[n] * 14.0);
-      score += Math.min(18.0, singleFollowers[n] * 5.5);
-
-      // 3. Khata / mirror digit arithmetic resonance
-      if (n === bottomNum) score += 9.0;
-      if (n === topNum && recentFreq10 >= 1) score += 7.0;
-
-      const sumDigit = (topNum + bottomNum) % 10;
-      const diffDigit = Math.abs(topNum - bottomNum);
-      if (n === sumDigit || n === diffDigit) score += 8.5;
-
-      // 4. Gentle natural tiebreak ONLY when Violet is long-overdue (8+ gap) — never forced
-      if (violetRadar.level === 'DUE' && n === sideVioletDigit) {
-        score += 5.0;
-      }
-
-      // Light anti-stale guard so identical pairs rotate cleanly when scores are close
-      if (n === lastUsedPair.main || n === lastUsedPair.opp) {
-        score -= 7.0;
-      }
-
-      return { n, score };
+      return { n, freq20, hotScore, reboundScore };
     });
 
-    // Pick the 2 genuinely highest-scoring distinct digits inside targetPool (no artificial color force)
-    scored.sort((a, b) => b.score - a.score);
-    const primary = scored[0].n;
-    let secondary = scored[1]?.n ?? primary;
+    // Slot #1: Pure strongest Hot + Color-Aligned + Markov digit
+    const byHot = [...digitMetrics].sort((a, b) => b.hotScore - a.hotScore);
+    const primary = byHot[0].n;
 
-    // ONLY during an active matching-side Violet Surge/Chain, lock sideVioletDigit into Slot #2
+    // Slot #2: Distinct complementary Rebound/Cycle/Markov partner on the exact same side
+    const byRebound = digitMetrics
+      .filter((d) => d.n !== primary)
+      .sort((a, b) => b.reboundScore - a.reboundScore);
+    let secondary = byRebound[0]?.n ?? primary;
+
+    // Lock matching-side Violet into Slot #2 during active Violet Surge OR 14+ gap Strong-Color High-Due
     // while keeping Slot #1 completely pure!
-    if (shouldSurgeLock && primary !== sideVioletDigit) {
+    if (shouldLockVioletSlot2 && primary !== sideVioletDigit) {
       secondary = sideVioletDigit;
     }
 
-    return { primary, secondary };
+    const pHits = digitMetrics.find((d) => d.n === primary)?.freq20 ?? 0;
+    const sHits = digitMetrics.find((d) => d.n === secondary)?.freq20 ?? 0;
+
+    return { primary, secondary, combinedHotHits20: pHits + sHits };
   };
 
-  const { primary: mainNum, secondary: secondNum } = scoreTwoSameSideNumbers(targetPool);
+  const {
+    primary: mainNum,
+    secondary: secondNum,
+    combinedHotHits20,
+  } = scoreTwoSameSideNumbers(targetPool);
   const colorMeta = getNumberColorMeta(mainNum);
+
+  // Option 3: Jackpot Focus Indicator (highlights prime rounds for number play)
+  const isColorDominantFocus =
+    marketHealth.status === 'GOOD' && !shouldSkip && strongColorDominance !== null;
+  const isHotClusterFocus =
+    marketHealth.status === 'GOOD' &&
+    !shouldSkip &&
+    confidence >= 80 &&
+    agreementCount === 3 &&
+    combinedHotHits20 >= 5;
+
+  const jackpotFocus: ActivePrediction['jackpotFocus'] = isColorDominantFocus
+    ? {
+        active: true,
+        label: `Jackpot Focus · ${strongColorDominance === 'GREEN' ? 'Green' : 'Red'} ${dominancePct}%`,
+        reason: `Good Market with ${dominancePct}% ${strongColorDominance === 'GREEN' ? 'Green' : 'Red'} dominance narrows ${predBS} digits sharply.`,
+        dominantColor: strongColorDominance,
+        dominancePct,
+      }
+    : isHotClusterFocus
+      ? {
+          active: true,
+          label: 'Jackpot Focus · Hot Pair',
+          reason: `Good Market + 3/3 engine lock with strong 20-draw concentration on #${mainNum}/#${secondNum}.`,
+          dominantColor: mildColorLean,
+          dominancePct,
+        }
+      : {
+          active: false,
+          label: '',
+          reason: '',
+          dominantColor: strongColorDominance,
+          dominancePct,
+        };
 
   return {
     period: periodStr,
@@ -1210,6 +1371,7 @@ function generatePredictionCore(
     isStrongSignal,
     violetRadar,
     marketHealth,
+    jackpotFocus,
     color: colorMeta.color,
     colorLabel: colorMeta.label,
     violet: mainNum === 0 || mainNum === 5 || secondNum === 0 || secondNum === 5,

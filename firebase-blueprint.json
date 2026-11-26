@@ -2,7 +2,7 @@
   "entities": {
     "UserWorkspace": {
       "title": "UserWorkspace",
-      "description": "Root workspace ownership anchor document for a verified user (contains zero PII).",
+      "description": "Legacy per-user workspace ownership anchor document (contains zero PII).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -20,9 +20,43 @@
       },
       "required": ["ownerId", "createdAt"]
     },
+    "SharedWorkspace": {
+      "title": "SharedWorkspace",
+      "description": "Global shared permanent history workspace anchor document (contains zero PII).",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["global"],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Identifier of the shared workspace anchor (strictly 'global')."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "maxLength": 10,
+          "description": "Shared visibility flag enforced by security rules."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the verified user who initialized the shared workspace."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the shared workspace anchor was initialized."
+        }
+      },
+      "required": ["workspaceId", "visibility", "createdBy", "createdAt"]
+    },
     "PermanentHistoryRecord": {
       "title": "PermanentHistoryRecord",
-      "description": "Immutable permanent WinGo prediction history record for a single completed period.",
+      "description": "Legacy per-user immutable permanent WinGo prediction history record for a single completed period.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -149,20 +183,178 @@
         "timestamp",
         "createdAt"
       ]
+    },
+    "SharedPermanentHistoryRecord": {
+      "title": "SharedPermanentHistoryRecord",
+      "description": "Shared global append-only permanent WinGo prediction history record visible across all verified Google accounts (contains zero PII).",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["global"],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Shared workspace ID ('global')."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "maxLength": 10,
+          "description": "Shared visibility flag enforced by list/get rules."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the verified user who persisted this immutable period."
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["30S", "1M"],
+          "maxLength": 3,
+          "description": "WinGo game timeframe."
+        },
+        "period": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[0-9]+$",
+          "description": "Authoritative WinGo period issue number."
+        },
+        "shortP": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16,
+          "description": "Short display label for the period (e.g. #52001)."
+        },
+        "bs": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Predicted size side."
+        },
+        "isSkipped": {
+          "type": "boolean",
+          "description": "Whether the round was shadow-skipped."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["GREEN", "RED", "VIOLET+GREEN", "VIOLET+RED"],
+          "maxLength": 12,
+          "description": "Predicted primary color."
+        },
+        "violet": {
+          "type": "boolean",
+          "description": "Whether a Violet digit (0 or 5) was included."
+        },
+        "mainNum": {
+          "type": "integer",
+          "description": "Primary predicted digit (0-9)."
+        },
+        "oppNum": {
+          "type": "integer",
+          "description": "Secondary same-side predicted digit (0-9)."
+        },
+        "engineUsed": {
+          "type": "string",
+          "enum": ["S1", "S2", "S3"],
+          "maxLength": 2,
+          "description": "Engine that led the prediction."
+        },
+        "stepNum": {
+          "type": "integer",
+          "description": "Martingale step number (1-15)."
+        },
+        "betAmt": {
+          "type": "number",
+          "description": "Wagered stake in BDT."
+        },
+        "drawNum": {
+          "type": "integer",
+          "description": "Actual drawn winning digit (0-9)."
+        },
+        "drawBS": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Actual drawn size side."
+        },
+        "isJackpot": {
+          "type": "boolean",
+          "description": "Whether either predicted digit matched the actual draw."
+        },
+        "pnlDelta": {
+          "type": "number",
+          "description": "Net round P&L delta in BDT."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["WIN", "WIN_JACK", "LOSS", "LOSS_JACK", "SKIP"],
+          "maxLength": 10,
+          "description": "Final immutable outcome status of the completed period."
+        },
+        "timestamp": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp of round settlement."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when persisted to Firestore."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "visibility",
+        "createdBy",
+        "timeframe",
+        "period",
+        "shortP",
+        "bs",
+        "isSkipped",
+        "color",
+        "violet",
+        "mainNum",
+        "oppNum",
+        "engineUsed",
+        "stepNum",
+        "betAmt",
+        "drawNum",
+        "drawBS",
+        "isJackpot",
+        "pnlDelta",
+        "status",
+        "timestamp",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserWorkspace" },
-      "description": "Verified user workspace root document serving as the relational Master Gate for permanent history subcollections."
+      "description": "Legacy verified user workspace root document serving as the relational Master Gate for legacy per-user history subcollections."
     },
     "/users/{userId}/history_30s/{recordId}": {
       "schema": { "$ref": "#/entities/PermanentHistoryRecord" },
-      "description": "Append-only permanent WinGo 30S prediction history records keyed by reverse-chronological period ID."
+      "description": "Legacy per-user append-only WinGo 30S history (retained for owner read & automatic one-time migration to shared global history)."
     },
     "/users/{userId}/history_1m/{recordId}": {
       "schema": { "$ref": "#/entities/PermanentHistoryRecord" },
-      "description": "Append-only permanent WinGo 1M prediction history records keyed by reverse-chronological period ID."
+      "description": "Legacy per-user append-only WinGo 1M history (retained for owner read & automatic one-time migration to shared global history)."
+    },
+    "/shared_workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/SharedWorkspace" },
+      "description": "Master Gate anchor document for the shared global WinGo permanent history workspace (strictly workspaceId == 'global')."
+    },
+    "/shared_workspaces/{workspaceId}/history_30s/{recordId}": {
+      "schema": { "$ref": "#/entities/SharedPermanentHistoryRecord" },
+      "description": "Unified shared append-only permanent WinGo 30S prediction history synced across all verified Google accounts."
+    },
+    "/shared_workspaces/{workspaceId}/history_1m/{recordId}": {
+      "schema": { "$ref": "#/entities/SharedPermanentHistoryRecord" },
+      "description": "Unified shared append-only permanent WinGo 1M prediction history synced across all verified Google accounts."
     }
   }
 }

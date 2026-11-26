@@ -1,4 +1,15 @@
-type SoundId = 'click' | 'grant' | 'win' | 'jackpot' | 'loss' | 'warn' | 'strong' | 'market_bad' | 'market_good';
+type SoundId =
+  | 'click'
+  | 'grant'
+  | 'win'
+  | 'jackpot'
+  | 'loss'
+  | 'warn'
+  | 'strong'
+  | 'market_bad'
+  | 'market_good'
+  | 'jackpot_focus'
+  | 'violet_alert';
 
 let audioCtx: AudioContext | null = null;
 
@@ -81,6 +92,14 @@ export function playSound(id: SoundId, isMuted: boolean): void {
       triggerTone(784, 'sine', 0.1, 0.08, 0.35);
       triggerTone(1046, 'sine', 0.11, 0.085, 0.48);
       triggerTone(1568, 'triangle', 0.22, 0.085, 0.61);
+    } else if (id === 'jackpot_focus') {
+      // Crisp 2-note golden sparkle chime (delayed 260ms so it never overlaps win/loss tone)
+      triggerTone(1174, 'sine', 0.09, 0.065, 0.26);
+      triggerTone(1760, 'triangle', 0.16, 0.07, 0.36);
+    } else if (id === 'violet_alert') {
+      // Distinct 2-note violet shimmer pulse (delayed 280ms so it never overlaps win/loss tone)
+      triggerTone(932, 'triangle', 0.1, 0.065, 0.28);
+      triggerTone(1396, 'sine', 0.18, 0.07, 0.4);
     }
   } catch {
     // Ignore audio context restrictions gracefully

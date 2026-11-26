@@ -339,6 +339,14 @@ export function SignalCard({
                     {prediction.violetRadar.label}
                   </span>
                 )}
+                {prediction?.jackpotFocus.active && !prediction.shouldSkip && (
+                  <span
+                    title={prediction.jackpotFocus.reason}
+                    className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  >
+                    ★ {prediction.jackpotFocus.label}
+                  </span>
+                )}
               </div>
             </div>
 

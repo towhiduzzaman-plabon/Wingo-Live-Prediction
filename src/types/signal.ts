@@ -63,6 +63,7 @@ export interface VioletRadarInfo {
   targetDigit: 0 | 5 | null;
   label: string;
   lockedInSlot2: boolean;
+  violetGap?: number;
 }
 
 export type MarketHealthStatus = 'GOOD' | 'CAUTION' | 'BAD';
@@ -72,6 +73,14 @@ export interface MarketHealthInfo {
   score: number;
   label: string;
   reason: string;
+}
+
+export interface JackpotFocusInfo {
+  active: boolean;
+  label: string;
+  reason: string;
+  dominantColor: 'GREEN' | 'RED' | null;
+  dominancePct: number;
 }
 
 export interface ActivePrediction {
@@ -84,6 +93,7 @@ export interface ActivePrediction {
   isStrongSignal: boolean;
   violetRadar: VioletRadarInfo;
   marketHealth: MarketHealthInfo;
+  jackpotFocus: JackpotFocusInfo;
   color: ColorPrediction;
   colorLabel: string;
   violet: boolean;

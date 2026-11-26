@@ -33,12 +33,18 @@ const MAX_PERIOD_COMPLEMENT = 99999999999999999999n;
 const VALID_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 const VALID_PERIOD_REGEX = /^[0-9]{6,32}$/;
 
+const GLOBAL_WORKSPACE_ID = 'global';
+const SHARED_VISIBILITY = 'shared';
+const LEGACY_MIGRATION_STORAGE_PREFIX = 'tz_plabon_migrated_global_v1_';
+
 export const LIVE_CLOUD_PAGE_SIZE = 300;
 export const OLDER_CLOUD_PAGE_SIZE = 300;
 const EXPORT_PAGE_SIZE = 500;
 const MAX_EXPORT_RECORDS = 15000;
 
 export type HistoryCursorDoc = QueryDocumentSnapshot<DocumentData>;
+
+const activeLegacyMigrations = new Set<string>();
 
 function getSubcollectionName(timeframe: Timeframe): 'history_30s' | 'history_1m' {
   return timeframe === '30S' ? 'history_30s' : 'history_1m';
@@ -114,7 +120,7 @@ function parseDocToRecord(docSnap: QueryDocumentSnapshot<DocumentData>): Predict
   };
 }
 
-function buildFirestorePayload(
+function buildSharedFirestorePayload(
   uid: string,
   timeframe: Timeframe,
   r: PredictionRecord
@@ -143,7 +149,9 @@ function buildFirestorePayload(
       : 'LOSS';
 
   return {
-    ownerId: uid,
+    workspaceId: GLOBAL_WORKSPACE_ID,
+    visibility: SHARED_VISIBILITY,
+    createdBy: uid,
     timeframe,
     period: r.period.slice(0, 32),
     shortP: shortP.length >= 2 ? shortP : `#${r.period.slice(-5)}`,
@@ -167,30 +175,38 @@ function buildFirestorePayload(
 }
 
 /**
- * Ensures the parent UserWorkspace anchor document exists before writing subcollection records.
+ * Ensures the shared global Master Gate anchor document exists before writing shared history records.
  */
-export async function ensureUserWorkspace(uid: string): Promise<void> {
+export async function ensureSharedWorkspace(uid: string): Promise<void> {
   if (!VALID_ID_REGEX.test(uid)) return;
-  const userPath = `users/${uid}`;
-  const userRef = doc(db, 'users', uid);
+  const wsPath = `shared_workspaces/${GLOBAL_WORKSPACE_ID}`;
+  const wsRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID);
 
   try {
-    const snap = await getDoc(userRef);
+    const snap = await getDoc(wsRef);
     if (!snap.exists()) {
-      await setDoc(userRef, {
-        ownerId: uid,
+      await setDoc(wsRef, {
+        workspaceId: GLOBAL_WORKSPACE_ID,
+        visibility: SHARED_VISIBILITY,
+        createdBy: uid,
         createdAt: serverTimestamp(),
       });
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, userPath);
+    // Re-check in case another verified user initialized the global anchor concurrently
+    try {
+      const retrySnap = await getDoc(wsRef);
+      if (retrySnap.exists()) return;
+    } catch {
+      // Fall through to structured error reporting
+    }
+    handleFirestoreError(error, OperationType.WRITE, wsPath);
   }
 }
 
 /**
- * Persists newly completed PredictionRecords to Firestore as immutable append-only documents.
- * Pre-checks document existence before writing so an already-saved period from another tab/device
- * or older page NEVER triggers a forbidden update that aborts brand-new records.
+ * Persists newly completed PredictionRecords to the unified Shared Global Permanent History
+ * as immutable append-only documents visible to every verified Google account.
  */
 export async function savePermanentHistoryRecords(
   uid: string,
@@ -201,7 +217,7 @@ export async function savePermanentHistoryRecords(
   if (!VALID_ID_REGEX.test(uid)) return 0;
 
   const subCol = getSubcollectionName(timeframe);
-  const basePath = `users/${uid}/${subCol}`;
+  const basePath = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}`;
 
   // Deduplicate candidates by period
   const dedupedMap = new Map<string, PredictionRecord>();
@@ -221,8 +237,8 @@ export async function savePermanentHistoryRecords(
   const candidates = Array.from(dedupedMap.values());
   if (candidates.length === 0) return 0;
 
-  // Ensure parent Master Gate document exists before subcollection create
-  await ensureUserWorkspace(uid);
+  // Ensure parent Shared Global Master Gate document exists before subcollection create
+  await ensureSharedWorkspace(uid);
 
   let written = 0;
   const CHUNK_SIZE = 20;
@@ -230,13 +246,13 @@ export async function savePermanentHistoryRecords(
   for (let i = 0; i < candidates.length; i += CHUNK_SIZE) {
     const chunk = candidates.slice(i, i + CHUNK_SIZE);
 
-    // Pre-check existence in parallel so we never attempt a forbidden update on immutable docs
+    // Pre-check existence in parallel so concurrent accounts never trigger a forbidden update
     const verifiedNew: { record: PredictionRecord; recordId: string }[] = [];
     await Promise.all(
       chunk.map(async (r) => {
         const recordId = makePermanentRecordId(timeframe, r.period);
         if (!recordId) return;
-        const docRef = doc(db, 'users', uid, subCol, recordId);
+        const docRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol, recordId);
         try {
           const snap = await getDoc(docRef);
           if (snap.exists()) {
@@ -245,7 +261,6 @@ export async function savePermanentHistoryRecords(
             verifiedNew.push({ record: r, recordId });
           }
         } catch {
-          // If getDoc fails transiently, include in safe individual fallback below
           verifiedNew.push({ record: r, recordId });
         }
       })
@@ -255,13 +270,12 @@ export async function savePermanentHistoryRecords(
 
     if (verifiedNew.length === 1) {
       const { record, recordId } = verifiedNew[0];
-      const docRef = doc(db, 'users', uid, subCol, recordId);
+      const docRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol, recordId);
       try {
-        await setDoc(docRef, buildFirestorePayload(uid, timeframe, record));
+        await setDoc(docRef, buildSharedFirestorePayload(uid, timeframe, record));
         existingPeriods.add(record.period);
         written += 1;
       } catch (error) {
-        // Re-check if another device created this exact period concurrently
         try {
           const checkSnap = await getDoc(docRef);
           if (checkSnap.exists()) {
@@ -276,11 +290,10 @@ export async function savePermanentHistoryRecords(
       continue;
     }
 
-    // Batch-create verified-new records; on rare cross-device collision, fall back per-record
     const batch = writeBatch(db);
     for (const { record, recordId } of verifiedNew) {
-      const docRef = doc(db, 'users', uid, subCol, recordId);
-      batch.set(docRef, buildFirestorePayload(uid, timeframe, record));
+      const docRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol, recordId);
+      batch.set(docRef, buildSharedFirestorePayload(uid, timeframe, record));
     }
 
     try {
@@ -290,19 +303,28 @@ export async function savePermanentHistoryRecords(
       }
       written += verifiedNew.length;
     } catch {
-      // Safe per-record fallback ensures 1 concurrent collision never drops other new rounds
+      // Safe per-record fallback ensures 1 concurrent cross-account collision never drops other new rounds
       for (const { record, recordId } of verifiedNew) {
-        const docRef = doc(db, 'users', uid, subCol, recordId);
+        const docRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol, recordId);
         try {
           const snap = await getDoc(docRef);
           if (snap.exists()) {
             existingPeriods.add(record.period);
             continue;
           }
-          await setDoc(docRef, buildFirestorePayload(uid, timeframe, record));
+          await setDoc(docRef, buildSharedFirestorePayload(uid, timeframe, record));
           existingPeriods.add(record.period);
           written += 1;
         } catch (innerErr) {
+          try {
+            const recheck = await getDoc(docRef);
+            if (recheck.exists()) {
+              existingPeriods.add(record.period);
+              continue;
+            }
+          } catch {
+            // Fall through
+          }
           handleFirestoreError(innerErr, OperationType.CREATE, `${basePath}/${recordId}`);
         }
       }
@@ -313,8 +335,82 @@ export async function savePermanentHistoryRecords(
 }
 
 /**
- * Subscribes in real time to the newest page of permanent immutable history for a given timeframe.
- * Uses single-field where('ownerId', '==', uid) + reverse-period doc IDs (zero composite index needed).
+ * One-time zero-loss background migration: copies any existing legacy per-user records
+ * from users/{uid}/history_* into shared_workspaces/global/history_* so zero prior history is lost.
+ */
+async function migrateLegacyUserHistoryToShared(
+  uid: string,
+  timeframe: Timeframe
+): Promise<number> {
+  if (!VALID_ID_REGEX.test(uid)) return 0;
+
+  const migrationKey = `${uid}_${timeframe}`;
+  const storageKey = `${LEGACY_MIGRATION_STORAGE_PREFIX}${migrationKey}`;
+
+  if (activeLegacyMigrations.has(migrationKey)) return 0;
+  try {
+    if (localStorage.getItem(storageKey) === '1') return 0;
+  } catch {
+    // Proceed without localStorage gate if unavailable
+  }
+
+  activeLegacyMigrations.add(migrationKey);
+  const subCol = getSubcollectionName(timeframe);
+
+  try {
+    const legacyRecords: PredictionRecord[] = [];
+    let cursor: HistoryCursorDoc | null = null;
+
+    while (legacyRecords.length < MAX_EXPORT_RECORDS) {
+      const q: Query<DocumentData> = cursor
+        ? query(
+            collection(db, 'users', uid, subCol),
+            where('ownerId', '==', uid),
+            startAfter(cursor),
+            limit(EXPORT_PAGE_SIZE)
+          )
+        : query(
+            collection(db, 'users', uid, subCol),
+            where('ownerId', '==', uid),
+            limit(EXPORT_PAGE_SIZE)
+          );
+
+      const snapshot: QuerySnapshot<DocumentData> = await getDocs(q);
+      if (snapshot.empty) break;
+
+      snapshot.forEach((docSnap) => {
+        const parsed = parseDocToRecord(docSnap);
+        if (parsed) legacyRecords.push(parsed);
+      });
+
+      if (snapshot.docs.length < EXPORT_PAGE_SIZE) break;
+      cursor = snapshot.docs[snapshot.docs.length - 1];
+    }
+
+    let migrated = 0;
+    if (legacyRecords.length > 0) {
+      const seenPeriods = new Set<string>();
+      migrated = await savePermanentHistoryRecords(uid, timeframe, legacyRecords, seenPeriods);
+    }
+
+    try {
+      localStorage.setItem(storageKey, '1');
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    return migrated;
+  } catch {
+    // Non-fatal: legacy collection may not exist for new accounts; retry on next session if transient
+    return 0;
+  } finally {
+    activeLegacyMigrations.delete(migrationKey);
+  }
+}
+
+/**
+ * Subscribes in real time to the newest page of unified Shared Global permanent history.
+ * Uses single-field where('visibility', '==', 'shared') + reverse-period doc IDs (zero composite index needed).
  */
 export function subscribePermanentHistory(
   uid: string,
@@ -327,10 +423,14 @@ export function subscribePermanentHistory(
   onError?: (err: unknown) => void
 ): Unsubscribe {
   const subCol = getSubcollectionName(timeframe);
-  const path = `users/${uid}/${subCol}`;
+  const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}`;
+
+  // Silently migrate any pre-existing per-user cloud history into the shared global workspace once
+  void migrateLegacyUserHistoryToShared(uid, timeframe);
+
   const q = query(
-    collection(db, 'users', uid, subCol),
-    where('ownerId', '==', uid),
+    collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
+    where('visibility', '==', SHARED_VISIBILITY),
     limit(LIVE_CLOUD_PAGE_SIZE)
   );
 
@@ -358,8 +458,7 @@ export function subscribePermanentHistory(
 }
 
 /**
- * Loads the next page of older permanent history records using Firestore cursor pagination.
- * Requires zero composite indexes because reverse-chronological doc IDs sort newest-first natively.
+ * Loads the next page of older unified Shared Global permanent history via Firestore cursor pagination.
  */
 export async function loadOlderPermanentHistory(
   uid: string,
@@ -376,10 +475,10 @@ export async function loadOlderPermanentHistory(
   }
 
   const subCol = getSubcollectionName(timeframe);
-  const path = `users/${uid}/${subCol}`;
+  const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}`;
   const q = query(
-    collection(db, 'users', uid, subCol),
-    where('ownerId', '==', uid),
+    collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
+    where('visibility', '==', SHARED_VISIBILITY),
     startAfter(cursorDoc),
     limit(pageSize)
   );
@@ -401,7 +500,7 @@ export async function loadOlderPermanentHistory(
 }
 
 /**
- * Fetches exact server-side count of all permanent rounds stored in Firestore for a timeframe.
+ * Fetches exact server-side count of all permanent rounds stored in the Shared Global History.
  */
 export async function fetchPermanentHistoryCount(
   uid: string,
@@ -409,7 +508,10 @@ export async function fetchPermanentHistoryCount(
 ): Promise<number | null> {
   if (!VALID_ID_REGEX.test(uid)) return null;
   const subCol = getSubcollectionName(timeframe);
-  const q = query(collection(db, 'users', uid, subCol), where('ownerId', '==', uid));
+  const q = query(
+    collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
+    where('visibility', '==', SHARED_VISIBILITY)
+  );
   try {
     const agg = await getCountFromServer(q);
     return agg.data().count;
@@ -419,7 +521,7 @@ export async function fetchPermanentHistoryCount(
 }
 
 /**
- * Walks all permanent cloud pages via cursor pagination for complete CSV export (up to 15,000 rows).
+ * Walks all Shared Global permanent cloud pages via cursor pagination for complete unified CSV export.
  */
 export async function fetchAllPermanentHistoryForExport(
   uid: string,
@@ -427,7 +529,7 @@ export async function fetchAllPermanentHistoryForExport(
 ): Promise<PredictionRecord[]> {
   if (!VALID_ID_REGEX.test(uid)) return [];
   const subCol = getSubcollectionName(timeframe);
-  const path = `users/${uid}/${subCol}`;
+  const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}`;
 
   const allRecords: PredictionRecord[] = [];
   let cursor: HistoryCursorDoc | null = null;
@@ -436,14 +538,14 @@ export async function fetchAllPermanentHistoryForExport(
     while (allRecords.length < MAX_EXPORT_RECORDS) {
       const q: Query<DocumentData> = cursor
         ? query(
-            collection(db, 'users', uid, subCol),
-            where('ownerId', '==', uid),
+            collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
+            where('visibility', '==', SHARED_VISIBILITY),
             startAfter(cursor),
             limit(EXPORT_PAGE_SIZE)
           )
         : query(
-            collection(db, 'users', uid, subCol),
-            where('ownerId', '==', uid),
+            collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
+            where('visibility', '==', SHARED_VISIBILITY),
             limit(EXPORT_PAGE_SIZE)
           );
 
@@ -467,8 +569,7 @@ export async function fetchAllPermanentHistoryForExport(
 }
 
 /**
- * Computes exact all-time Win, Jackpot, and Lose counts across the entire permanent Cloud history
- * (never affected by Home screen session resets).
+ * Computes exact all-time Win, Jackpot, and Lose counts across the entire Shared Global Cloud history.
  */
 export async function fetchPermanentHistoryTotals(
   uid: string,

@@ -32,7 +32,7 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.uid == userId;
     }
 
-    // Validation Blueprint: UserWorkspace (Zero PII)
+    // Validation Blueprint: UserWorkspace (Legacy Per-User Anchor, Zero PII)
     function isValidUserWorkspace(data, userId) {
       return data.keys().hasAll(['ownerId', 'createdAt'])
         && data.keys().hasOnly(['ownerId', 'createdAt'])
@@ -45,7 +45,28 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
-    // Validation Blueprint: PermanentHistoryRecord (Strict schema, bounds & types)
+    // Validation Blueprint: SharedWorkspace (Global Master Gate, Zero PII)
+    function isValidSharedWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'visibility', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['workspaceId', 'visibility', 'createdBy', 'createdAt'])
+        && data.workspaceId is string
+        && data.workspaceId.size() >= 1
+        && data.workspaceId.size() <= 32
+        && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.workspaceId == workspaceId
+        && data.workspaceId == 'global'
+        && data.visibility is string
+        && data.visibility.size() <= 10
+        && data.visibility == 'shared'
+        && data.createdBy is string
+        && data.createdBy.size() >= 1
+        && data.createdBy.size() <= 128
+        && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    // Validation Blueprint: Legacy PermanentHistoryRecord (Strict schema, bounds & types)
     function isValidHistoryRecord(data, userId, expectedTimeframe) {
       return data.keys().hasAll([
           'ownerId', 'timeframe', 'period', 'shortP', 'bs', 'isSkipped',
@@ -116,7 +137,86 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
-    // Master Gate Parent: UserWorkspace
+    // Validation Blueprint: SharedPermanentHistoryRecord (Unified Global History, Zero PII)
+    function isValidSharedHistoryRecord(data, workspaceId, expectedTimeframe) {
+      return data.keys().hasAll([
+          'workspaceId', 'visibility', 'createdBy', 'timeframe', 'period', 'shortP', 'bs',
+          'isSkipped', 'color', 'violet', 'mainNum', 'oppNum', 'engineUsed', 'stepNum',
+          'betAmt', 'drawNum', 'drawBS', 'isJackpot', 'pnlDelta', 'status',
+          'timestamp', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'visibility', 'createdBy', 'timeframe', 'period', 'shortP', 'bs',
+          'isSkipped', 'color', 'violet', 'mainNum', 'oppNum', 'engineUsed', 'stepNum',
+          'betAmt', 'drawNum', 'drawBS', 'isJackpot', 'pnlDelta', 'status',
+          'timestamp', 'createdAt'
+        ])
+        && data.workspaceId is string
+        && data.workspaceId.size() >= 1
+        && data.workspaceId.size() <= 32
+        && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.workspaceId == workspaceId
+        && data.workspaceId == 'global'
+        && data.visibility is string
+        && data.visibility.size() <= 10
+        && data.visibility == 'shared'
+        && data.createdBy is string
+        && data.createdBy.size() >= 1
+        && data.createdBy.size() <= 128
+        && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdBy == request.auth.uid
+        && data.timeframe is string
+        && data.timeframe.size() <= 3
+        && data.timeframe == expectedTimeframe
+        && data.period is string
+        && data.period.size() >= 6
+        && data.period.size() <= 32
+        && data.period.matches('^[0-9]+$')
+        && data.shortP is string
+        && data.shortP.size() >= 2
+        && data.shortP.size() <= 16
+        && data.bs is string
+        && data.bs.size() <= 5
+        && data.bs in ['BIG', 'SMALL']
+        && data.isSkipped is bool
+        && data.color is string
+        && data.color.size() <= 12
+        && data.color in ['GREEN', 'RED', 'VIOLET+GREEN', 'VIOLET+RED']
+        && data.violet is bool
+        && data.mainNum is int
+        && data.mainNum >= 0
+        && data.mainNum <= 9
+        && data.oppNum is int
+        && data.oppNum >= 0
+        && data.oppNum <= 9
+        && data.engineUsed is string
+        && data.engineUsed.size() <= 2
+        && data.engineUsed in ['S1', 'S2', 'S3']
+        && data.stepNum is int
+        && data.stepNum >= 1
+        && data.stepNum <= 15
+        && data.betAmt is number
+        && data.betAmt >= 0
+        && data.betAmt <= 10000000
+        && data.drawNum is int
+        && data.drawNum >= 0
+        && data.drawNum <= 9
+        && data.drawBS is string
+        && data.drawBS.size() <= 5
+        && data.drawBS in ['BIG', 'SMALL']
+        && data.isJackpot is bool
+        && data.pnlDelta is number
+        && data.pnlDelta >= -10000000
+        && data.pnlDelta <= 10000000
+        && data.status is string
+        && data.status.size() <= 10
+        && data.status in ['WIN', 'WIN_JACK', 'LOSS', 'LOSS_JACK', 'SKIP']
+        && data.timestamp is int
+        && data.timestamp >= 0
+        && data.createdAt == request.time;
+    }
+
+    // Master Gate Parent: Legacy Per-User Workspace (Retained for owner read & migration)
     match /users/{userId} {
       allow get: if isVerifiedOwner(userId)
         && isValidId(userId)
@@ -128,7 +228,7 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if false;
 
-      // Append-Only Permanent 30S History (Immutable: No Update, No Delete)
+      // Legacy Per-User 30S History (Immutable: No Update, No Delete)
       match /history_30s/{recordId} {
         allow get: if isVerifiedOwner(userId)
           && isValidId(userId)
@@ -146,7 +246,7 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // Append-Only Permanent 1M History (Immutable: No Update, No Delete)
+      // Legacy Per-User 1M History (Immutable: No Update, No Delete)
       match /history_1m/{recordId} {
         allow get: if isVerifiedOwner(userId)
           && isValidId(userId)
@@ -160,6 +260,63 @@ service cloud.firestore {
           && isValidHistoryRecord(incoming(), userId, '1M')
           && exists(/databases/$(database)/documents/users/$(userId))
           && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // Master Gate Parent: Unified Shared Global History Workspace (Option 1A)
+    match /shared_workspaces/{workspaceId} {
+      allow get: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && workspaceId == 'global'
+        && (resource == null || existing().visibility == 'shared');
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(workspaceId)
+        && workspaceId == 'global'
+        && isValidSharedWorkspace(incoming(), workspaceId);
+      allow update: if false;
+      allow delete: if false;
+
+      // Shared Global Append-Only Permanent 30S History (Immutable: No Update, No Delete)
+      match /history_30s/{recordId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(recordId)
+          && workspaceId == 'global'
+          && (resource == null || existing().visibility == 'shared');
+        allow list: if isVerifiedUser()
+          && workspaceId == 'global'
+          && existing().visibility == 'shared';
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(recordId)
+          && workspaceId == 'global'
+          && isValidSharedHistoryRecord(incoming(), workspaceId, '30S')
+          && exists(/databases/$(database)/documents/shared_workspaces/$(workspaceId))
+          && get(/databases/$(database)/documents/shared_workspaces/$(workspaceId)).data.visibility == 'shared';
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Shared Global Append-Only Permanent 1M History (Immutable: No Update, No Delete)
+      match /history_1m/{recordId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(recordId)
+          && workspaceId == 'global'
+          && (resource == null || existing().visibility == 'shared');
+        allow list: if isVerifiedUser()
+          && workspaceId == 'global'
+          && existing().visibility == 'shared';
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(recordId)
+          && workspaceId == 'global'
+          && isValidSharedHistoryRecord(incoming(), workspaceId, '1M')
+          && exists(/databases/$(database)/documents/shared_workspaces/$(workspaceId))
+          && get(/databases/$(database)/documents/shared_workspaces/$(workspaceId)).data.visibility == 'shared';
         allow update: if false;
         allow delete: if false;
       }

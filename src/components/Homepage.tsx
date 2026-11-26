@@ -399,6 +399,8 @@ export function Homepage({
   const effectSeqRef = useRef<number>(0);
   const strongAlertSeqRef = useRef<number>(0);
   const lastStrongAlertPeriodRef = useRef<string>('');
+  const lastJackpotFocusAlertPeriodRef = useRef<string>('');
+  const lastVioletAlertPeriodRef = useRef<string>('');
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudConnecting, setCloudConnecting] = useState<boolean>(false);
   const [cloudTotalCount, setCloudTotalCount] = useState<number | null>(null);
@@ -662,12 +664,14 @@ export function Homepage({
       persistCurrentSession();
 
       // Trigger non-blocking Strong Signal Alert (notification + visual effect + chime) once per period
+      let strongAlertFired = false;
       if (
         pred.isStrongSignal &&
         !pred.shouldSkip &&
         !lockReasonRef.current &&
         lastStrongAlertPeriodRef.current !== periodStr
       ) {
+        strongAlertFired = true;
         lastStrongAlertPeriodRef.current = periodStr;
         strongAlertSeqRef.current += 1;
         playSound('strong', isMutedRef.current);
@@ -686,18 +690,65 @@ export function Homepage({
       // Market Health transition notifications (works across BAD -> CAUTION -> GOOD too, never spams)
       const prevHealth = prevMarketHealthRef.current;
       const nextHealth = pred.marketHealth.status;
+      let marketTransitionToasted = false;
       if (nextHealth === 'BAD') {
         if (prevHealth !== null && prevHealth !== 'BAD') {
           playSound('market_bad', isMutedRef.current);
           showToast('Bad Market Detected — Pause betting & wait for Green signal');
+          marketTransitionToasted = true;
         }
         wasInBadMarketRef.current = true;
       } else if (nextHealth === 'GOOD' && wasInBadMarketRef.current) {
         wasInBadMarketRef.current = false;
         playSound('market_good', isMutedRef.current);
         showToast('Market Back to Good — Safe to Resume Play');
+        marketTransitionToasted = true;
       }
       prevMarketHealthRef.current = nextHealth;
+
+      // Non-blocking Jackpot Focus + Violet Surge / High-Due (12+ gap) notifications (once per period, zero spam)
+      if (!pred.shouldSkip && !lockReasonRef.current) {
+        const shouldFireFocus =
+          pred.jackpotFocus.active && lastJackpotFocusAlertPeriodRef.current !== periodStr;
+        const isVioletHighAlert =
+          pred.violetRadar.active &&
+          (pred.violetRadar.level === 'SURGE' ||
+            (pred.violetRadar.level === 'DUE' && (pred.violetRadar.violetGap ?? 0) >= 12));
+        const shouldFireViolet =
+          isVioletHighAlert && lastVioletAlertPeriodRef.current !== periodStr;
+
+        if (shouldFireFocus) lastJackpotFocusAlertPeriodRef.current = periodStr;
+        if (shouldFireViolet) lastVioletAlertPeriodRef.current = periodStr;
+
+        if (shouldFireFocus && shouldFireViolet) {
+          if (!strongAlertFired && !marketTransitionToasted) {
+            playSound('jackpot_focus', isMutedRef.current);
+          }
+          if (!marketTransitionToasted) {
+            showToast(
+              `★ ${pred.jackpotFocus.label} + ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
+            );
+          }
+        } else if (shouldFireViolet) {
+          if (!strongAlertFired && !marketTransitionToasted) {
+            playSound('violet_alert', isMutedRef.current);
+          }
+          if (!marketTransitionToasted) {
+            showToast(
+              `◆ ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
+            );
+          }
+        } else if (shouldFireFocus) {
+          if (!strongAlertFired && !marketTransitionToasted) {
+            playSound('jackpot_focus', isMutedRef.current);
+          }
+          if (!marketTransitionToasted) {
+            showToast(
+              `★ ${pred.jackpotFocus.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
+            );
+          }
+        }
+      }
     },
     [computeStepBet, persistCurrentSession, showToast]
   );
@@ -1563,8 +1614,16 @@ export function Homepage({
         if (timeframeRef.current !== activeTf) return;
 
         const savedSet = cloudSavedPeriodsRef.current[activeTf];
+        let receivedNewShared = false;
         for (const cr of cloudRecords) {
-          savedSet.add(cr.period);
+          if (!savedSet.has(cr.period)) {
+            savedSet.add(cr.period);
+            receivedNewShared = true;
+          }
+        }
+        if (receivedNewShared) {
+          refreshCloudTotalCount(activeTf);
+          cloudAllTimeFetchedRef.current[activeTf] = false;
         }
 
         // Only reset pagination cursor from the live 300-row stream if user hasn't paginated deeper yet
