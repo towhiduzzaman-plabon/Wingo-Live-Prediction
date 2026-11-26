@@ -2037,15 +2037,17 @@ export function Homepage({
 
   const totalEvaluated = stats.win + stats.loss;
   const winRate = totalEvaluated > 0 ? Math.round((stats.win / totalEvaluated) * 100) : 0;
-  const { winStreak, jackpotStreak } = useMemo(() => {
-    if (stats.win === 0 && stats.jack === 0) {
-      return { winStreak: 0, jackpotStreak: 0 };
+  const { winStreak, jackpotStreak, lossStreak } = useMemo(() => {
+    if (stats.win === 0 && stats.jack === 0 && stats.loss === 0) {
+      return { winStreak: 0, jackpotStreak: 0, lossStreak: 0 };
     }
     const resetAfter = pnlResetAfterPeriodRef.current;
     let wStreak = 0;
     let jStreak = 0;
+    let lStreak = 0;
     let wBroken = stats.win === 0;
     let jBroken = stats.jack === 0;
+    let lBroken = stats.loss === 0;
 
     for (const r of records) {
       if (r.status === 'WAIT' || r.status === 'SKIP') continue;
@@ -2067,11 +2069,19 @@ export function Homepage({
         }
       }
 
-      if (wBroken && jBroken) break;
+      if (!lBroken) {
+        if (r.status === 'LOSS' || r.status === 'LOSS_JACK') {
+          lStreak += 1;
+        } else {
+          lBroken = true;
+        }
+      }
+
+      if (wBroken && jBroken && lBroken) break;
     }
 
-    return { winStreak: wStreak, jackpotStreak: jStreak };
-  }, [records, stats.jack, stats.win]);
+    return { winStreak: wStreak, jackpotStreak: jStreak, lossStreak: lStreak };
+  }, [records, stats.jack, stats.loss, stats.win]);
   const latestEvaluated = useMemo(
     () => records.find((r) => r.status !== 'WAIT') ?? null,
     [records]
@@ -2422,7 +2432,7 @@ export function Homepage({
                   {stats.loss}
                 </span>
                 <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
-                  Streak {consecutiveLosses}/{riskConfig.maxStreak}
+                  Streak {lossStreak}/{riskConfig.maxStreak}
                 </span>
               </div>
             </div>
@@ -2559,7 +2569,7 @@ export function Homepage({
             <RiskGuardPanel
               config={riskConfig}
               sessionPnL={sessionPnL}
-              consecutiveLosses={consecutiveLosses}
+              consecutiveLosses={lossStreak}
               nextBet={nextBet}
               onSaveConfig={handleSaveRiskConfig}
               onResetSession={handleUnlockSession}
@@ -2593,7 +2603,7 @@ export function Homepage({
                 recentDraws={recentDraws}
                 records={records}
                 stats={stats}
-                consecutiveLosses={consecutiveLosses}
+                consecutiveLosses={lossStreak}
                 maxStreak={riskConfig.maxStreak}
                 nextBet={nextBet}
                 currentStepNumber={currentStepNumber}
