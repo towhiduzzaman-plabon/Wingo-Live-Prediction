@@ -234,33 +234,28 @@ function summarizePermanentRecords(
   let losses = 0;
 
   for (const r of completedAsc) {
-    const afterReset =
-      !pnlResetAfterPeriod || safeComparePeriodDesc(r.period, pnlResetAfterPeriod) < 0;
+    if (pnlResetAfterPeriod && safeComparePeriodDesc(r.period, pnlResetAfterPeriod) >= 0) {
+      continue;
+    }
 
     if (r.status === 'WIN_JACK') {
       stats.win += 1;
       stats.jack += 1;
-      if (afterReset) losses = 0;
+      losses = 0;
     } else if (r.status === 'WIN') {
       stats.win += 1;
-      if (afterReset) losses = 0;
+      losses = 0;
     } else if (r.status === 'LOSS_JACK') {
       stats.loss += 1;
       stats.jack += 1;
-      if (afterReset) {
-        losses += 1;
-        if (losses >= maxStreak) losses = 0;
-      }
+      losses += 1;
+      if (losses >= maxStreak) losses = 0;
     } else if (r.status === 'LOSS') {
       stats.loss += 1;
-      if (afterReset) {
-        losses += 1;
-        if (losses >= maxStreak) losses = 0;
-      }
+      losses += 1;
+      if (losses >= maxStreak) losses = 0;
     }
-    if (afterReset) {
-      pnl = Math.round((pnl + (Number.isFinite(r.pnlDelta) ? r.pnlDelta : 0)) * 100) / 100;
-    }
+    pnl = Math.round((pnl + (Number.isFinite(r.pnlDelta) ? r.pnlDelta : 0)) * 100) / 100;
   }
 
   return { stats, sessionPnL: pnl, consecutiveLosses: losses };
@@ -1456,16 +1451,19 @@ export function Homepage({
       recordsRef.current.find((r) => r.status !== 'WAIT')?.period ??
       recentDrawsRef.current[0]?.issueNumber ??
       null;
+    const zeroStats: SessionStats = { win: 0, jack: 0, loss: 0 };
     pnlResetAfterPeriodRef.current = latestCompletedPeriod;
+    statsRef.current = zeroStats;
     sessionPnLRef.current = 0;
     consecutiveLossesRef.current = 0;
     lockReasonRef.current = null;
+    setStats(zeroStats);
     setSessionPnL(0);
     setConsecutiveLosses(0);
     setLockReason(null);
     syncPendingBetAmt(step1Bet, 1);
     persistCurrentSession();
-    showToast(`Balance reset to 0৳ · Next Bet: S1 (${step1Bet}৳) · History preserved`);
+    showToast(`Balance & stats reset to 0 · Next Bet: S1 (${step1Bet}৳) · History preserved`);
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
     }
