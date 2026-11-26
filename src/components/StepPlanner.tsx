@@ -40,11 +40,64 @@ const WINGO_PAYOUT = 1.96; // Standard 2% fee WinGo payout (0.96× net profit)
 const CAPITAL_PRESETS = [500, 1000, 2000, 5000, 10000];
 const BASE_BET_PRESETS = [1, 5, 10, 20, 50, 100];
 const MULTIPLIER_PRESETS = [
+  { value: '1.4', label: '1.4× (Ultra Gentle)' },
+  { value: '1.5', label: '1.5× (Gentle Recovery)' },
+  { value: '1.6', label: '1.6× (Soft)' },
+  { value: '1.8', label: '1.8× (Balanced)' },
   { value: '2', label: '2.0× (Standard)' },
   { value: '2.1', label: '2.1× (Fee-Adjusted)' },
   { value: '2.2', label: '2.2× (Growth)' },
   { value: '2.5', label: '2.5× (Aggressive)' },
   { value: '3', label: '3.0× (High Recovery)' },
+];
+
+const STRATEGY_PRESETS: {
+  id: string;
+  label: string;
+  detail: string;
+  mode: CalcMode;
+  baseBet: string;
+  steps: string;
+  multiplier: string;
+  badge?: string;
+}[] = [
+  {
+    id: 'safe-3-cap',
+    label: 'Safe 3-Step Cap',
+    detail: '25→50→100৳ (Max 175৳)',
+    mode: 'baseBet',
+    baseBet: '25',
+    steps: '3',
+    multiplier: '2',
+    badge: 'Safe',
+  },
+  {
+    id: 'micro-3-cap',
+    label: 'Micro 3-Step',
+    detail: '10→20→40৳ (Max 70৳)',
+    mode: 'baseBet',
+    baseBet: '10',
+    steps: '3',
+    multiplier: '2',
+  },
+  {
+    id: 'gentle-4',
+    label: 'Gentle 4-Step (1.5×)',
+    detail: '20→30→45→68৳ (Max 163৳)',
+    mode: 'baseBet',
+    baseBet: '20',
+    steps: '4',
+    multiplier: '1.5',
+  },
+  {
+    id: 'standard-6',
+    label: 'Standard 6-Step',
+    detail: '10৳ · 2.1× Recovery',
+    mode: 'baseBet',
+    baseBet: '10',
+    steps: '6',
+    multiplier: '2.1',
+  },
 ];
 
 function formatMoney(value: number): string {
@@ -413,36 +466,79 @@ export function StepPlanner({
       </div>
 
       <div className="p-3 sm:p-5 space-y-3.5 sm:space-y-4">
-        {/* Calculation Mode Toggle */}
-        <div
-          role="group"
-          aria-label="Calculation mode"
-          className="grid grid-cols-2 sm:inline-grid p-0.5 sm:p-1 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 w-full sm:w-auto"
-        >
-          <button
-            type="button"
-            onClick={() => setMode('capital')}
-            aria-pressed={mode === 'capital'}
-            className={`px-3 sm:px-4 py-1.5 rounded-md sm:rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              mode === 'capital'
-                ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
+        {/* Calculation Mode Toggle + Quick Safe Presets */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div
+            role="group"
+            aria-label="Calculation mode"
+            className="grid grid-cols-2 sm:inline-grid p-0.5 sm:p-1 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 w-full sm:w-auto shrink-0"
           >
-            By Total Capital
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('baseBet')}
-            aria-pressed={mode === 'baseBet'}
-            className={`px-3 sm:px-4 py-1.5 rounded-md sm:rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-              mode === 'baseBet'
-                ? 'bg-amber-500 text-slate-950'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            By Starting Bet
-          </button>
+            <button
+              type="button"
+              onClick={() => setMode('capital')}
+              aria-pressed={mode === 'capital'}
+              className={`px-3 sm:px-4 py-1.5 rounded-md sm:rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                mode === 'capital'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              By Total Capital
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('baseBet')}
+              aria-pressed={mode === 'baseBet'}
+              className={`px-3 sm:px-4 py-1.5 rounded-md sm:rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                mode === 'baseBet'
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              By Starting Bet
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5">
+            {STRATEGY_PRESETS.map((preset) => {
+              const isSelected =
+                mode === preset.mode &&
+                baseBetStr === preset.baseBet &&
+                stepsStr === preset.steps &&
+                parseFloat(multiplierStr) === parseFloat(preset.multiplier);
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setMode(preset.mode);
+                    setBaseBetStr(preset.baseBet);
+                    setStepsStr(preset.steps);
+                    setMultiplierStr(preset.multiplier);
+                    setSelectedStartStep(1);
+                  }}
+                  title={preset.detail}
+                  className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-emerald-500 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-amber-500/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-1 text-[11px] font-bold leading-tight">
+                    <span>{preset.label}</span>
+                    {preset.badge && (
+                      <span className="px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[9px] font-bold uppercase leading-none">
+                        {preset.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                    {preset.detail}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Compact Responsive Inputs: Mobile stacks Capital full-width + Steps/Multiplier side-by-side; PC 3-col */}
@@ -620,7 +716,7 @@ export function StepPlanner({
               />
             </div>
             <p className="mt-1 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-              2.1× covers 2% WinGo fee
+              1.5×–1.8× gentle · 2.1× covers 2% fee
             </p>
           </div>
         </div>

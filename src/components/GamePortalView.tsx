@@ -466,29 +466,70 @@ export function GamePortalView({
         <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <div className="flex flex-col justify-center shrink-0">
-                <span
-                  className={`font-display text-[17px] sm:text-lg font-extrabold tracking-tight leading-none ${
-                    prediction?.bs === 'SMALL'
-                      ? 'text-sky-600 dark:text-sky-400'
-                      : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  {prediction ? prediction.bs : '---'}
-                </span>
-                <span
-                  className={`mt-0.5 text-[9.5px] font-semibold leading-none truncate max-w-[74px] ${colorTextClass}`}
-                >
-                  {prediction ? prediction.colorLabel : '--'}
-                  {prediction?.shouldSkip ? ' · Shadow' : ''}
-                </span>
-              </div>
-
-              {prediction && (
-                <div className="flex items-center gap-1 shrink-0 [&>span]:!h-[30px] [&>span]:!w-[30px]">
-                  <NumberBall num={prediction.mainNum} size="sm" />
-                  <NumberBall num={prediction.oppNum} size="sm" />
+              {lockReason ? (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-col justify-center">
+                    <span
+                      className={`font-display text-[14px] sm:text-[15px] font-extrabold tracking-tight leading-none ${
+                        lockReason === 'profit'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                      }`}
+                    >
+                      {lockReason === 'profit' ? 'TP LOCKED' : 'SL LOCKED'}
+                    </span>
+                    <span className="mt-0.5 text-[9px] font-semibold leading-none text-slate-500 dark:text-slate-400">
+                      Signals paused
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onUnlockSession}
+                    className="h-6 px-2 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-[10px] font-bold cursor-pointer shrink-0"
+                  >
+                    New Session
+                  </button>
                 </div>
+              ) : (
+                <>
+                  <div className="flex flex-col justify-center shrink-0">
+                    <span
+                      className={`font-display text-[17px] sm:text-lg font-extrabold tracking-tight leading-none ${
+                        prediction?.shouldSkip
+                          ? 'text-slate-400 dark:text-slate-500 line-through'
+                          : prediction?.bs === 'SMALL'
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {prediction ? prediction.bs : '---'}
+                    </span>
+                    <span
+                      className={`mt-0.5 text-[9.5px] font-semibold leading-none truncate max-w-[82px] ${
+                        prediction?.shouldSkip
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : colorTextClass
+                      }`}
+                    >
+                      {prediction?.shouldSkip
+                        ? 'NO BET · 0৳'
+                        : prediction
+                          ? prediction.colorLabel
+                          : '--'}
+                    </span>
+                  </div>
+
+                  {prediction && (
+                    <div
+                      className={`flex items-center gap-1 shrink-0 [&>span]:!h-[30px] [&>span]:!w-[30px] ${
+                        prediction.shouldSkip ? 'opacity-50' : ''
+                      }`}
+                    >
+                      <NumberBall num={prediction.mainNum} size="sm" />
+                      <NumberBall num={prediction.oppNum} size="sm" />
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -739,22 +780,34 @@ export function GamePortalView({
                   <div className="flex items-baseline gap-2">
                     <span
                       className={`font-display text-3xl xl:text-4xl font-extrabold tracking-tight leading-none ${
-                        prediction?.bs === 'SMALL'
-                          ? 'text-sky-600 dark:text-sky-400'
-                          : 'text-amber-600 dark:text-amber-400'
+                        lockReason || prediction?.shouldSkip
+                          ? 'text-slate-400 dark:text-slate-500 line-through'
+                          : prediction?.bs === 'SMALL'
+                            ? 'text-sky-600 dark:text-sky-400'
+                            : 'text-amber-600 dark:text-amber-400'
                       }`}
                     >
                       {prediction ? prediction.bs : '---'}
                     </span>
-                    <span className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                      {prediction ? `${prediction.confidence}%` : '--%'}
-                    </span>
+                    {lockReason ? (
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 uppercase">
+                        LOCKED
+                      </span>
+                    ) : prediction?.shouldSkip ? (
+                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 uppercase">
+                        NO BET
+                      </span>
+                    ) : (
+                      <span className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                        {prediction ? `${prediction.confidence}%` : '--%'}
+                      </span>
+                    )}
                   </div>
                   <p className={`text-xs font-semibold leading-tight mt-1 truncate ${colorTextClass}`}>
                     {prediction ? prediction.colorLabel : 'Syncing...'}
-                    {prediction?.shouldSkip && (
+                    {prediction?.shouldSkip && !lockReason && (
                       <span className="font-normal text-[10.5px] text-rose-600 dark:text-rose-400">
-                        {' '}· Shadow 0৳
+                        {' '}· Sniper Wait (0৳)
                       </span>
                     )}
                   </p>
@@ -766,7 +819,11 @@ export function GamePortalView({
                 </div>
 
                 {prediction && (
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div
+                    className={`flex items-center gap-2 shrink-0 ${
+                      lockReason || prediction.shouldSkip ? 'opacity-50' : ''
+                    }`}
+                  >
                     <div className="text-center">
                       <NumberBall num={prediction.mainNum} size="md" />
                       <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
@@ -925,8 +982,8 @@ export function GamePortalView({
                     aria-pressed={safeSkipEnabled}
                     title={
                       safeSkipEnabled
-                        ? 'Safe Skip ON (skips 50/50 split & cold rounds)'
-                        : 'Safe Skip OFF (signals every round)'
+                        ? 'Sniper Mode ON · Only high-confluence PLAY signals (weak rounds = NO BET)'
+                        : 'Sniper Mode OFF · Normal live mode (all rounds active)'
                     }
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
                       safeSkipEnabled
@@ -935,7 +992,7 @@ export function GamePortalView({
                     }`}
                   >
                     <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span>Safe</span>
+                    <span>Sniper</span>
                   </button>
 
                   <div

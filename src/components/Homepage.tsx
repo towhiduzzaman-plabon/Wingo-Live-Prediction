@@ -83,16 +83,50 @@ const DEFAULT_RISK_CONFIG: RiskConfig = {
 };
 
 const RISK_STORAGE_KEY = 'tz_plabon_risk_config_v1';
-const SAFE_SKIP_STORAGE_KEY = 'tz_plabon_safe_skip_v1';
+const SNIPER_MODE_STORAGE_KEY = 'tz_plabon_sniper_mode_v1';
 
 function loadSavedSafeSkip(): boolean {
   try {
-    const raw = localStorage.getItem(SAFE_SKIP_STORAGE_KEY);
-    if (raw === '0' || raw === 'false') return false;
-    return true;
+    const raw = localStorage.getItem(SNIPER_MODE_STORAGE_KEY);
+    return raw === '1' || raw === 'true';
   } catch {
-    return true;
+    return false;
   }
+}
+
+/**
+ * Option 3A — Sniper Mode (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
+ * When ON, only high-confluence signals pass as PLAY; noisy/split/bad-market rounds become NO BET (0৳ shadow).
+ */
+function applySniperModeFilter(
+  rawPred: ActivePrediction,
+  sniperEnabled: boolean
+): ActivePrediction {
+  if (!sniperEnabled) return rawPred;
+
+  const isBadMarket = rawPred.marketHealth.status === 'BAD';
+  const isHighConfluence =
+    !isBadMarket &&
+    (rawPred.agreementCount === 3 ||
+      rawPred.isStrongSignal ||
+      (rawPred.agreementCount >= 2 &&
+        rawPred.confidence >= 72 &&
+        rawPred.marketHealth.status === 'GOOD'));
+
+  if (isHighConfluence) {
+    return rawPred;
+  }
+
+  const reason = isBadMarket
+    ? 'Sniper Wait · Bad Market (NO BET)'
+    : `Sniper Wait · ${rawPred.agreementCount}/3 · ${rawPred.confidence}% (NO BET)`;
+
+  return {
+    ...rawPred,
+    shouldSkip: true,
+    skipReason: reason,
+    isStrongSignal: false,
+  };
 }
 
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Activity }[] = [
@@ -310,7 +344,9 @@ export function Homepage({
   const [riskConfig, setRiskConfig] = useState<RiskConfig>(loadSavedRiskConfig);
   const [sessionPnL, setSessionPnL] = useState<number>(initial30s.sessionPnL);
   const [consecutiveLosses, setConsecutiveLosses] = useState<number>(initial30s.consecutiveLosses);
-  const [lockReason, setLockReason] = useState<'profit' | 'loss' | 'streak' | null>(null);
+  const [lockReason, setLockReason] = useState<'profit' | 'loss' | 'streak' | null>(
+    initial30s.lockReason
+  );
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(30);
   const [effectsEnabled, setEffectsEnabled] = useState<boolean>(true);
@@ -328,7 +364,7 @@ export function Homepage({
   const riskConfigRef = useRef<RiskConfig>(riskConfig);
   const sessionPnLRef = useRef<number>(initial30s.sessionPnL);
   const consecutiveLossesRef = useRef<number>(initial30s.consecutiveLosses);
-  const lockReasonRef = useRef<'profit' | 'loss' | 'streak' | null>(null);
+  const lockReasonRef = useRef<'profit' | 'loss' | 'streak' | null>(initial30s.lockReason);
   const pnlResetAfterPeriodRef = useRef<string | null>(initial30s.pnlResetAfterPeriod);
   const timeframeRef = useRef<Timeframe>(timeframe);
   const selectedEngineRef = useRef<ServerEngine>(selectedEngine);
@@ -455,7 +491,7 @@ export function Homepage({
 
   const runAnalysis = useCallback(
     (periodStr: string, historyList: LotteryDrawItem[]) => {
-      const pred = generatePrediction(
+      const rawPred = generatePrediction(
         periodStr,
         historyList,
         selectedEngineRef.current,
@@ -465,16 +501,19 @@ export function Homepage({
         safeSkipEnabledRef.current,
         consecutiveLossesRef.current
       );
+      const pred = applySniperModeFilter(rawPred, safeSkipEnabledRef.current);
 
       lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
       setActivePrediction(pred);
 
       const cfg = riskConfigRef.current;
+      const isSessionPaused = lockReasonRef.current !== null;
+      const effectiveSkip = isSessionPaused || pred.shouldSkip;
       const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
-      const stepNum = pred.shouldSkip
+      const stepNum = effectiveSkip
         ? undefined
         : Math.min(Math.max(1, consecutiveLossesRef.current + 1), Math.max(1, totalSteps));
-      const nextBetAmt = pred.shouldSkip ? 0 : computeStepBet(consecutiveLossesRef.current, cfg);
+      const nextBetAmt = effectiveSkip ? 0 : computeStepBet(consecutiveLossesRef.current, cfg);
       const updated = [...recordsRef.current];
       const existingIdx = updated.findIndex((r) => r.period === periodStr);
 
@@ -484,7 +523,7 @@ export function Homepage({
           ...updated[existingIdx],
           shortP: '#' + periodStr.slice(-5),
           bs: pred.bs,
-          isSkipped: isPending ? pred.shouldSkip : updated[existingIdx].isSkipped,
+          isSkipped: isPending ? effectiveSkip : updated[existingIdx].isSkipped,
           color: pred.color,
           violet: pred.violet,
           mainNum: pred.mainNum,
@@ -498,7 +537,7 @@ export function Homepage({
           period: periodStr,
           shortP: '#' + periodStr.slice(-5),
           bs: pred.bs,
-          isSkipped: pred.shouldSkip,
+          isSkipped: effectiveSkip,
           color: pred.color,
           violet: pred.violet,
           mainNum: pred.mainNum,
@@ -683,8 +722,32 @@ export function Homepage({
     if (changed) {
       nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
 
-      // Never auto-pause / turn off live signals; user controls when to pause or reset
-      nextLock = null;
+      // Hard Take-Profit / Stop-Loss Auto-Lock to protect capital & lock in session gains
+      const cfgLock = riskConfigRef.current;
+      const prevLock = lockReasonRef.current;
+      if (nextPnL >= cfgLock.takeProfit) {
+        nextLock = 'profit';
+      } else if (nextPnL <= -cfgLock.stopLoss) {
+        nextLock = 'loss';
+      } else if (prevLock === 'profit' || prevLock === 'loss') {
+        nextLock = prevLock;
+      } else {
+        nextLock = null;
+      }
+
+      if (!silent && nextLock && nextLock !== prevLock) {
+        if (nextLock === 'profit') {
+          playSound('jackpot', isMutedRef.current);
+          showToast(
+            `Take-Profit +${formatBdt(cfgLock.takeProfit)}৳ reached — Signals auto-locked`
+          );
+        } else if (nextLock === 'loss') {
+          playSound('market_bad', isMutedRef.current);
+          showToast(
+            `Stop-Loss -${formatBdt(cfgLock.stopLoss)}৳ reached — Signals auto-locked`
+          );
+        }
+      }
 
       recordsRef.current = nextRecords;
       statsRef.current = nextStats;
@@ -1327,15 +1390,25 @@ export function Homepage({
           pnlResetAfterPeriodRef.current
         );
 
+        const cfgNow = riskConfigRef.current;
+        const syncedLock: 'profit' | 'loss' | 'streak' | null =
+          summary.sessionPnL >= cfgNow.takeProfit
+            ? 'profit'
+            : summary.sessionPnL <= -cfgNow.stopLoss
+              ? 'loss'
+              : lockReasonRef.current;
+
         recordsRef.current = mergedList;
         statsRef.current = summary.stats;
         sessionPnLRef.current = summary.sessionPnL;
         consecutiveLossesRef.current = summary.consecutiveLosses;
+        lockReasonRef.current = syncedLock;
 
         setRecords(mergedList);
         setStats(summary.stats);
         setSessionPnL(summary.sessionPnL);
         setConsecutiveLosses(summary.consecutiveLosses);
+        setLockReason(syncedLock);
         persistCurrentSession();
 
         if (localToUpload.length > 0) {
@@ -1379,14 +1452,14 @@ export function Homepage({
     statsRef.current = saved.stats;
     sessionPnLRef.current = saved.sessionPnL;
     consecutiveLossesRef.current = saved.consecutiveLosses;
-    lockReasonRef.current = null;
+    lockReasonRef.current = saved.lockReason;
     pnlResetAfterPeriodRef.current = saved.pnlResetAfterPeriod;
     setRecentDraws(saved.recentDraws);
     setRecords(saved.records);
     setStats(saved.stats);
     setSessionPnL(saved.sessionPnL);
     setConsecutiveLosses(saved.consecutiveLosses);
-    setLockReason(null);
+    setLockReason(saved.lockReason);
     showToast(`Switched to WinGo ${tf} (${saved.records.filter((r) => r.status !== 'WAIT').length} saved rounds)`);
     void fetchLotteryFeed();
   };
@@ -1422,14 +1495,14 @@ export function Homepage({
     setSafeSkipEnabled(next);
     safeSkipEnabledRef.current = next;
     try {
-      localStorage.setItem(SAFE_SKIP_STORAGE_KEY, next ? '1' : '0');
+      localStorage.setItem(SNIPER_MODE_STORAGE_KEY, next ? '1' : '0');
     } catch {
       // Ignore storage quota errors
     }
     showToast(
       next
-        ? 'Safe Skip ON (skips 50/50 split & cold rounds)'
-        : 'Safe Skip OFF (signals every round)'
+        ? 'Sniper Mode ON · Only high-confluence PLAY signals (weak rounds = NO BET)'
+        : 'Sniper Mode OFF · Normal live mode (all rounds active)'
     );
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
@@ -1499,8 +1572,8 @@ export function Homepage({
       baseBet: sanitizedBets[0],
       maxStreak: sanitizedBets.length,
       multiplier,
-      takeProfit: Math.max(riskConfigRef.current.takeProfit, Math.round(totalAllocated)),
-      stopLoss: Math.max(riskConfigRef.current.stopLoss, Math.round(totalAllocated)),
+      takeProfit: riskConfigRef.current.takeProfit,
+      stopLoss: riskConfigRef.current.stopLoss,
       stepPlan: sanitizedBets,
     };
 

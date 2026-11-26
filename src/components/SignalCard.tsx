@@ -286,24 +286,34 @@ export function SignalCard({
             <div className="md:col-span-5 space-y-1 md:pr-4 md:border-r border-slate-200 dark:border-slate-800">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {prediction?.shouldSkip
-                  ? 'Bad Market · Shadow Mode (0৳)'
+                  ? prediction.skipReason || 'Sniper Wait · NO BET (0৳)'
                   : prediction?.isRecoveryShot
                     ? 'Recovery Shot · Filtered Signal'
-                    : 'Primary Prediction'}
+                    : safeSkipEnabled
+                      ? 'Sniper Qualified · PLAY'
+                      : 'Primary Prediction'}
               </p>
               <div className="flex items-baseline gap-2.5 flex-wrap">
                 <span
                   className={`font-display text-5xl sm:text-6xl font-extrabold tracking-tight leading-none ${
-                    prediction?.bs === 'SMALL'
-                      ? 'text-sky-600 dark:text-sky-400'
-                      : 'text-amber-600 dark:text-amber-400'
+                    prediction?.shouldSkip
+                      ? 'text-slate-400 dark:text-slate-500 line-through decoration-2'
+                      : prediction?.bs === 'SMALL'
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-amber-600 dark:text-amber-400'
                   }`}
                 >
                   {prediction ? prediction.bs : '---'}
                 </span>
-                <span className="font-mono text-sm font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                  {prediction ? `${prediction.confidence}%` : '--%'}
-                </span>
+                {prediction?.shouldSkip ? (
+                  <span className="px-2 py-0.5 rounded-md border border-rose-500/40 bg-rose-500/10 font-mono text-xs font-bold text-rose-700 dark:text-rose-300 uppercase">
+                    NO BET · 0৳
+                  </span>
+                ) : (
+                  <span className="font-mono text-sm font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                    {prediction ? `${prediction.confidence}%` : '--%'}
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
                 <span
@@ -315,7 +325,7 @@ export function SignalCard({
                 </span>
                 {prediction?.shouldSkip && (
                   <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                    · Shadow (0৳)
+                    · Shadow Track Only (0৳)
                   </span>
                 )}
                 {prediction?.violetRadar.active && (
@@ -536,7 +546,7 @@ export function SignalCard({
                 type="button"
                 onClick={onToggleSafeSkip}
                 aria-pressed={safeSkipEnabled}
-                title="Skip 50/50 split or all-cold rounds automatically without risking steps"
+                title="Sniper Mode: Only high-confluence signals play (3/3 agreement or Strong or Good Market >= 72%); weak rounds show NO BET (0৳)"
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   safeSkipEnabled
                     ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
@@ -544,7 +554,7 @@ export function SignalCard({
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{safeSkipEnabled ? 'Safe Skip: On' : 'Safe Skip: Off'}</span>
+                <span>{safeSkipEnabled ? 'Sniper Mode: On' : 'Sniper Mode: Off'}</span>
               </button>
             </div>
 

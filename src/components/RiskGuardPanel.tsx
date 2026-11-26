@@ -12,6 +12,32 @@ interface RiskGuardPanelProps {
   onResetSession: () => void;
 }
 
+const SAFE_GUARD_PRESETS: {
+  id: string;
+  label: string;
+  detail: string;
+  config: Omit<RiskConfig, 'stepPlan'>;
+}[] = [
+  {
+    id: 'safe-3-short',
+    label: 'Safe 3-Step Short',
+    detail: 'Base 25৳ · TP +150৳ · SL -200৳ · 3 Steps · 2.0×',
+    config: { baseBet: 25, takeProfit: 150, stopLoss: 200, maxStreak: 3, multiplier: 2.0 },
+  },
+  {
+    id: 'micro-3-safe',
+    label: 'Micro 3-Step Safe',
+    detail: 'Base 10৳ · TP +100৳ · SL -100৳ · 3 Steps · 2.0×',
+    config: { baseBet: 10, takeProfit: 100, stopLoss: 100, maxStreak: 3, multiplier: 2.0 },
+  },
+  {
+    id: 'gentle-4-step',
+    label: 'Gentle 4-Step (1.5×)',
+    detail: 'Base 20৳ · TP +200৳ · SL -200৳ · 4 Steps · 1.5×',
+    config: { baseBet: 20, takeProfit: 200, stopLoss: 200, maxStreak: 4, multiplier: 1.5 },
+  },
+];
+
 export function RiskGuardPanel({
   config,
   sessionPnL,
@@ -100,6 +126,40 @@ export function RiskGuardPanel({
       </div>
 
       <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">
+        {/* Quick Safe Limit Presets */}
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+            Quick Safe Session Presets (Hard Auto-Lock on Target / Stop-Loss)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {SAFE_GUARD_PRESETS.map((preset) => {
+              const isSelected =
+                draft.baseBet === preset.config.baseBet &&
+                draft.takeProfit === preset.config.takeProfit &&
+                draft.stopLoss === preset.config.stopLoss &&
+                draft.maxStreak === preset.config.maxStreak &&
+                draft.multiplier === preset.config.multiplier;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => setDraft({ ...preset.config })}
+                  className={`px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-emerald-500 bg-emerald-500/12 text-emerald-900 dark:text-emerald-200'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-200 hover:border-amber-500/60'
+                  }`}
+                >
+                  <p className="text-xs font-bold leading-tight">{preset.label}</p>
+                  <p className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 mt-1">
+                    {preset.detail}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           <div>
             <label
@@ -183,10 +243,14 @@ export function RiskGuardPanel({
               onChange={(e) => setDraft({ ...draft, multiplier: parseFloat(e.target.value) })}
               className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white"
             >
-              <option value={2.0}>2.0×</option>
-              <option value={2.1}>2.1×</option>
-              <option value={2.2}>2.2×</option>
-              <option value={2.5}>2.5×</option>
+              <option value={1.4}>1.4× (Ultra Gentle)</option>
+              <option value={1.5}>1.5× (Gentle)</option>
+              <option value={1.6}>1.6× (Soft)</option>
+              <option value={1.8}>1.8× (Balanced)</option>
+              <option value={2.0}>2.0× (Standard)</option>
+              <option value={2.1}>2.1× (Fee-Adjusted)</option>
+              <option value={2.2}>2.2× (Growth)</option>
+              <option value={2.5}>2.5× (Aggressive)</option>
             </select>
           </div>
         </div>
