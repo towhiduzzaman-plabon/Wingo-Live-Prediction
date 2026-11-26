@@ -100,26 +100,31 @@ function loadSavedSafeSkip(): boolean {
 }
 
 /**
- * Option 3 — Relaxed Sniper Mode (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
- * When ON, plays GOOD & CAUTION rounds normally and only skips Red BAD Market or very weak (< 62%) split rounds.
+ * Option 3 + Strict BAD->GOOD Market Latch (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
+ * When ON, plays GOOD & CAUTION rounds normally and skips Red BAD Market or weak (< 62%) split rounds.
+ * Once Red BAD Market triggers, stays paused in Shadow (NO BET · 0৳) across CAUTION until Green GOOD Market returns.
  */
 function applySniperModeFilter(
   rawPred: ActivePrediction,
-  sniperEnabled: boolean
+  sniperEnabled: boolean,
+  waitingForGoodMarket: boolean = false
 ): ActivePrediction {
   if (!sniperEnabled) return rawPred;
 
   const isBadMarket = rawPred.marketHealth.status === 'BAD';
+  const isWaitingForGood = waitingForGoodMarket && rawPred.marketHealth.status !== 'GOOD';
   const isVeryWeakSplit =
     !rawPred.isStrongSignal && rawPred.agreementCount < 3 && rawPred.confidence < 62;
 
-  if (!isBadMarket && !isVeryWeakSplit) {
+  if (!isBadMarket && !isWaitingForGood && !isVeryWeakSplit) {
     return rawPred;
   }
 
   const reason = isBadMarket
     ? 'Sniper Wait · Bad Market (NO BET)'
-    : `Sniper Wait · Weak ${rawPred.confidence}% Split (NO BET)`;
+    : isWaitingForGood
+      ? 'Sniper Wait · Waiting for Green Good Market (NO BET)'
+      : `Sniper Wait · Weak ${rawPred.confidence}% Split (NO BET)`;
 
   return {
     ...rawPred,
@@ -545,7 +550,25 @@ export function Homepage({
         safeSkipEnabledRef.current,
         consecutiveLossesRef.current
       );
-      const pred = applySniperModeFilter(rawPred, safeSkipEnabledRef.current);
+      const waitingForGood =
+        rawPred.marketHealth.status === 'BAD'
+          ? true
+          : rawPred.marketHealth.status === 'GOOD'
+            ? false
+            : wasInBadMarketRef.current;
+
+      // Returning from BAD -> GOOD market cleanly resumes from Step 1 (S1)
+      if (
+        safeSkipEnabledRef.current &&
+        wasInBadMarketRef.current &&
+        rawPred.marketHealth.status === 'GOOD' &&
+        consecutiveLossesRef.current > 0
+      ) {
+        consecutiveLossesRef.current = 0;
+        setConsecutiveLosses(0);
+      }
+
+      const pred = applySniperModeFilter(rawPred, safeSkipEnabledRef.current, waitingForGood);
 
       lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
       setActivePrediction(pred);
@@ -868,9 +891,18 @@ export function Homepage({
       const cfg = riskConfigRef.current;
       const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
       const nextRecords = [...recordsRef.current];
+      const newlyReplayed: PredictionRecord[] = [];
       const nextStats = { ...statsRef.current };
       let nextPnL = sessionPnLRef.current;
       let nextLosses = consecutiveLossesRef.current;
+      let catchupLock = lockReasonRef.current;
+      let catchupWaitingForGood = wasInBadMarketRef.current;
+      let catchupConsecutiveSkips = 0;
+      for (const r of nextRecords) {
+        if (r.status === 'WAIT') continue;
+        if (r.status === 'SKIP') catchupConsecutiveSkips += 1;
+        else break;
+      }
       let replayedCount = 0;
 
       for (const item of missedDrawsAsc) {
@@ -883,7 +915,7 @@ export function Homepage({
         );
         if (priorHistory.length < 10) continue;
 
-        const pred = generatePrediction(
+        const rawPred = generatePrediction(
           item.issueNumber,
           priorHistory,
           selectedEngineRef.current,
@@ -894,14 +926,30 @@ export function Homepage({
           nextLosses
         );
 
+        if (rawPred.marketHealth.status === 'BAD') {
+          catchupWaitingForGood = true;
+        } else if (rawPred.marketHealth.status === 'GOOD') {
+          if (safeSkipEnabledRef.current && catchupWaitingForGood && nextLosses > 0) {
+            nextLosses = 0;
+          }
+          catchupWaitingForGood = false;
+        }
+
+        const pred = applySniperModeFilter(
+          rawPred,
+          safeSkipEnabledRef.current,
+          catchupWaitingForGood
+        );
+
         lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
 
         const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
         const bsWin = actualBS === pred.bs;
         const numHit = actualNum === pred.mainNum || actualNum === pred.oppNum;
 
-        if (pred.shouldSkip) {
-          nextRecords.unshift({
+        const effectiveSkip = catchupLock !== null || pred.shouldSkip;
+        if (effectiveSkip) {
+          const skippedRec: PredictionRecord = {
             period: item.issueNumber,
             shortP: '#' + item.issueNumber.slice(-5),
             bs: pred.bs,
@@ -919,11 +967,18 @@ export function Homepage({
             pnlDelta: 0,
             status: 'SKIP',
             timestamp: Date.now(),
-          });
+          };
+          nextRecords.unshift(skippedRec);
+          newlyReplayed.push(skippedRec);
+          catchupConsecutiveSkips += 1;
+          if (nextLosses > 0 && (bsWin || catchupConsecutiveSkips >= 2)) {
+            nextLosses = 0;
+          }
           replayedCount += 1;
           continue;
         }
 
+        catchupConsecutiveSkips = 0;
         const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
         const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
 
@@ -962,7 +1017,13 @@ export function Homepage({
           }
         }
 
-        nextRecords.unshift({
+        if (nextPnL >= cfg.takeProfit) {
+          catchupLock = 'profit';
+        } else if (nextPnL <= -cfg.stopLoss) {
+          catchupLock = 'loss';
+        }
+
+        const playedRec: PredictionRecord = {
           period: item.issueNumber,
           shortP: '#' + item.issueNumber.slice(-5),
           bs: pred.bs,
@@ -980,7 +1041,9 @@ export function Homepage({
           pnlDelta,
           status,
           timestamp: Date.now(),
-        });
+        };
+        nextRecords.unshift(playedRec);
+        newlyReplayed.push(playedRec);
         replayedCount += 1;
       }
 
@@ -992,15 +1055,16 @@ export function Homepage({
         statsRef.current = nextStats;
         sessionPnLRef.current = nextPnL;
         consecutiveLossesRef.current = nextLosses;
-        lockReasonRef.current = null;
+        lockReasonRef.current = catchupLock;
+        wasInBadMarketRef.current = catchupWaitingForGood;
 
         setRecords(trimmed);
         setStats(nextStats);
         setSessionPnL(nextPnL);
         setConsecutiveLosses(nextLosses);
-        setLockReason(null);
+        setLockReason(catchupLock);
         persistCurrentSession();
-        pushCompletedToCloud(timeframeRef.current, trimmed.slice(0, replayedCount + 5));
+        pushCompletedToCloud(timeframeRef.current, newlyReplayed);
 
         if (replayedCount >= 2) {
           showToast(`Auto-synced ${replayedCount} missed rounds`);
