@@ -95,8 +95,8 @@ function loadSavedSafeSkip(): boolean {
 }
 
 /**
- * Option 3A — Sniper Mode (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
- * When ON, only high-confluence signals pass as PLAY; noisy/split/bad-market rounds become NO BET (0৳ shadow).
+ * Option 3 — Relaxed Sniper Mode (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
+ * When ON, plays GOOD & CAUTION rounds normally and only skips Red BAD Market or very weak (< 62%) split rounds.
  */
 function applySniperModeFilter(
   rawPred: ActivePrediction,
@@ -105,21 +105,16 @@ function applySniperModeFilter(
   if (!sniperEnabled) return rawPred;
 
   const isBadMarket = rawPred.marketHealth.status === 'BAD';
-  const isHighConfluence =
-    !isBadMarket &&
-    (rawPred.agreementCount === 3 ||
-      rawPred.isStrongSignal ||
-      (rawPred.agreementCount >= 2 &&
-        rawPred.confidence >= 72 &&
-        rawPred.marketHealth.status === 'GOOD'));
+  const isVeryWeakSplit =
+    !rawPred.isStrongSignal && rawPred.agreementCount < 3 && rawPred.confidence < 62;
 
-  if (isHighConfluence) {
+  if (!isBadMarket && !isVeryWeakSplit) {
     return rawPred;
   }
 
   const reason = isBadMarket
     ? 'Sniper Wait · Bad Market (NO BET)'
-    : `Sniper Wait · ${rawPred.agreementCount}/3 · ${rawPred.confidence}% (NO BET)`;
+    : `Sniper Wait · Weak ${rawPred.confidence}% Split (NO BET)`;
 
   return {
     ...rawPred,
@@ -260,18 +255,29 @@ function summarizePermanentRecords(
   pnlResetAfterPeriod: string | null = null
 ): { stats: SessionStats; sessionPnL: number; consecutiveLosses: number } {
   const completedAsc = allRecords
-    .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP')
+    .filter((r) => r.status !== 'WAIT')
     .sort((a, b) => safeComparePeriodDesc(b.period, a.period));
 
   const stats: SessionStats = { win: 0, jack: 0, loss: 0 };
   let pnl = 0;
   let losses = 0;
+  let consecutiveSkips = 0;
 
   for (const r of completedAsc) {
     if (pnlResetAfterPeriod && safeComparePeriodDesc(r.period, pnlResetAfterPeriod) >= 0) {
       continue;
     }
 
+    if (r.status === 'SKIP') {
+      consecutiveSkips += 1;
+      const isShadowHit = r.drawBS !== null && r.drawBS === r.bs;
+      if (losses > 0 && (isShadowHit || consecutiveSkips >= 2)) {
+        losses = 0;
+      }
+      continue;
+    }
+
+    consecutiveSkips = 0;
     if (r.status === 'WIN_JACK') {
       stats.win += 1;
       stats.jack += 1;
@@ -628,7 +634,8 @@ export function Homepage({
       const bsWin = actualBS === rec.bs;
       const numHit = actualNum === rec.mainNum || actualNum === rec.oppNum;
 
-      // Shadow-evaluated SKIP round: records real draw for engine analytics without risking stake or step
+      // Shadow-evaluated SKIP round: records real draw without risking stake;
+      // Option 1: auto-reset step to S1 on Shadow Hit or 2+ consecutive Shadow rounds so stale high steps never carry over
       if (rec.isSkipped) {
         nextRecords[idx] = {
           ...rec,
@@ -640,6 +647,27 @@ export function Homepage({
           pnlDelta: 0,
           status: 'SKIP',
         };
+        if (nextLosses > 0) {
+          const priorDoneDesc = nextRecords
+            .filter((r) => r.status !== 'WAIT' && safeComparePeriodDesc(r.period, rec.period) >= 0)
+            .sort((a, b) => safeComparePeriodDesc(a.period, b.period));
+          let consecutiveSkips = 0;
+          for (const r of priorDoneDesc) {
+            if (r.status === 'SKIP') consecutiveSkips += 1;
+            else break;
+          }
+          if (bsWin || consecutiveSkips >= 2) {
+            nextLosses = 0;
+            if (!silent) {
+              const s1Bet = computeStepBet(0, riskConfigRef.current);
+              showToast(
+                bsWin
+                  ? `Shadow Hit — Step auto-reset to S1 (${s1Bet}৳)`
+                  : `2+ Shadow rounds — Step auto-reset to S1 (${s1Bet}৳)`
+              );
+            }
+          }
+        }
         changed = true;
         continue;
       }
@@ -1501,7 +1529,7 @@ export function Homepage({
     }
     showToast(
       next
-        ? 'Sniper Mode ON · Only high-confluence PLAY signals (weak rounds = NO BET)'
+        ? 'Sniper Mode ON · Skips Bad Market & <62% weak splits (auto-resets step to S1 after Shadow)'
         : 'Sniper Mode OFF · Normal live mode (all rounds active)'
     );
     if (currentPeriodRef.current !== '0') {

@@ -982,7 +982,7 @@ export function GamePortalView({
                     aria-pressed={safeSkipEnabled}
                     title={
                       safeSkipEnabled
-                        ? 'Sniper Mode ON · Only high-confluence PLAY signals (weak rounds = NO BET)'
+                        ? 'Sniper Mode ON · Skips Bad Market & <62% weak splits (auto-resets step to S1 after Shadow)'
                         : 'Sniper Mode OFF · Normal live mode (all rounds active)'
                     }
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${

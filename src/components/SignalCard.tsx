@@ -546,7 +546,7 @@ export function SignalCard({
                 type="button"
                 onClick={onToggleSafeSkip}
                 aria-pressed={safeSkipEnabled}
-                title="Sniper Mode: Only high-confluence signals play (3/3 agreement or Strong or Good Market >= 72%); weak rounds show NO BET (0৳)"
+                title="Sniper Mode: Skips Bad Market or <62% weak splits (NO BET 0৳) and auto-resets step to S1 on Shadow Hit or 2+ Shadows"
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   safeSkipEnabled
                     ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
