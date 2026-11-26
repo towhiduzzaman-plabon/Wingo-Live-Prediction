@@ -24,6 +24,7 @@ interface HistoryTableProps {
   cloudStatus?: 'disconnected' | 'connecting' | 'connected';
   cloudEmail?: string | null;
   cloudTotalCount?: number | null;
+  cloudAllTimeTotals?: { win: number; jack: number; loss: number } | null;
   cloudHasMore?: boolean;
   cloudLoadingMore?: boolean;
   cloudExportingAll?: boolean;
@@ -47,6 +48,7 @@ export function HistoryTable({
   cloudStatus = 'disconnected',
   cloudEmail = null,
   cloudTotalCount = null,
+  cloudAllTimeTotals = null,
   cloudHasMore = false,
   cloudLoadingMore = false,
   cloudExportingAll = false,
@@ -91,6 +93,34 @@ export function HistoryTable({
     cloudStatus === 'connected' &&
     Boolean(onExportAllCloudCsv) &&
     (cloudHasMore || effectiveTotalCount > completedRecords.length);
+
+  // All-time permanent history totals (never affected by Home screen Reset)
+  const permanentTotals = useMemo(() => {
+    let win = 0;
+    let jack = 0;
+    let loss = 0;
+    for (const r of completedRecords) {
+      if (r.status === 'WIN') {
+        win += 1;
+      } else if (r.status === 'WIN_JACK') {
+        win += 1;
+        jack += 1;
+      } else if (r.status === 'LOSS') {
+        loss += 1;
+      } else if (r.status === 'LOSS_JACK') {
+        loss += 1;
+        jack += 1;
+      }
+    }
+    if (cloudStatus === 'connected' && cloudAllTimeTotals) {
+      return {
+        win: Math.max(cloudAllTimeTotals.win, win),
+        jack: Math.max(cloudAllTimeTotals.jack, jack),
+        loss: Math.max(cloudAllTimeTotals.loss, loss),
+      };
+    }
+    return { win, jack, loss };
+  }, [cloudAllTimeTotals, cloudStatus, completedRecords]);
 
   const handleExportCsv = () => {
     if (filteredRecords.length === 0) return;
@@ -236,34 +266,54 @@ export function HistoryTable({
             </button>
 
             {!compact && (
-              <button
-                type="button"
-                onClick={canExportAllCloud && onExportAllCloudCsv ? onExportAllCloudCsv : handleExportCsv}
-                disabled={
-                  cloudExportingAll ||
-                  (!canExportAllCloud && filteredRecords.length === 0) ||
-                  effectiveTotalCount === 0
-                }
-                title={
-                  canExportAllCloud
-                    ? `Export all ${effectiveTotalCount.toLocaleString()} permanent Cloud rounds to CSV`
-                    : 'Export visible history to CSV'
-                }
-                className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                {cloudExportingAll ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-                ) : (
-                  <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                )}
-                <span>
-                  {cloudExportingAll
-                    ? 'Exporting...'
-                    : canExportAllCloud
-                      ? 'Export All CSV'
-                      : 'Export CSV'}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={canExportAllCloud && onExportAllCloudCsv ? onExportAllCloudCsv : handleExportCsv}
+                  disabled={
+                    cloudExportingAll ||
+                    (!canExportAllCloud && filteredRecords.length === 0) ||
+                    effectiveTotalCount === 0
+                  }
+                  title={
+                    canExportAllCloud
+                      ? `Export all ${effectiveTotalCount.toLocaleString()} permanent Cloud rounds to CSV`
+                      : 'Export visible history to CSV'
+                  }
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {cloudExportingAll ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {cloudExportingAll
+                      ? 'Exporting...'
+                      : canExportAllCloud
+                        ? 'Export All CSV'
+                        : 'Export CSV'}
+                  </span>
+                </button>
+
+                <div
+                  aria-label="All-time permanent history totals"
+                  className="pl-2 ml-0.5 border-l border-slate-200 dark:border-slate-800 flex flex-col justify-center gap-[1px] font-mono text-[10px] sm:text-[10.5px] leading-[12.5px] tabular-nums shrink-0"
+                >
+                  <div className="flex items-center justify-between gap-2 text-emerald-700 dark:text-emerald-400">
+                    <span className="font-sans font-semibold">Total Win</span>
+                    <strong className="font-bold">{permanentTotals.win.toLocaleString()}</strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-amber-700 dark:text-amber-400">
+                    <span className="font-sans font-semibold">Total Jackpot</span>
+                    <strong className="font-bold">{permanentTotals.jack.toLocaleString()}</strong>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-rose-700 dark:text-rose-400">
+                    <span className="font-sans font-semibold">Total Lose</span>
+                    <strong className="font-bold">{permanentTotals.loss.toLocaleString()}</strong>
+                  </div>
+                </div>
+              </>
             )}
           </div>
         </div>

@@ -465,3 +465,36 @@ export async function fetchAllPermanentHistoryForExport(
   allRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
   return allRecords;
 }
+
+/**
+ * Computes exact all-time Win, Jackpot, and Lose counts across the entire permanent Cloud history
+ * (never affected by Home screen session resets).
+ */
+export async function fetchPermanentHistoryTotals(
+  uid: string,
+  timeframe: Timeframe
+): Promise<{ win: number; jack: number; loss: number } | null> {
+  if (!VALID_ID_REGEX.test(uid)) return null;
+  try {
+    const allRecords = await fetchAllPermanentHistoryForExport(uid, timeframe);
+    let win = 0;
+    let jack = 0;
+    let loss = 0;
+    for (const r of allRecords) {
+      if (r.status === 'WIN') {
+        win += 1;
+      } else if (r.status === 'WIN_JACK') {
+        win += 1;
+        jack += 1;
+      } else if (r.status === 'LOSS') {
+        loss += 1;
+      } else if (r.status === 'LOSS_JACK') {
+        loss += 1;
+        jack += 1;
+      }
+    }
+    return { win, jack, loss };
+  } catch {
+    return null;
+  }
+}

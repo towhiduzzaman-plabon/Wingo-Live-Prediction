@@ -48,6 +48,7 @@ import {
 import {
   fetchAllPermanentHistoryForExport,
   fetchPermanentHistoryCount,
+  fetchPermanentHistoryTotals,
   LIVE_CLOUD_PAGE_SIZE,
   loadOlderPermanentHistory,
   savePermanentHistoryRecords,
@@ -398,6 +399,11 @@ export function Homepage({
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudConnecting, setCloudConnecting] = useState<boolean>(false);
   const [cloudTotalCount, setCloudTotalCount] = useState<number | null>(null);
+  const [cloudAllTimeTotals, setCloudAllTimeTotals] = useState<{
+    win: number;
+    jack: number;
+    loss: number;
+  } | null>(null);
   const [cloudHasMore, setCloudHasMore] = useState<boolean>(false);
   const [cloudLoadingMore, setCloudLoadingMore] = useState<boolean>(false);
   const [cloudExportingAll, setCloudExportingAll] = useState<boolean>(false);
@@ -418,6 +424,10 @@ export function Homepage({
   const cloudCursorDocRef = useRef<Record<Timeframe, HistoryCursorDoc | null>>({
     '30S': null,
     '1M': null,
+  });
+  const cloudAllTimeFetchedRef = useRef<Record<Timeframe, boolean>>({
+    '30S': false,
+    '1M': false,
   });
 
   const refreshCloudTotalCount = useCallback((tf: Timeframe) => {
@@ -444,6 +454,29 @@ export function Homepage({
           if (written > 0 && timeframeRef.current === tf) {
             setCloudTotalCount((prev) => (prev !== null ? prev + written : null));
             refreshCloudTotalCount(tf);
+            if (cloudAllTimeFetchedRef.current[tf]) {
+              let addW = 0;
+              let addJ = 0;
+              let addL = 0;
+              for (const r of candidateRecords) {
+                if (r.status === 'WIN') addW += 1;
+                else if (r.status === 'WIN_JACK') {
+                  addW += 1;
+                  addJ += 1;
+                } else if (r.status === 'LOSS') addL += 1;
+                else if (r.status === 'LOSS_JACK') {
+                  addL += 1;
+                  addJ += 1;
+                }
+              }
+              if (addW > 0 || addJ > 0 || addL > 0) {
+                setCloudAllTimeTotals((prev) =>
+                  prev
+                    ? { win: prev.win + addW, jack: prev.jack + addJ, loss: prev.loss + addL }
+                    : prev
+                );
+              }
+            }
           }
         })
         .catch(() => {
@@ -1481,12 +1514,37 @@ export function Homepage({
           '1M': new Map<string, PredictionRecord>(),
         };
         cloudCursorDocRef.current = { '30S': null, '1M': null };
+        cloudAllTimeFetchedRef.current = { '30S': false, '1M': false };
         setCloudTotalCount(null);
+        setCloudAllTimeTotals(null);
         setCloudHasMore(false);
       }
     });
     return () => unsub();
   }, []);
+
+  // Load exact all-time Win/Jackpot/Lose counts across all Cloud pages once when History page opens with >300 Cloud rounds
+  useEffect(() => {
+    if (
+      activeTab !== 'history' ||
+      !cloudUser ||
+      !cloudUser.emailVerified ||
+      cloudTotalCount === null ||
+      cloudTotalCount <= LIVE_CLOUD_PAGE_SIZE ||
+      cloudAllTimeFetchedRef.current[timeframe]
+    ) {
+      return;
+    }
+    const activeTf = timeframe;
+    cloudAllTimeFetchedRef.current[activeTf] = true;
+    void fetchPermanentHistoryTotals(cloudUser.uid, activeTf).then((totals) => {
+      if (totals && timeframeRef.current === activeTf) {
+        setCloudAllTimeTotals(totals);
+      } else {
+        cloudAllTimeFetchedRef.current[activeTf] = false;
+      }
+    });
+  }, [activeTab, cloudTotalCount, cloudUser, timeframe]);
 
   // Real-time Firestore Permanent History subscription for the active timeframe (unlimited pagination)
   useEffect(() => {
@@ -1635,7 +1693,9 @@ export function Homepage({
     setLockReason(saved.lockReason);
     olderCloudRecordsRef.current[tf].clear();
     cloudCursorDocRef.current[tf] = null;
+    cloudAllTimeFetchedRef.current[tf] = false;
     setCloudTotalCount(null);
+    setCloudAllTimeTotals(null);
     setCloudHasMore(false);
     showToast(`Switched to WinGo ${tf} (${saved.records.filter((r) => r.status !== 'WAIT').length} saved rounds)`);
     void fetchLotteryFeed();
@@ -2472,6 +2532,7 @@ export function Homepage({
               }
               cloudEmail={cloudUser?.email ?? null}
               cloudTotalCount={cloudTotalCount}
+              cloudAllTimeTotals={cloudAllTimeTotals}
               cloudHasMore={cloudHasMore}
               cloudLoadingMore={cloudLoadingMore}
               cloudExportingAll={cloudExportingAll}
