@@ -113,6 +113,10 @@
           "type": "integer",
           "description": "Secondary same-side predicted digit (0-9)."
         },
+        "thirdNum": {
+          "type": "integer",
+          "description": "Optional third same-side predicted digit (0-9)."
+        },
         "engineUsed": {
           "type": "string",
           "enum": ["S1", "S2", "S3"],
@@ -256,6 +260,10 @@
         "oppNum": {
           "type": "integer",
           "description": "Secondary same-side predicted digit (0-9)."
+        },
+        "thirdNum": {
+          "type": "integer",
+          "description": "Optional third same-side predicted digit (0-9)."
         },
         "engineUsed": {
           "type": "string",

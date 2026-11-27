@@ -566,12 +566,13 @@ export function GamePortalView({
 
                   {prediction && (
                     <div
-                      className={`flex items-center gap-1 shrink-0 [&>span]:!h-[30px] [&>span]:!w-[30px] ${
+                      className={`flex items-center gap-1 shrink-0 [&>span]:!h-[26px] [&>span]:!w-[26px] sm:[&>span]:!h-[28px] sm:[&>span]:!w-[28px] ${
                         prediction.shouldSkip ? 'opacity-50' : ''
                       }`}
                     >
                       <NumberBall num={prediction.mainNum} size="sm" />
                       <NumberBall num={prediction.oppNum} size="sm" />
+                      <NumberBall num={prediction.thirdNum} size="sm" />
                     </div>
                   )}
                 </>
@@ -954,20 +955,26 @@ export function GamePortalView({
 
                 {prediction && (
                   <div
-                    className={`flex items-center gap-2 shrink-0 ${
+                    className={`flex items-center gap-1.5 shrink-0 ${
                       lockReason || prediction.shouldSkip ? 'opacity-50' : ''
                     }`}
                   >
-                    <div className="text-center">
+                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
                       <NumberBall num={prediction.mainNum} size="md" />
-                      <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
+                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
                         Main
                       </span>
                     </div>
-                    <div className="text-center">
+                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
                       <NumberBall num={prediction.oppNum} size="md" />
-                      <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
+                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
                         2nd
+                      </span>
+                    </div>
+                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
+                      <NumberBall num={prediction.thirdNum} size="md" />
+                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
+                        3rd
                       </span>
                     </div>
                   </div>
@@ -1613,7 +1620,7 @@ export function GamePortalView({
                   {prediction.bs}
                 </span>
                 <span className="font-mono text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
-                  {prediction.mainNum}/{prediction.oppNum}
+                  {prediction.mainNum}/{prediction.oppNum}/{prediction.thirdNum}
                 </span>
                 {prediction.shouldSkip && (
                   <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 truncate">
@@ -1664,7 +1671,7 @@ export function GamePortalView({
                           {row.engineUsed}
                         </span>
                       </div>
-                      <div className="inline-grid grid-cols-[46px_12px_8px_28px] items-center text-[11px] whitespace-nowrap">
+                      <div className="inline-grid grid-cols-[44px_12px_8px_40px] items-center text-[11px] whitespace-nowrap">
                         <span
                           className={`font-display font-bold truncate ${
                             row.bs === 'BIG'
@@ -1681,7 +1688,9 @@ export function GamePortalView({
                           ·
                         </span>
                         <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          {row.mainNum}/{row.oppNum}
+                          {row.thirdNum !== undefined
+                            ? `${row.mainNum}/${row.oppNum}/${row.thirdNum}`
+                            : `${row.mainNum}/${row.oppNum}`}
                         </span>
                       </div>
                     </div>

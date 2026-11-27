@@ -76,7 +76,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'timeframe', 'period', 'shortP', 'bs', 'isSkipped',
-          'color', 'violet', 'mainNum', 'oppNum', 'engineUsed', 'stepNum',
+          'color', 'violet', 'mainNum', 'oppNum', 'thirdNum', 'engineUsed', 'stepNum',
           'betAmt', 'drawNum', 'drawBS', 'isJackpot', 'pnlDelta', 'status',
           'timestamp', 'createdAt'
         ])
@@ -110,6 +110,7 @@ service cloud.firestore {
         && data.oppNum is int
         && data.oppNum >= 0
         && data.oppNum <= 9
+        && (!('thirdNum' in data) || (data.thirdNum is int && data.thirdNum >= 0 && data.thirdNum <= 9))
         && data.engineUsed is string
         && data.engineUsed.size() <= 2
         && data.engineUsed in ['S1', 'S2', 'S3']
@@ -147,7 +148,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'workspaceId', 'visibility', 'createdBy', 'timeframe', 'period', 'shortP', 'bs',
-          'isSkipped', 'color', 'violet', 'mainNum', 'oppNum', 'engineUsed', 'stepNum',
+          'isSkipped', 'color', 'violet', 'mainNum', 'oppNum', 'thirdNum', 'engineUsed', 'stepNum',
           'betAmt', 'drawNum', 'drawBS', 'isJackpot', 'pnlDelta', 'status',
           'timestamp', 'createdAt'
         ])
@@ -189,6 +190,7 @@ service cloud.firestore {
         && data.oppNum is int
         && data.oppNum >= 0
         && data.oppNum <= 9
+        && (!('thirdNum' in data) || (data.thirdNum is int && data.thirdNum >= 0 && data.thirdNum <= 9))
         && data.engineUsed is string
         && data.engineUsed.size() <= 2
         && data.engineUsed in ['S1', 'S2', 'S3']

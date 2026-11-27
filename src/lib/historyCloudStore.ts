@@ -98,6 +98,7 @@ function parseDocToRecord(docSnap: QueryDocumentSnapshot<DocumentData>): Predict
     violet: Boolean(d.violet),
     mainNum: typeof d.mainNum === 'number' ? d.mainNum : 0,
     oppNum: typeof d.oppNum === 'number' ? d.oppNum : 0,
+    thirdNum: typeof d.thirdNum === 'number' ? d.thirdNum : undefined,
     engineUsed:
       d.engineUsed === 'S1' || d.engineUsed === 'S2' || d.engineUsed === 'S3'
         ? d.engineUsed
@@ -161,6 +162,7 @@ function buildSharedFirestorePayload(
     violet: Boolean(r.violet),
     mainNum: clampInt(r.mainNum, 0, 9),
     oppNum: clampInt(r.oppNum, 0, 9),
+    ...(typeof r.thirdNum === 'number' ? { thirdNum: clampInt(r.thirdNum, 0, 9) } : {}),
     engineUsed,
     stepNum: clampInt(r.stepNum ?? 1, 1, 15),
     betAmt: clampNumber(r.betAmt, 0, 10000000),

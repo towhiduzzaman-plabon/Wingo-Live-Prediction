@@ -439,42 +439,61 @@ export function SignalCard({
               </div>
             </div>
 
-            {/* 2 Same-Side Jackpot Numbers (100% Same BIG/SMALL Side, Zero Opposite Hedging) */}
-            <div className="md:col-span-7 grid grid-cols-2 gap-4">
-              <div className="flex items-center gap-3.5">
+            {/* 3 Same-Side Jackpot Numbers (100% Same BIG/SMALL Side, Zero Opposite Hedging) */}
+            <div className="md:col-span-7 grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5">
                 {prediction ? (
-                  <NumberBall num={prediction.mainNum} size="lg" />
+                  <NumberBall num={prediction.mainNum} size="md" />
                 ) : (
-                  <div className="h-14 w-14 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                  <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
                 )}
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Primary Number
+                  <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                    Primary
                   </p>
-                  <p className="font-display text-sm font-bold text-slate-950 dark:text-white truncate">
+                  <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
                     {prediction ? `${prediction.bs} · #${prediction.mainNum}` : 'Loading'}
                   </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                     {prediction ? getNumberColorMeta(prediction.mainNum).label : '--'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3.5 pl-4 border-l border-slate-200 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
                 {prediction ? (
-                  <NumberBall num={prediction.oppNum} size="lg" />
+                  <NumberBall num={prediction.oppNum} size="md" />
                 ) : (
-                  <div className="h-14 w-14 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse" />
+                  <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
                 )}
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    2nd Same-Side
+                  <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                    2nd Number
                   </p>
-                  <p className="font-display text-sm font-bold text-slate-950 dark:text-white truncate">
+                  <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
                     {prediction ? `${prediction.bs} · #${prediction.oppNum}` : 'Loading'}
                   </p>
-                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                     {prediction ? getNumberColorMeta(prediction.oppNum).label : '--'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
+                {prediction ? (
+                  <NumberBall num={prediction.thirdNum} size="md" />
+                ) : (
+                  <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                    3rd Number
+                  </p>
+                  <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
+                    {prediction ? `${prediction.bs} · #${prediction.thirdNum}` : 'Loading'}
+                  </p>
+                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
+                    {prediction ? getNumberColorMeta(prediction.thirdNum).label : '--'}
                   </p>
                 </div>
               </div>

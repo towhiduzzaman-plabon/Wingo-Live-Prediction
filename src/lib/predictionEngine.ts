@@ -1179,7 +1179,7 @@ function generatePredictionCore(
 
   const scoreTwoSameSideNumbers = (
     pool: number[]
-  ): { primary: number; secondary: number; combinedHotHits20: number } => {
+  ): { primary: number; secondary: number; tertiary: number; combinedHotHits20: number } => {
     const scored = pool
       .map((n) => {
         const freq10 = last10.filter((x) => x === n).length;
@@ -1203,21 +1203,26 @@ function generatePredictionCore(
 
     const primary = scored[0].n;
     let secondary = scored[1]?.n ?? primary;
+    let tertiary = scored[2]?.n ?? secondary;
 
     // ONLY during an active matching-side Violet Surge/Chain (2+ in last 5 draws), lock matching Violet into Slot #2
     if (shouldSurgeLock && primary !== sideVioletDigit) {
+      if (secondary !== sideVioletDigit) {
+        tertiary = secondary;
+      }
       secondary = sideVioletDigit;
     }
 
     const pHits = scored.find((d) => d.n === primary)?.freq20 ?? 0;
     const sHits = scored.find((d) => d.n === secondary)?.freq20 ?? 0;
 
-    return { primary, secondary, combinedHotHits20: pHits + sHits };
+    return { primary, secondary, tertiary, combinedHotHits20: pHits + sHits };
   };
 
   const {
     primary: mainNum,
     secondary: secondNum,
+    tertiary: thirdNum,
     combinedHotHits20,
   } = scoreTwoSameSideNumbers(targetPool);
 
@@ -1306,6 +1311,7 @@ function generatePredictionCore(
     violet: mainNum === 0 || mainNum === 5 || secondNum === 0 || secondNum === 5,
     mainNum,
     oppNum: secondNum,
+    thirdNum,
     confidence,
     agreementCount,
     engineUsed: activeEngine,
@@ -1393,6 +1399,7 @@ export function generatePrediction(
       violet: stepPred.violet,
       mainNum: stepPred.mainNum,
       oppNum: stepPred.oppNum,
+      thirdNum: stepPred.thirdNum,
       engineUsed: stepPred.engineUsed,
       betAmt: 10,
       drawNum: actualNum,

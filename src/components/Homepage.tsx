@@ -698,6 +698,7 @@ export function Homepage({
           violet: pred.violet,
           mainNum: pred.mainNum,
           oppNum: pred.oppNum,
+          thirdNum: pred.thirdNum,
           engineUsed: pred.engineUsed,
           stepNum: isPending ? stepNum : updated[existingIdx].stepNum,
           betAmt: isPending ? nextBetAmt : updated[existingIdx].betAmt,
@@ -713,6 +714,7 @@ export function Homepage({
           violet: pred.violet,
           mainNum: pred.mainNum,
           oppNum: pred.oppNum,
+          thirdNum: pred.thirdNum,
           engineUsed: pred.engineUsed,
           stepNum,
           betAmt: nextBetAmt,
@@ -792,7 +794,7 @@ export function Homepage({
           }
           if (!marketTransitionToasted) {
             showToast(
-              `★ ${pred.jackpotFocus.label} + ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
+              `★ ${pred.jackpotFocus.label} + ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
             );
           }
         } else if (shouldFireViolet) {
@@ -801,7 +803,7 @@ export function Homepage({
           }
           if (!marketTransitionToasted) {
             showToast(
-              `◆ ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
+              `◆ ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
             );
           }
         } else if (shouldFireFocus) {
@@ -810,7 +812,7 @@ export function Homepage({
           }
           if (!marketTransitionToasted) {
             showToast(
-              `★ ${pred.jackpotFocus.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
+              `★ ${pred.jackpotFocus.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
             );
           }
         }
@@ -867,7 +869,10 @@ export function Homepage({
 
       const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
       const bsWin = actualBS === rec.bs;
-      const numHit = actualNum === rec.mainNum || actualNum === rec.oppNum;
+      const numHit =
+        actualNum === rec.mainNum ||
+        actualNum === rec.oppNum ||
+        (rec.thirdNum !== undefined && actualNum === rec.thirdNum);
 
       // Bad/Caution Market NO BET round: record actual draw result cleanly in History with 0৳ and zero effect on Win/Loss/Lose Streak
       if (rec.isSkipped) {
@@ -1092,7 +1097,10 @@ export function Homepage({
 
         const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
         const bsWin = actualBS === pred.bs;
-        const numHit = actualNum === pred.mainNum || actualNum === pred.oppNum;
+        const numHit =
+          actualNum === pred.mainNum ||
+          actualNum === pred.oppNum ||
+          actualNum === pred.thirdNum;
 
         const effectiveSkip = catchupLock !== null || pred.shouldSkip;
         if (effectiveSkip) {
@@ -1107,6 +1115,7 @@ export function Homepage({
             violet: pred.violet,
             mainNum: pred.mainNum,
             oppNum: pred.oppNum,
+            thirdNum: pred.thirdNum,
             engineUsed: pred.engineUsed,
             stepNum: undefined,
             betAmt: 0,
@@ -1176,6 +1185,7 @@ export function Homepage({
           violet: pred.violet,
           mainNum: pred.mainNum,
           oppNum: pred.oppNum,
+          thirdNum: pred.thirdNum,
           engineUsed: pred.engineUsed,
           stepNum,
           betAmt,
@@ -1282,7 +1292,10 @@ export function Homepage({
 
         const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
         const bsWin = actualBS === pred.bs;
-        const numHit = actualNum === pred.mainNum || actualNum === pred.oppNum;
+        const numHit =
+          actualNum === pred.mainNum ||
+          actualNum === pred.oppNum ||
+          actualNum === pred.thirdNum;
         const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
         const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
 
@@ -1330,6 +1343,7 @@ export function Homepage({
           violet: pred.violet,
           mainNum: pred.mainNum,
           oppNum: pred.oppNum,
+          thirdNum: pred.thirdNum,
           engineUsed: pred.engineUsed,
           stepNum,
           betAmt,
@@ -2176,7 +2190,7 @@ export function Homepage({
         r.engineUsed,
         r.bs,
         r.color,
-        `${r.mainNum}/${r.oppNum}`,
+        r.thirdNum !== undefined ? `${r.mainNum}/${r.oppNum}/${r.thirdNum}` : `${r.mainNum}/${r.oppNum}`,
         r.drawNum !== null ? `${r.drawNum} (${r.drawBS})` : 'Pending',
         r.status === 'SKIP' || r.isSkipped ? '0' : String(r.betAmt),
         r.status === 'SKIP' || r.isSkipped ? '0' : formatBdt(r.pnlDelta),

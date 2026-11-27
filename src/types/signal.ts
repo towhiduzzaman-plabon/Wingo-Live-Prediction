@@ -122,6 +122,7 @@ export interface ActivePrediction {
   violet: boolean;
   mainNum: number;
   oppNum: number;
+  thirdNum: number;
   confidence: number;
   agreementCount: number;
   engineUsed: ServerEngine;
@@ -141,6 +142,7 @@ export interface PredictionRecord {
   violet: boolean;
   mainNum: number;
   oppNum: number;
+  thirdNum?: number;
   engineUsed: ServerEngine;
   stepNum?: number;
   betAmt: number;
