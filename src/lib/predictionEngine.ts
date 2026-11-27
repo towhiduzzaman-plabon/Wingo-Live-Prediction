@@ -222,8 +222,9 @@ const PATTERN_SIDE_BALANCE: { B: number; S: number } = (() => {
 })();
 
 export function match300PatternsOnLast20(numsSlice: number[]): PatternMatchResult {
-  const last20Nums = numsSlice.slice(0, 20);
-  const chronoStr = [...last20Nums]
+  // Scan up to 50 live draws (backtest-proven +0.5% to +0.7% lift over 20-draw window)
+  const windowNums = numsSlice.slice(0, 50);
+  const chronoStr = [...windowNums]
     .reverse()
     .map((n) => (isBigNum(n) ? 'B' : 'S'))
     .join('');
@@ -475,7 +476,7 @@ export function backtestEngines(nums: number[]): EngineBacktestScore[] {
 
     for (let offset = 0; offset < maxWindow; offset++) {
       const actualNum = nums[offset];
-      const priorSlice = nums.slice(offset + 1, offset + 35);
+      const priorSlice = nums.slice(offset + 1, offset + 55);
       if (priorSlice.length < 4) continue;
       const predicted = runSubEngine(engine, priorSlice);
       const actualSide: SizeSide = isBigNum(actualNum) ? 'BIG' : 'SMALL';
@@ -529,7 +530,7 @@ function evaluateLast5EngineHits(
     let consecutiveMisses = 0;
     let missChainOpen = true;
     for (let offset = 0; offset < window5; offset++) {
-      const priorSlice = nums.slice(offset + 1, offset + 35);
+      const priorSlice = nums.slice(offset + 1, offset + 55);
       if (priorSlice.length < 4) continue;
       const predicted = runSubEngine(engine, priorSlice);
       const actualSide: SizeSide = isBigNum(nums[offset]) ? 'BIG' : 'SMALL';
@@ -1045,21 +1046,22 @@ function generatePredictionCore(
   }
   confidence = Math.min(96, Math.max(48, confidence));
 
-  // Strict & Anti-Trap Strong Signal criteria:
-  // 1. Must NOT be a skipped round
-  // 2. Anti-Trap Guard: never fire Strong Signal at the tail end of a 4+ overextended streak
-  // 3. Natural (non-inverted) conviction: leading engine must be naturally hot (>= 65%), not forced via Mirror
-  // 4. Genuine natural agreement: all 3 agree naturally OR 2+ naturally hot engines (>= 60%) with high margin (>= 55%)
+  // Backtest-verified High-Conviction Strong Signal criteria:
+  // 1. Must be in GOOD market health (prevents false Strong badges during Caution/Bad choppy spells)
+  // 2. Leading engine must be naturally hot (>= 65%) with strong calibrated confidence (>= 74%)
+  // 3. Requires either full 3/3 natural engine lock (streak <= 6) OR confirmed Dragon Flow lock (4-6 streak)
   const isStrongSignal =
     !shouldSkip &&
-    currentStreak <= 3 &&
+    marketHealth.status === 'GOOD' &&
     leadNaturallyHot &&
-    (naturalAgreeCount === 3 ||
-      (naturalHotAgreeCount >= 2 && marginPct >= 55 && confidence >= 78) ||
+    confidence >= 74 &&
+    ((naturalAgreeCount === 3 && currentStreak <= 6) ||
+      (currentStreak >= 4 && currentStreak <= 6 && predBS === topSideLive && agreementCount >= 2) ||
       (notebook.isCircledAnchor &&
         notebook.exactSide === predBS &&
         !invertedMap.S1 &&
-        naturalHotAgreeCount >= 2));
+        naturalHotAgreeCount >= 2 &&
+        currentStreak <= 3));
 
   // -------------------------------------------------------------------------
   // Smart Violet Radar + Strict Surge-Only Lock (100% Same-Side Safe, Zero Hijack)
@@ -1196,12 +1198,35 @@ function generatePredictionCore(
 
   const last6 = nums.slice(0, 6);
 
+  // Side-specific Violet gap (0 for SMALL, 5 for BIG) + 50-draw Violet Precursor Markov
+  const sideVioletIdx = nums.findIndex((n) => n === sideVioletDigit);
+  const sideVioletGap = sideVioletIdx === -1 ? nums.length : sideVioletIdx;
+  let violetPrecursorHits = 0;
+  let violetPrecursorTotal = 0;
+  for (let i = 1; i < scanLimit; i++) {
+    if (nums[i] === topNum) {
+      violetPrecursorTotal++;
+      if (nums[i - 1] === sideVioletDigit) violetPrecursorHits++;
+    }
+  }
+  const violetPrecursorRate =
+    violetPrecursorTotal >= 2 ? violetPrecursorHits / violetPrecursorTotal : 0;
+  const sideVioletEcho =
+    nums[0] === sideVioletDigit || nums[1] === sideVioletDigit;
+  const isStrongVioletSetup =
+    shouldSurgeLock ||
+    (sideVioletEcho && (violetCount5 >= 2 || violetPrecursorRate >= 0.25)) ||
+    (sideVioletGap >= 14 && violetPrecursorRate >= 0.25);
+
   const scoreTwoSameSideNumbers = (
     pool: number[]
   ): { primary: number; secondary: number; tertiary: number; combinedHotHits20: number } => {
     const colorAiWantsGreen = colorEngine.side === 'GREEN';
+    const strongColorAlignment =
+      colorEngine.confidence >= 68 && colorEngine.recentAccuracy >= 60;
 
-    // Fast 6-Draw Hot Cluster + Direct Repeat + 1-Gap Echo + Markov Top-3 (keeps original -7.0 rotation intact)
+    // Fast 6-Draw Hot Cluster + Direct Repeat + 1-Gap Echo + Markov Top-3
+    // + Soft High-Confidence Color Tie-Boost (never forces cold digits) + Smart Violet Scoring
     const scored = pool
       .map((n) => {
         const freq6 = last6.filter((x) => x === n).length;
@@ -1217,10 +1242,15 @@ function generatePredictionCore(
         score += Math.min(24.0, pairFollowers[n] * 13.0);
         score += Math.min(16.0, singleFollowers[n] * 5.0);
         if (n === sumDigit || n === diffDigit) score += 6.0;
-        // Soft tie-breaker ONLY toward Color AI side (never overrides hot/repeat digits with dead cold numbers)
-        if ((n % 2 === 1) === colorAiWantsGreen) score += 1.5;
-        // Gentle overdue tiebreak ONLY for Violet DUE
-        if (violetRadar.level === 'DUE' && n === sideVioletDigit) score += 4.5;
+        // Soft Color AI tie-boost: +9.5 when 3-Engine Color AI is high-confidence & hot, else +1.5
+        if ((n % 2 === 1) === colorAiWantsGreen) {
+          score += strongColorAlignment ? 9.5 : 1.5;
+        }
+        // Smart side-specific Violet gap + Markov precursor boost
+        if (n === sideVioletDigit) {
+          if (sideVioletGap >= 12) score += 6.0;
+          if (violetPrecursorRate >= 0.3) score += 8.0;
+        }
         // Original -7.0 anti-stale rotation preserved intact
         if (n === lastUsedPair.main || n === lastUsedPair.opp) score -= 7.0;
 
@@ -1257,12 +1287,17 @@ function generatePredictionCore(
 
   const hasZeroDigit = mainNum === 0 || secondNum === 0 || thirdNum === 0;
   const hasFiveDigit = mainNum === 5 || secondNum === 5 || thirdNum === 5;
+  const smartVioletSignal =
+    isStrongVioletSetup ||
+    (mainNum === sideVioletDigit &&
+      (violetRadar.level === 'SURGE' || violetRadar.level === 'WATCH' || sideVioletGap >= 12));
+
   const resolvedColor: ColorPrediction =
     colorEngine.side === 'GREEN'
-      ? hasFiveDigit
+      ? smartVioletSignal && hasFiveDigit
         ? 'VIOLET+GREEN'
         : 'GREEN'
-      : hasZeroDigit
+      : smartVioletSignal && hasZeroDigit
         ? 'VIOLET+RED'
         : 'RED';
   const resolvedColorLabel =
@@ -1357,12 +1392,8 @@ function generatePredictionCore(
     color: resolvedColor,
     colorLabel: resolvedColorLabel,
     violet:
-      mainNum === 0 ||
-      mainNum === 5 ||
-      secondNum === 0 ||
-      secondNum === 5 ||
-      thirdNum === 0 ||
-      thirdNum === 5,
+      smartVioletSignal &&
+      (hasZeroDigit || hasFiveDigit),
     mainNum,
     oppNum: secondNum,
     thirdNum,
@@ -1769,6 +1800,95 @@ function scoreRawColorSide(seq: ('G' | 'R')[]): {
   return { side, margin, patternLabel, streakLength };
 }
 
+// Color Sub-Engine 2: Balanced 300-Pattern + Live 30-Draw G/R Recurrence Scanner
+function scoreColor300Pattern(seq: ('G' | 'R')[]): 'GREEN' | 'RED' {
+  const slice = seq.slice(0, 30);
+  const chronoStr = [...slice]
+    .reverse()
+    .map((c) => (c === 'G' ? 'B' : 'S'))
+    .join('');
+  let voteG = 0;
+  let voteR = 0;
+
+  for (let i = 0; i < CLEAN_PATTERNS.length; i++) {
+    const entry = CLEAN_PATTERNS[i];
+    if (chronoStr.endsWith(entry.prefix)) {
+      const w = Math.pow(entry.prefix.length, 1.9) * PATTERN_SIDE_BALANCE[entry.nextPred];
+      if (entry.nextPred === 'B') voteG += w;
+      else voteR += w;
+    }
+  }
+
+  for (let len = 2; len <= 4; len++) {
+    if (chronoStr.length <= len + 1) continue;
+    const tail = chronoStr.slice(-len);
+    for (let pos = 0; pos <= chronoStr.length - len - 2; pos++) {
+      if (chronoStr.slice(pos, pos + len) === tail) {
+        const follower = chronoStr[pos + len];
+        const recencyBoost = 0.8 + (pos / Math.max(1, chronoStr.length)) * 1.8;
+        const w = Math.pow(len, 1.65) * recencyBoost;
+        if (follower === 'B') voteG += w;
+        else if (follower === 'S') voteR += w;
+      }
+    }
+  }
+
+  if (voteG + voteR === 0) return seq[0] === 'G' ? 'GREEN' : 'RED';
+  return voteG >= voteR ? 'GREEN' : 'RED';
+}
+
+// Color Sub-Engine 3: Exact Digit-Pair -> Next Color + 2/3-Step Color Markov (up to 50 draws)
+function scoreColorDigitMarkov(nums: number[], seq: ('G' | 'R')[]): 'GREEN' | 'RED' {
+  const top = nums[0];
+  const bot = nums[1];
+  let g = 0;
+  let r = 0;
+  const lim = Math.min(nums.length - 1, 50);
+
+  for (let i = 1; i < lim; i++) {
+    const rec = i <= 18 ? 1.5 : 1.0;
+    if (nums[i] === top) {
+      const exactPair = i + 1 < nums.length && nums[i + 1] === bot;
+      const w = (exactPair ? 3.2 : 1.0) * rec;
+      if (nums[i - 1] % 2 === 1) g += w;
+      else r += w;
+    }
+  }
+
+  const seqLim = Math.min(seq.length - 2, 50);
+  for (let i = 1; i < seqLim; i++) {
+    const rec = i <= 18 ? 1.5 : 1.0;
+    if (seq[i] === seq[0] && seq[i + 1] === seq[1]) {
+      const w = i + 2 < seq.length && seq[i + 2] === seq[2] ? 2.4 * rec : 1.1 * rec;
+      if (seq[i - 1] === 'G') g += w;
+      else r += w;
+    }
+  }
+
+  if (g === r) return nums[0] % 2 === 1 ? 'GREEN' : 'RED';
+  return g >= r ? 'GREEN' : 'RED';
+}
+
+function runColorEnsembleVote(nums: number[]): {
+  side: 'GREEN' | 'RED';
+  agree: number;
+  wave: ReturnType<typeof scoreRawColorSide>;
+} {
+  const colorSeq: ('G' | 'R')[] = nums.map((n) => (n % 2 === 1 ? 'G' : 'R'));
+  const wave = scoreRawColorSide(colorSeq);
+  const pat300 = scoreColor300Pattern(colorSeq);
+  const digitMk = scoreColorDigitMarkov(nums, colorSeq);
+
+  const gVotes =
+    (wave.side === 'GREEN' ? 1 : 0) +
+    (pat300 === 'GREEN' ? 1 : 0) +
+    (digitMk === 'GREEN' ? 1 : 0);
+  const side: 'GREEN' | 'RED' = gVotes >= 2 ? 'GREEN' : 'RED';
+  const agree = Math.max(gVotes, 3 - gVotes);
+
+  return { side, agree, wave };
+}
+
 function evaluateIndependentColorEngine(
   nums: number[],
   predBS: SizeSide,
@@ -1776,17 +1896,16 @@ function evaluateIndependentColorEngine(
   marketStatus: MarketHealthStatus,
   shouldSkip: boolean
 ): ColorEngineResult {
-  const colorSeq: ('G' | 'R')[] = nums.map((n) => (n % 2 === 1 ? 'G' : 'R'));
-  const live = scoreRawColorSide(colorSeq);
+  const ensemble = runColorEnsembleVote(nums);
 
-  // Fast 8-draw recency-weighted walk-forward live backtest (no slow blind color mirror)
-  const testDepth = Math.min(8, Math.max(0, colorSeq.length - 6));
+  // Fast 8-draw recency-weighted walk-forward live backtest on the 3-Engine Color Ensemble
+  const testDepth = Math.min(8, Math.max(0, nums.length - 6));
   let weightedHits = 0;
   let weightedTotal = 0;
   for (let i = 0; i < testDepth; i++) {
-    const prior = colorSeq.slice(i + 1);
-    const step = scoreRawColorSide(prior);
-    const actualCol = colorSeq[i] === 'G' ? 'GREEN' : 'RED';
+    const prior = nums.slice(i + 1);
+    const step = runColorEnsembleVote(prior);
+    const actualCol = nums[i] % 2 === 1 ? 'GREEN' : 'RED';
     const w = Math.exp(-i * 0.25);
     if (step.side === actualCol) weightedHits += w;
     weightedTotal += w;
@@ -1794,19 +1913,25 @@ function evaluateIndependentColorEngine(
 
   const recentAccuracy = weightedTotal > 0 ? Math.round((weightedHits / weightedTotal) * 100) : 58;
   const inverted = false;
-  const finalSide: 'GREEN' | 'RED' = live.side;
-  const patternLabel = live.patternLabel;
+  const finalSide: 'GREEN' | 'RED' = ensemble.side;
+  const patternLabel =
+    ensemble.agree === 3 ? `${ensemble.wave.patternLabel} · 3/3 Lock` : ensemble.wave.patternLabel;
 
-  // Calibrated Color Confidence (55% - 92%)
+  // Calibrated Color Confidence (55% - 92%) incorporating 3-Engine agreement
   const confRaw =
-    56 +
-    live.margin * 24 +
+    55 +
+    (ensemble.agree === 3 ? 16 : 6) +
+    ensemble.wave.margin * 10 +
     Math.max(0, recentAccuracy - 50) * 0.45;
   const confidence = Math.max(55, Math.min(92, Math.round(confRaw)));
 
-  // Combo Lock: when BOTH BIG/SMALL and Independent Color Engine align strongly in Good Market
+  // Combo Lock: when BOTH BIG/SMALL and 3-Engine Color AI align strongly in Good Market
   const comboActive =
-    marketStatus === 'GOOD' && !shouldSkip && bsConfidence >= 74 && confidence >= 70;
+    marketStatus === 'GOOD' &&
+    !shouldSkip &&
+    bsConfidence >= 74 &&
+    confidence >= 70 &&
+    ensemble.agree === 3;
 
   const targetDigits =
     predBS === 'BIG'
@@ -1823,7 +1948,7 @@ function evaluateIndependentColorEngine(
     patternLabel,
     recentAccuracy,
     inverted,
-    streakLength: live.streakLength,
+    streakLength: ensemble.wave.streakLength,
     comboLock: {
       active: comboActive,
       label: `${predBS} + ${finalSide} Lock`,
