@@ -383,16 +383,34 @@ export function SignalCard({
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-                <span
-                  className={`h-2 w-2 rounded-full shrink-0 ${colorIndicatorClass}`}
-                  aria-hidden="true"
-                />
-                <span className={`text-xs font-semibold ${colorTextClass}`}>
-                  Color AI: {prediction ? prediction.colorLabel : 'Waiting'}
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className={`h-3.5 w-3.5 rounded-full shrink-0 ${
+                      prediction?.color === 'GREEN'
+                        ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]'
+                        : prediction?.color === 'RED'
+                          ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.55)]'
+                          : prediction?.color === 'VIOLET+GREEN'
+                            ? 'bg-emerald-500 ring-2 ring-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.55)]'
+                            : prediction?.color === 'VIOLET+RED'
+                              ? 'bg-rose-500 ring-2 ring-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.55)]'
+                              : colorIndicatorClass
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`font-display text-lg sm:text-xl font-extrabold tracking-tight uppercase leading-none ${
+                      prediction?.shouldSkip
+                        ? 'text-slate-400 dark:text-slate-500'
+                        : colorTextClass
+                    }`}
+                  >
+                    {prediction ? prediction.colorLabel : 'WAITING'}
+                  </span>
                 </span>
                 {prediction && (
-                  <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                     {prediction.colorEngine.confidence}% · {prediction.colorEngine.patternLabel} (12D{' '}
                     {prediction.colorEngine.recentAccuracy}%)
                   </span>

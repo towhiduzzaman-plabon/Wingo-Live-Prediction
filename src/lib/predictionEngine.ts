@@ -629,6 +629,12 @@ function evaluateMarketHealth(
     else break;
   }
 
+  let trailingPanelHits = 0;
+  for (const r of evaluated) {
+    if (r.drawBS === r.bs) trailingPanelHits++;
+    else break;
+  }
+
   // Detect abrupt streak whiplash in last 10 draws (e.g. 4-Small abruptly flipping into 3-Big -> 2-Small)
   const sides10 = nums.slice(0, 10).map((n) => (isBigNum(n) ? 'B' : 'S'));
   const runs: number[] = [];
@@ -670,13 +676,21 @@ function evaluateMarketHealth(
 
   score = Math.max(5, Math.min(98, Math.round(score)));
 
-  // Auto-Resume proof: require clean recovery (never falsely flip BAD -> GOOD mid-loss-streak on 2 choppy hits)
+  // Option 3 — Strict Bad-Market Exit Rule:
+  // Never falsely flip BAD -> GOOD on a single fluke virtual hit during a choppy wave.
+  // Require at least 2 consecutive virtual/panel hits (trailingPanelHits >= 2) to prove genuine table sync.
+  const recentColdSpell =
+    (panelCount5 >= 4 && panelHits5 <= 2) ||
+    currentLossStreak >= 2 ||
+    (panelCount3 >= 3 && panelHits3 <= 1);
+
   const recoveredClearly =
-    panelCount3 >= 3 &&
+    panelCount3 >= 2 &&
     trailingPanelMisses === 0 &&
+    trailingPanelHits >= 2 &&
     bestLast5 >= 3 &&
     best20D >= 55 &&
-    ((currentLossStreak < 2 && panelHits3 >= 2) || panelHits3 === 3);
+    (currentLossStreak < 2 || panelHits3 >= 2);
 
   const isBad =
     !recoveredClearly &&
@@ -691,7 +705,7 @@ function evaluateMarketHealth(
       trailingPanelMisses >= 4
         ? `${trailingPanelMisses} straight misses (anti-phase wave)`
         : currentLossStreak >= 3
-          ? `${currentLossStreak} live losses — pause & wait for Green`
+          ? `${currentLossStreak} live losses — waiting for 2 straight wins`
           : panelCount5 >= 4 && panelHits5 <= 1
             ? `Low panel sync (${panelHits5}/${panelCount5} recent)`
             : 'All engines cooling — choppy table';
@@ -705,14 +719,15 @@ function evaluateMarketHealth(
 
   const isGood =
     recoveredClearly ||
-    (score >= 64 &&
+    (!recentColdSpell &&
+      score >= 64 &&
       (!hasFull5 || bestLast5 >= 3) &&
       trailingPanelMisses <= 1 &&
       currentLossStreak < 2);
 
   if (isGood) {
     const reason = recoveredClearly
-      ? `Market synced (${panelHits3}/${panelCount3} hits) — safe to play`
+      ? `Market synced (${trailingPanelHits} straight hits) — safe to play`
       : `Hot engine active (${bestLast5}/5 recent · ${best20D}% 20D)`;
     return {
       status: 'GOOD',
@@ -722,10 +737,11 @@ function evaluateMarketHealth(
     };
   }
 
-  const reason =
-    currentLossStreak === 2 || trailingPanelMisses >= 2
-      ? '2 recent misses — keep stakes small'
-      : 'Mixed wave — watch closely before big steps';
+  const reason = recentColdSpell
+    ? `Waiting 2 straight hits to confirm sync (${trailingPanelHits}/2)`
+    : currentLossStreak === 2 || trailingPanelMisses >= 2
+      ? '2 recent misses — waiting clean sync'
+      : 'Mixed wave — waiting for Good Market';
   return {
     status: 'CAUTION',
     score: Math.max(42, Math.min(63, score)),

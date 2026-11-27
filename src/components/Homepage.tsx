@@ -113,14 +113,16 @@ function loadSavedSafeSkip(): boolean {
 }
 
 /**
- * Strict Good-Market Gate (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
- * - BAD Market & CAUTION Market -> displays BIG/SMALL + NO BET (0৳), tracks internally for recovery only (never in History).
- * - GOOD Market -> full active prediction (BIG/SMALL, numbers, bet, History & Cloud).
+ * Strict Good-Market Gate + Option 1 Deep-Step Sniper Guard (Pure UI/Session Filter layered on top of untouched BIG/SMALL & Jackpot formulas):
+ * - BAD Market & CAUTION Market -> displays BIG/SMALL + NO BET (0৳), records actual draw result cleanly in History.
+ * - Step 3+ Deep-Step Sniper Guard (realLossStreak >= 2): blocks weak 2-vs-1 split signals and waits for high-conviction 3/3 Engine Lock / Strong Signal recovery shots.
+ * - GOOD Market (Step 1-2 or confirmed Step 3+ Strong Lock) -> full active prediction (BIG/SMALL, numbers, bet, History & Cloud).
  */
 function applySniperModeFilter(
   rawPred: ActivePrediction,
   sniperEnabled: boolean,
-  waitingForGoodMarket: boolean = false
+  waitingForGoodMarket: boolean = false,
+  realLossStreak: number = 0
 ): ActivePrediction {
   void sniperEnabled;
   void waitingForGoodMarket;
@@ -128,20 +130,56 @@ function applySniperModeFilter(
   const isBadMarket = rawPred.marketHealth.status === 'BAD';
   const isCautionMarket = rawPred.marketHealth.status === 'CAUTION';
 
-  if (!isBadMarket && !isCautionMarket) {
-    return rawPred;
+  if (isBadMarket || isCautionMarket) {
+    const reason = isBadMarket
+      ? 'Bad Market · NO BET (0৳)'
+      : 'Caution Market · NO BET (0৳)';
+
+    return {
+      ...rawPred,
+      shouldSkip: true,
+      skipReason: reason,
+      isStrongSignal: false,
+    };
   }
 
-  const reason = isBadMarket
-    ? 'Bad Market · NO BET (0৳)'
-    : 'Caution Market · NO BET (0৳)';
+  // Option 1 — Deep-Step Sniper Guard (Step 3+ Protection):
+  // After 2+ consecutive real losses, never risk large Martingale steps on weak 2-vs-1 split signals.
+  // Hold NO BET (Caution · Recovery Wait) until a clean 3/3 Engine Lock / Strong Signal appears.
+  if (realLossStreak >= 2) {
+    const isStep5Plus = realLossStreak >= 4;
+    const hasHighConvictionLock = isStep5Plus
+      ? rawPred.isStrongSignal ||
+        (rawPred.agreementCount === 3 &&
+          rawPred.confidence >= 78 &&
+          rawPred.marketHealth.score >= 76)
+      : rawPred.isStrongSignal ||
+        (rawPred.agreementCount === 3 && rawPred.confidence >= 74) ||
+        (rawPred.marketHealth.score >= 78 && rawPred.confidence >= 76);
 
-  return {
-    ...rawPred,
-    shouldSkip: true,
-    skipReason: reason,
-    isStrongSignal: false,
-  };
+    if (!hasHighConvictionLock) {
+      const nextStepLabel = realLossStreak + 1;
+      return {
+        ...rawPred,
+        shouldSkip: true,
+        skipReason: `Step ${nextStepLabel} Sniper Guard · Waiting 3/3 Lock (0৳)`,
+        isStrongSignal: false,
+        marketHealth: {
+          ...rawPred.marketHealth,
+          status: 'CAUTION',
+          label: `Step ${nextStepLabel} Guard · Wait`,
+          reason: `Holding Step ${nextStepLabel} recovery until 3/3 strong engine lock (${rawPred.agreementCount}/3 · ${rawPred.confidence}%)`,
+        },
+      };
+    }
+
+    return {
+      ...rawPred,
+      isRecoveryShot: true,
+    };
+  }
+
+  return rawPred;
 }
 
 const VOICE_STORAGE_KEY = 'tz_plabon_voice_v1';
@@ -619,7 +657,12 @@ export function Homepage({
             ? false
             : wasInBadMarketRef.current;
 
-      const pred = applySniperModeFilter(rawPred, safeSkipEnabledRef.current, waitingForGood);
+      const pred = applySniperModeFilter(
+        rawPred,
+        safeSkipEnabledRef.current,
+        waitingForGood,
+        consecutiveLossesRef.current
+      );
 
       lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
       setActivePrediction(pred);
@@ -628,7 +671,7 @@ export function Homepage({
       const isSessionPaused = lockReasonRef.current !== null;
       const effectiveSkip = isSessionPaused || pred.shouldSkip;
       const skipMarket: 'BAD' | 'CAUTION' | undefined = effectiveSkip
-        ? rawPred.marketHealth.status === 'CAUTION'
+        ? pred.marketHealth.status === 'CAUTION'
           ? 'CAUTION'
           : 'BAD'
         : undefined;
@@ -1039,7 +1082,8 @@ export function Homepage({
         const pred = applySniperModeFilter(
           rawPred,
           safeSkipEnabledRef.current,
-          catchupWaitingForGood
+          catchupWaitingForGood,
+          nextLosses
         );
 
         lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
@@ -1056,7 +1100,7 @@ export function Homepage({
             shortP: '#' + item.issueNumber.slice(-5),
             bs: pred.bs,
             isSkipped: true,
-            skipMarket: rawPred.marketHealth.status === 'CAUTION' ? 'CAUTION' : 'BAD',
+            skipMarket: pred.marketHealth.status === 'CAUTION' ? 'CAUTION' : 'BAD',
             color: pred.color,
             violet: pred.violet,
             mainNum: pred.mainNum,

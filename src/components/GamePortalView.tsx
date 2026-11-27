@@ -534,17 +534,33 @@ export function GamePortalView({
                       {prediction ? prediction.bs : '---'}
                     </span>
                     <span
-                      className={`mt-0.5 text-[9.5px] font-semibold leading-none truncate max-w-[82px] ${
+                      className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-tight leading-none truncate max-w-[104px] ${
                         prediction?.shouldSkip
                           ? 'text-rose-600 dark:text-rose-400'
                           : colorTextClass
                       }`}
                     >
-                      {prediction?.shouldSkip
-                        ? 'NO BET · 0৳'
-                        : prediction
-                          ? prediction.colorLabel
-                          : '--'}
+                      {!prediction?.shouldSkip && prediction && (
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 rounded-full shrink-0 ${
+                            prediction.color === 'GREEN'
+                              ? 'bg-emerald-500'
+                              : prediction.color === 'RED'
+                                ? 'bg-rose-500'
+                                : prediction.color === 'VIOLET+GREEN'
+                                  ? 'bg-emerald-500 ring-1 ring-violet-500'
+                                  : 'bg-rose-500 ring-1 ring-violet-500'
+                          }`}
+                        />
+                      )}
+                      <span className="truncate">
+                        {prediction?.shouldSkip
+                          ? 'NO BET · 0৳'
+                          : prediction
+                            ? prediction.colorLabel
+                            : '--'}
+                      </span>
                     </span>
                   </div>
 
@@ -878,14 +894,47 @@ export function GamePortalView({
                       </span>
                     )}
                   </div>
-                  <p className={`text-xs font-semibold leading-tight mt-1 truncate ${colorTextClass}`}>
-                    {prediction
-                      ? `${prediction.colorLabel} ${prediction.colorEngine.confidence}% · ${prediction.colorEngine.patternLabel}`
-                      : 'Syncing...'}
-                    {prediction?.shouldSkip && !lockReason && (
-                      <span className="font-normal text-[10.5px] text-rose-600 dark:text-rose-400">
-                        {' '}· {prediction.marketHealth.status === 'BAD' ? 'Bad Market' : 'Caution Market'} (0৳)
+                  <div className="flex items-center gap-1.5 mt-1.5 min-w-0">
+                    {prediction && (
+                      <span
+                        aria-hidden="true"
+                        className={`h-3 w-3 rounded-full shrink-0 ${
+                          prediction.color === 'GREEN'
+                            ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.55)]'
+                            : prediction.color === 'RED'
+                              ? 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.55)]'
+                              : prediction.color === 'VIOLET+GREEN'
+                                ? 'bg-emerald-500 ring-2 ring-violet-500'
+                                : 'bg-rose-500 ring-2 ring-violet-500'
+                        }`}
+                      />
+                    )}
+                    <span
+                      className={`font-display text-base xl:text-[17px] font-extrabold tracking-tight uppercase leading-none truncate ${
+                        lockReason || prediction?.shouldSkip
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : colorTextClass
+                      }`}
+                    >
+                      {prediction ? prediction.colorLabel : 'SYNCING...'}
+                    </span>
+                    {prediction && !prediction.shouldSkip && !lockReason && (
+                      <span className="font-mono text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                        {prediction.colorEngine.confidence}%
                       </span>
+                    )}
+                  </div>
+                  <p className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5 truncate">
+                    {prediction?.shouldSkip && !lockReason ? (
+                      <span className="font-semibold text-rose-600 dark:text-rose-400">
+                        {prediction.marketHealth.status === 'BAD'
+                          ? 'Bad Market · No Bet (0৳)'
+                          : 'Caution Market · No Bet (0৳)'}
+                      </span>
+                    ) : prediction ? (
+                      `${prediction.colorEngine.patternLabel} · 12D ${prediction.colorEngine.recentAccuracy}%`
+                    ) : (
+                      ''
                     )}
                   </p>
                   {prediction?.violetRadar.active && (
