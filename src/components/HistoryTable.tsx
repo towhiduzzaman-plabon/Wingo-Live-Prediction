@@ -132,9 +132,13 @@ export function HistoryTable({
       r.color,
       `${r.mainNum}/${r.oppNum}`,
       r.drawNum !== null ? `${r.drawNum} (${r.drawBS})` : 'Pending',
-      String(r.betAmt),
-      formatBdt(r.pnlDelta),
-      r.status,
+      r.status === 'SKIP' || r.isSkipped ? '0' : String(r.betAmt),
+      r.status === 'SKIP' || r.isSkipped ? '0' : formatBdt(r.pnlDelta),
+      r.status === 'SKIP' || r.isSkipped
+        ? r.skipMarket === 'CAUTION'
+          ? 'CAUTION_NO_BET'
+          : 'BAD_MARKET_NO_BET'
+        : r.status,
     ]);
     const csv = [headers, ...rows].map((row) => row.join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -335,16 +339,16 @@ export function HistoryTable({
           <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800/80">
             {visibleRows.map((row) => {
               const colorMeta = getNumberColorMeta(row.mainNum);
-              const isSkip = row.status === 'SKIP';
+              const isNoBet = row.status === 'SKIP' || Boolean(row.isSkipped);
+              const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
               const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
               const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
-              const skipLeanMatched = isSkip && row.drawBS !== null && row.drawBS === row.bs;
 
               return (
                 <div
                   key={row.period}
                   className={`px-3 py-2 grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1.18fr)] items-center gap-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors ${
-                    isSkip ? 'opacity-80' : ''
+                    isNoBet ? 'opacity-85' : ''
                   }`}
                 >
                   {/* Left: Period + Engine + Prediction */}
@@ -395,10 +399,10 @@ export function HistoryTable({
                   <div className="min-w-0 text-right space-y-0.5">
                     <div
                       className={`inline-flex items-center justify-end gap-1 text-[11px] font-semibold whitespace-nowrap ${
-                        isSkip
-                          ? skipLeanMatched
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-slate-500 dark:text-slate-400'
+                        isNoBet
+                          ? isCautionNoBet
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-rose-600 dark:text-rose-400'
                           : row.status === 'WIN_JACK'
                             ? 'text-amber-700 dark:text-amber-400'
                             : isWin
@@ -408,12 +412,8 @@ export function HistoryTable({
                                 : 'text-rose-700 dark:text-rose-400'
                       }`}
                     >
-                      {isSkip ? (
-                        skipLeanMatched ? (
-                          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <PauseCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        )
+                      {isNoBet ? (
+                        <PauseCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
                       ) : isJackpot ? (
                         <Trophy className="h-3 w-3 shrink-0" aria-hidden="true" />
                       ) : isWin ? (
@@ -422,10 +422,10 @@ export function HistoryTable({
                         <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
                       )}
                       <span>
-                        {isSkip
-                          ? skipLeanMatched
-                            ? 'Shadow Hit'
-                            : 'Shadow Miss'
+                        {isNoBet
+                          ? isCautionNoBet
+                            ? 'Caution · No Bet'
+                            : 'Bad Market · No Bet'
                           : row.status === 'WIN_JACK'
                             ? 'Jackpot Win'
                             : row.status === 'WIN'
@@ -436,9 +436,9 @@ export function HistoryTable({
                       </span>
                     </div>
                     <div className="font-mono text-[10.5px] tabular-nums flex items-center justify-end gap-1 whitespace-nowrap">
-                      {isSkip ? (
+                      {isNoBet ? (
                         <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                          Shadow · 0৳
+                          No Bet · 0৳
                         </span>
                       ) : (
                         <>
@@ -489,16 +489,16 @@ export function HistoryTable({
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80 text-xs">
                 {visibleRows.map((row) => {
                   const colorMeta = getNumberColorMeta(row.mainNum);
-                  const isSkip = row.status === 'SKIP';
+                  const isNoBet = row.status === 'SKIP' || Boolean(row.isSkipped);
+                  const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
                   const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
                   const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
-                  const skipLeanMatched = isSkip && row.drawBS !== null && row.drawBS === row.bs;
 
                   return (
                     <tr
                       key={row.period}
                       className={`hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors ${
-                        isSkip ? 'opacity-80' : ''
+                        isNoBet ? 'opacity-85' : ''
                       }`}
                     >
                       <td className={`${compact ? 'py-1.5' : 'py-2'} pl-4 sm:pl-5 pr-3 align-middle whitespace-nowrap`}>
@@ -548,8 +548,8 @@ export function HistoryTable({
                       </td>
 
                       <td className={`${compact ? 'py-1.5' : 'py-2'} px-3 align-middle text-right whitespace-nowrap font-mono text-xs tabular-nums`}>
-                        {isSkip ? (
-                          <span className="text-slate-500 dark:text-slate-400">Shadow · 0৳</span>
+                        {isNoBet ? (
+                          <span className="text-slate-500 dark:text-slate-400">No Bet · 0৳</span>
                         ) : (
                           <div className="inline-flex items-center justify-end gap-2">
                             <span className="text-slate-500 dark:text-slate-400">
@@ -573,10 +573,10 @@ export function HistoryTable({
                       <td className={`${compact ? 'py-1.5' : 'py-2'} pl-3 pr-4 sm:pr-5 align-middle text-right whitespace-nowrap`}>
                         <span
                           className={`inline-flex items-center justify-end gap-1.5 text-xs font-semibold ${
-                            isSkip
-                              ? skipLeanMatched
-                                ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-slate-500 dark:text-slate-400'
+                            isNoBet
+                              ? isCautionNoBet
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-rose-600 dark:text-rose-400'
                               : row.status === 'WIN_JACK'
                                 ? 'text-amber-700 dark:text-amber-400'
                                 : isWin
@@ -586,12 +586,8 @@ export function HistoryTable({
                                     : 'text-rose-700 dark:text-rose-400'
                           }`}
                         >
-                          {isSkip ? (
-                            skipLeanMatched ? (
-                              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            ) : (
-                              <PauseCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            )
+                          {isNoBet ? (
+                            <PauseCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           ) : isJackpot ? (
                             <Trophy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           ) : isWin ? (
@@ -600,10 +596,10 @@ export function HistoryTable({
                             <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           )}
                           <span>
-                            {isSkip
-                              ? skipLeanMatched
-                                ? 'Shadow Hit'
-                                : 'Shadow Miss'
+                            {isNoBet
+                              ? isCautionNoBet
+                                ? 'Caution · No Bet'
+                                : 'Bad Market · No Bet'
                               : row.status === 'WIN_JACK'
                                 ? 'Jackpot Win'
                                 : row.status === 'WIN'

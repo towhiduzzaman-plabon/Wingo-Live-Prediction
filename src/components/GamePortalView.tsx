@@ -815,7 +815,7 @@ export function GamePortalView({
                     {prediction ? prediction.colorLabel : 'Syncing...'}
                     {prediction?.shouldSkip && !lockReason && (
                       <span className="font-normal text-[10.5px] text-rose-600 dark:text-rose-400">
-                        {' '}· Sniper Wait (0৳)
+                        {' '}· {prediction.marketHealth.status === 'BAD' ? 'Bad Market' : 'Caution Market'} (0৳)
                       </span>
                     )}
                   </p>
@@ -998,8 +998,8 @@ export function GamePortalView({
                     aria-pressed={safeSkipEnabled}
                     title={
                       safeSkipEnabled
-                        ? 'Sniper Mode ON · Skips Bad Market & <62% weak splits (auto-resets step to S1 after Shadow)'
-                        : 'Sniper Mode OFF · Normal live mode (all rounds active)'
+                        ? 'Bad & Caution Markets pause with NO BET · Good Market plays live'
+                        : 'Bad & Caution Markets pause with NO BET · Good Market plays live'
                     }
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
                       safeSkipEnabled
@@ -1499,7 +1499,7 @@ export function GamePortalView({
                 </span>
                 {prediction.shouldSkip && (
                   <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 truncate">
-                    · Shadow
+                    · No Bet
                   </span>
                 )}
               </div>
@@ -1523,17 +1523,17 @@ export function GamePortalView({
               </div>
             ) : (
               filteredHistory.slice(0, 10).map((row) => {
-                const isSkip = row.status === 'SKIP';
+                const isNoBet = row.status === 'SKIP' || Boolean(row.isSkipped);
+                const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
                 const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
                 const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
-                const skipLeanMatched = isSkip && row.drawBS !== null && row.drawBS === row.bs;
                 const colorMeta = getNumberColorMeta(row.mainNum);
 
                 return (
                   <div
                     key={row.period}
                     className={`px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1.18fr)] items-center gap-1.5 ${
-                      isSkip ? 'opacity-80' : ''
+                      isNoBet ? 'opacity-85' : ''
                     }`}
                   >
                     {/* Left: Period + Prediction */}
@@ -1580,10 +1580,10 @@ export function GamePortalView({
                     <div className="min-w-0 text-right space-y-0.5">
                       <div
                         className={`inline-flex items-center justify-end gap-1 text-[11px] font-semibold whitespace-nowrap ${
-                          isSkip
-                            ? skipLeanMatched
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-slate-500 dark:text-slate-400'
+                          isNoBet
+                            ? isCautionNoBet
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-rose-600 dark:text-rose-400'
                             : row.status === 'WIN_JACK'
                               ? 'text-amber-700 dark:text-amber-400'
                               : isWin
@@ -1593,12 +1593,8 @@ export function GamePortalView({
                                   : 'text-rose-700 dark:text-rose-400'
                         }`}
                       >
-                        {isSkip ? (
-                          skipLeanMatched ? (
-                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          ) : (
-                            <PauseCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          )
+                        {isNoBet ? (
+                          <PauseCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
                         ) : isJackpot ? (
                           <Trophy className="h-3 w-3 shrink-0" aria-hidden="true" />
                         ) : isWin ? (
@@ -1607,10 +1603,10 @@ export function GamePortalView({
                           <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
                         )}
                         <span>
-                          {isSkip
-                            ? skipLeanMatched
-                              ? 'Shadow Hit'
-                              : 'Shadow Miss'
+                          {isNoBet
+                            ? isCautionNoBet
+                              ? 'Caution · No Bet'
+                              : 'Bad Market · No Bet'
                             : row.status === 'WIN_JACK'
                               ? 'Jackpot Win'
                               : row.status === 'WIN'
@@ -1621,9 +1617,9 @@ export function GamePortalView({
                         </span>
                       </div>
                       <div className="font-mono text-[11px] tabular-nums flex items-center justify-end gap-1">
-                        {isSkip ? (
+                        {isNoBet ? (
                           <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                            Shadow · 0৳
+                            No Bet · 0৳
                           </span>
                         ) : (
                           <>

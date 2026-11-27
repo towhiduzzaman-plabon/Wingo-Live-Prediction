@@ -286,11 +286,11 @@ export function SignalCard({
             <div className="md:col-span-5 space-y-1 md:pr-4 md:border-r border-slate-200 dark:border-slate-800">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {prediction?.shouldSkip
-                  ? prediction.skipReason || 'Sniper Wait · NO BET (0৳)'
+                  ? prediction.skipReason || 'Market Paused · NO BET (0৳)'
                   : prediction?.isRecoveryShot
                     ? 'Recovery Shot · Filtered Signal'
                     : safeSkipEnabled
-                      ? 'Sniper Qualified · PLAY'
+                      ? 'Good Market · PLAY'
                       : 'Primary Prediction'}
               </p>
               <div className="flex items-baseline gap-2.5 flex-wrap">
@@ -323,11 +323,6 @@ export function SignalCard({
                 <span className={`text-xs font-semibold ${colorTextClass}`}>
                   Color Call: {prediction ? prediction.colorLabel : 'Waiting'}
                 </span>
-                {prediction?.shouldSkip && (
-                  <span className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                    · Shadow Track Only (0৳)
-                  </span>
-                )}
                 {prediction?.violetRadar.active && (
                   <span
                     className={`font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded ${
@@ -554,7 +549,7 @@ export function SignalCard({
                 type="button"
                 onClick={onToggleSafeSkip}
                 aria-pressed={safeSkipEnabled}
-                title="Sniper Mode: Skips Bad Market or <62% weak splits (NO BET 0৳) and auto-resets step to S1 on Shadow Hit or 2+ Shadows"
+                title="Bad & Caution Market automatically show NO BET (0৳) while Good Market plays live"
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   safeSkipEnabled
                     ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
@@ -713,28 +708,20 @@ export function SignalCard({
             <NumberBall num={latestResult.drawNum} size="sm" />
             <span
               className={`font-semibold ${
-                latestResult.status === 'SKIP'
-                  ? latestResult.drawBS === latestResult.bs
+                latestResult.status === 'WIN_JACK'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : latestResult.status === 'WIN'
                     ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-500 dark:text-slate-400'
-                  : latestResult.status === 'WIN_JACK'
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : latestResult.status === 'WIN'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-rose-600 dark:text-rose-400'
+                    : 'text-rose-600 dark:text-rose-400'
               }`}
             >
-              {latestResult.status === 'SKIP'
-                ? latestResult.drawBS === latestResult.bs
-                  ? 'Shadow Hit'
-                  : 'Shadow Miss'
-                : latestResult.status === 'WIN_JACK'
-                  ? 'Jackpot Win'
-                  : latestResult.status === 'WIN'
-                    ? 'Win'
-                    : latestResult.status === 'LOSS_JACK'
-                      ? 'Jackpot Loss'
-                      : 'Loss'}
+              {latestResult.status === 'WIN_JACK'
+                ? 'Jackpot Win'
+                : latestResult.status === 'WIN'
+                  ? 'Win'
+                  : latestResult.status === 'LOSS_JACK'
+                    ? 'Jackpot Loss'
+                    : 'Loss'}
             </span>
           </div>
         )}

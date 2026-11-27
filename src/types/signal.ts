@@ -113,6 +113,7 @@ export interface PredictionRecord {
   shortP: string;
   bs: SizeSide;
   isSkipped?: boolean;
+  skipMarket?: 'BAD' | 'CAUTION';
   color: ColorPrediction;
   violet: boolean;
   mainNum: number;

@@ -101,31 +101,28 @@ function loadSavedSafeSkip(): boolean {
 }
 
 /**
- * Option 3 + Strict BAD->GOOD Market Latch (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
- * When ON, plays GOOD & CAUTION rounds normally and skips Red BAD Market or weak (< 62%) split rounds.
- * Once Red BAD Market triggers, stays paused in Shadow (NO BET · 0৳) across CAUTION until Green GOOD Market returns.
+ * Strict Good-Market Gate (Pure UI/Session Filter layered on top of untouched predictionEngine.ts):
+ * - BAD Market & CAUTION Market -> displays BIG/SMALL + NO BET (0৳), tracks internally for recovery only (never in History).
+ * - GOOD Market -> full active prediction (BIG/SMALL, numbers, bet, History & Cloud).
  */
 function applySniperModeFilter(
   rawPred: ActivePrediction,
   sniperEnabled: boolean,
   waitingForGoodMarket: boolean = false
 ): ActivePrediction {
-  if (!sniperEnabled) return rawPred;
+  void sniperEnabled;
+  void waitingForGoodMarket;
 
   const isBadMarket = rawPred.marketHealth.status === 'BAD';
-  const isWaitingForGood = waitingForGoodMarket && rawPred.marketHealth.status !== 'GOOD';
-  const isVeryWeakSplit =
-    !rawPred.isStrongSignal && rawPred.agreementCount < 3 && rawPred.confidence < 62;
+  const isCautionMarket = rawPred.marketHealth.status === 'CAUTION';
 
-  if (!isBadMarket && !isWaitingForGood && !isVeryWeakSplit) {
+  if (!isBadMarket && !isCautionMarket) {
     return rawPred;
   }
 
   const reason = isBadMarket
-    ? 'Sniper Wait · Bad Market (NO BET)'
-    : isWaitingForGood
-      ? 'Sniper Wait · Waiting for Green Good Market (NO BET)'
-      : `Sniper Wait · Weak ${rawPred.confidence}% Split (NO BET)`;
+    ? 'Bad Market · NO BET (0৳)'
+    : 'Caution Market · NO BET (0৳)';
 
   return {
     ...rawPred,
@@ -595,17 +592,6 @@ export function Homepage({
             ? false
             : wasInBadMarketRef.current;
 
-      // Returning from BAD -> GOOD market cleanly resumes from Step 1 (S1)
-      if (
-        safeSkipEnabledRef.current &&
-        wasInBadMarketRef.current &&
-        rawPred.marketHealth.status === 'GOOD' &&
-        consecutiveLossesRef.current > 0
-      ) {
-        consecutiveLossesRef.current = 0;
-        setConsecutiveLosses(0);
-      }
-
       const pred = applySniperModeFilter(rawPred, safeSkipEnabledRef.current, waitingForGood);
 
       lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
@@ -614,11 +600,17 @@ export function Homepage({
       const cfg = riskConfigRef.current;
       const isSessionPaused = lockReasonRef.current !== null;
       const effectiveSkip = isSessionPaused || pred.shouldSkip;
+      const skipMarket: 'BAD' | 'CAUTION' | undefined = effectiveSkip
+        ? rawPred.marketHealth.status === 'CAUTION'
+          ? 'CAUTION'
+          : 'BAD'
+        : undefined;
       const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
       const stepNum = effectiveSkip
         ? undefined
         : Math.min(Math.max(1, consecutiveLossesRef.current + 1), Math.max(1, totalSteps));
       const nextBetAmt = effectiveSkip ? 0 : computeStepBet(consecutiveLossesRef.current, cfg);
+
       const updated = [...recordsRef.current];
       const existingIdx = updated.findIndex((r) => r.period === periodStr);
 
@@ -629,6 +621,7 @@ export function Homepage({
           shortP: '#' + periodStr.slice(-5),
           bs: pred.bs,
           isSkipped: isPending ? effectiveSkip : updated[existingIdx].isSkipped,
+          skipMarket: isPending ? skipMarket : updated[existingIdx].skipMarket,
           color: pred.color,
           violet: pred.violet,
           mainNum: pred.mainNum,
@@ -643,6 +636,7 @@ export function Homepage({
           shortP: '#' + periodStr.slice(-5),
           bs: pred.bs,
           isSkipped: effectiveSkip,
+          skipMarket,
           color: pred.color,
           violet: pred.violet,
           mainNum: pred.mainNum,
@@ -783,8 +777,7 @@ export function Homepage({
       const bsWin = actualBS === rec.bs;
       const numHit = actualNum === rec.mainNum || actualNum === rec.oppNum;
 
-      // Shadow-evaluated SKIP round: records real draw without risking stake;
-      // Option 1: auto-reset step to S1 on Shadow Hit or 2+ consecutive Shadow rounds so stale high steps never carry over
+      // Bad/Caution Market NO BET round: record actual draw result cleanly in History with 0৳ and zero effect on Win/Loss/Lose Streak
       if (rec.isSkipped) {
         nextRecords[idx] = {
           ...rec,
@@ -792,31 +785,10 @@ export function Homepage({
           stepNum: undefined,
           drawNum: actualNum,
           drawBS: actualBS,
-          isJackpot: numHit,
+          isJackpot: false,
           pnlDelta: 0,
           status: 'SKIP',
         };
-        if (nextLosses > 0) {
-          const priorDoneDesc = nextRecords
-            .filter((r) => r.status !== 'WAIT' && safeComparePeriodDesc(r.period, rec.period) >= 0)
-            .sort((a, b) => safeComparePeriodDesc(a.period, b.period));
-          let consecutiveSkips = 0;
-          for (const r of priorDoneDesc) {
-            if (r.status === 'SKIP') consecutiveSkips += 1;
-            else break;
-          }
-          if (bsWin || consecutiveSkips >= 2) {
-            nextLosses = 0;
-            if (!silent) {
-              const s1Bet = computeStepBet(0, riskConfigRef.current);
-              showToast(
-                bsWin
-                  ? `Shadow Hit — Step auto-reset to S1 (${s1Bet}৳)`
-                  : `2+ Shadow rounds — Step auto-reset to S1 (${s1Bet}৳)`
-              );
-            }
-          }
-        }
         newlyEvaluated.push(nextRecords[idx]);
         changed = true;
         continue;
@@ -984,12 +956,6 @@ export function Homepage({
       let nextLosses = consecutiveLossesRef.current;
       let catchupLock = lockReasonRef.current;
       let catchupWaitingForGood = wasInBadMarketRef.current;
-      let catchupConsecutiveSkips = 0;
-      for (const r of nextRecords) {
-        if (r.status === 'WAIT') continue;
-        if (r.status === 'SKIP') catchupConsecutiveSkips += 1;
-        else break;
-      }
       let replayedCount = 0;
 
       for (const item of missedDrawsAsc) {
@@ -1016,9 +982,6 @@ export function Homepage({
         if (rawPred.marketHealth.status === 'BAD') {
           catchupWaitingForGood = true;
         } else if (rawPred.marketHealth.status === 'GOOD') {
-          if (safeSkipEnabledRef.current && catchupWaitingForGood && nextLosses > 0) {
-            nextLosses = 0;
-          }
           catchupWaitingForGood = false;
         }
 
@@ -1036,11 +999,13 @@ export function Homepage({
 
         const effectiveSkip = catchupLock !== null || pred.shouldSkip;
         if (effectiveSkip) {
-          const skippedRec: PredictionRecord = {
+          // Record Bad/Caution Market NO BET period with actual result in History (0৳, zero impact on Win/Loss/Lose Streak)
+          const noBetRec: PredictionRecord = {
             period: item.issueNumber,
             shortP: '#' + item.issueNumber.slice(-5),
             bs: pred.bs,
             isSkipped: true,
+            skipMarket: rawPred.marketHealth.status === 'CAUTION' ? 'CAUTION' : 'BAD',
             color: pred.color,
             violet: pred.violet,
             mainNum: pred.mainNum,
@@ -1050,22 +1015,17 @@ export function Homepage({
             betAmt: 0,
             drawNum: actualNum,
             drawBS: actualBS,
-            isJackpot: numHit,
+            isJackpot: false,
             pnlDelta: 0,
             status: 'SKIP',
             timestamp: Date.now(),
           };
-          nextRecords.unshift(skippedRec);
-          newlyReplayed.push(skippedRec);
-          catchupConsecutiveSkips += 1;
-          if (nextLosses > 0 && (bsWin || catchupConsecutiveSkips >= 2)) {
-            nextLosses = 0;
-          }
+          nextRecords.unshift(noBetRec);
+          newlyReplayed.push(noBetRec);
           replayedCount += 1;
           continue;
         }
 
-        catchupConsecutiveSkips = 0;
         const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
         const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
 
@@ -1801,8 +1761,8 @@ export function Homepage({
     }
     showToast(
       next
-        ? 'Sniper Mode ON · Skips Bad Market & <62% weak splits (auto-resets step to S1 after Shadow)'
-        : 'Sniper Mode OFF · Normal live mode (all rounds active)'
+        ? 'Sniper Mode ON · Bad & Caution Markets pause with NO BET · Good Market plays live'
+        : 'Sniper Mode OFF · Bad & Caution Markets pause with NO BET · Good Market plays live'
     );
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
@@ -2022,7 +1982,8 @@ export function Homepage({
     setCloudExportingAll(true);
     try {
       const allCloud = await fetchAllPermanentHistoryForExport(user.uid, activeTf);
-      const exportRows = allCloud.length > 0 ? allCloud : recordsRef.current.filter((r) => r.status !== 'WAIT');
+      const rawExport = allCloud.length > 0 ? allCloud : recordsRef.current;
+      const exportRows = rawExport.filter((r) => r.status !== 'WAIT');
       if (exportRows.length === 0) {
         showToast('No permanent history to export');
         return;
@@ -2046,9 +2007,13 @@ export function Homepage({
         r.color,
         `${r.mainNum}/${r.oppNum}`,
         r.drawNum !== null ? `${r.drawNum} (${r.drawBS})` : 'Pending',
-        String(r.betAmt),
-        formatBdt(r.pnlDelta),
-        r.status,
+        r.status === 'SKIP' || r.isSkipped ? '0' : String(r.betAmt),
+        r.status === 'SKIP' || r.isSkipped ? '0' : formatBdt(r.pnlDelta),
+        r.status === 'SKIP' || r.isSkipped
+          ? r.skipMarket === 'CAUTION'
+            ? 'CAUTION_NO_BET'
+            : 'BAD_MARKET_NO_BET'
+          : r.status,
       ]);
       const csv = [headers, ...rows].map((row) => row.join(',')).join('\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -2152,7 +2117,7 @@ export function Homepage({
     return { winStreak: wStreak, jackpotStreak: jStreak, lossStreak: lStreak };
   }, [pnlResetAfterPeriod, records, stats.jack, stats.loss, stats.win]);
   const latestEvaluated = useMemo(
-    () => records.find((r) => r.status !== 'WAIT') ?? null,
+    () => records.find((r) => r.status !== 'WAIT' && r.status !== 'SKIP' && !r.isSkipped) ?? null,
     [records]
   );
 
