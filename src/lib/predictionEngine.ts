@@ -1194,24 +1194,34 @@ function generatePredictionCore(
     shouldSkip
   );
 
+  const last6 = nums.slice(0, 6);
+
   const scoreTwoSameSideNumbers = (
     pool: number[]
   ): { primary: number; secondary: number; tertiary: number; combinedHotHits20: number } => {
+    const colorAiWantsGreen = colorEngine.side === 'GREEN';
+
+    // Fast 6-Draw Hot Cluster + Direct Repeat + 1-Gap Echo + Markov Top-3 (keeps original -7.0 rotation intact)
     const scored = pool
       .map((n) => {
+        const freq6 = last6.filter((x) => x === n).length;
         const freq10 = last10.filter((x) => x === n).length;
         const freq20 = last20.filter((x) => x === n).length;
 
         let score = 0;
-        score += freq10 * 11.0;
-        score += freq20 * 3.5;
-        score += Math.min(26.0, pairFollowers[n] * 14.0);
-        score += Math.min(18.0, singleFollowers[n] * 5.5);
-        if (n === sumDigit || n === diffDigit) score += 8.0;
-        if (n === bottomNum) score += 9.0;
-        // Gentle overdue tiebreak ONLY (never forces/hijacks Slot #1 or Slot #2)
-        if (violetRadar.level === 'DUE' && n === sideVioletDigit) score += 5.5;
-        // Original anti-stale rotation so pairs stay fresh across draws
+        score += freq6 * 16.0;
+        score += freq10 * 8.0;
+        score += freq20 * 2.5;
+        if (n === topNum) score += 10.0;
+        if (n === bottomNum) score += 11.0;
+        score += Math.min(24.0, pairFollowers[n] * 13.0);
+        score += Math.min(16.0, singleFollowers[n] * 5.0);
+        if (n === sumDigit || n === diffDigit) score += 6.0;
+        // Soft tie-breaker ONLY toward Color AI side (never overrides hot/repeat digits with dead cold numbers)
+        if ((n % 2 === 1) === colorAiWantsGreen) score += 1.5;
+        // Gentle overdue tiebreak ONLY for Violet DUE
+        if (violetRadar.level === 'DUE' && n === sideVioletDigit) score += 4.5;
+        // Original -7.0 anti-stale rotation preserved intact
         if (n === lastUsedPair.main || n === lastUsedPair.opp) score -= 7.0;
 
         return { n, freq20, score };
@@ -1226,40 +1236,10 @@ function generatePredictionCore(
       secondary = sideVioletDigit;
     }
 
-    // Slot #3 (Hard Color Balance + Overdue Rebound + Color AI Alignment):
-    // - Main (#1) & 2nd (#2) stay 100% on the untouched Hot+Markov formula.
-    // - If #1 & #2 share the same Red/Green color, strictly pick #3 from the OPPOSITE color so
-    //   all 3 jackpot digits NEVER clump into one color (fixes 2/0/4 all-Red misses).
-    // - If #1 & #2 are split (1 Green + 1 Red), align #3 with Color AI's predicted color + overdue rebound
-    //   so coverage is always 2 digits on Color AI's side + 1 opposite-color safety hedge.
-    const remainingPool = pool.filter((n) => n !== primary && n !== secondary);
-    const primaryIsGreen = primary % 2 === 1;
-    const secondaryIsGreen = secondary % 2 === 1;
-    const sameColorPair = primaryIsGreen === secondaryIsGreen;
-    const oppositeCandidates = sameColorPair
-      ? remainingPool.filter((n) => (n % 2 === 1) !== primaryIsGreen)
-      : remainingPool;
-    const tertiaryCandidates = oppositeCandidates.length > 0 ? oppositeCandidates : remainingPool;
-    const colorAiWantsGreen = colorEngine.side === 'GREEN';
-
+    // Slot #3: Top remaining Fast-6D Hot/Repeat/Markov digit (eliminates dead-cold overdue slot waste)
     const tertiary =
-      tertiaryCandidates
-        .map((n) => {
-          const rawIdx = nums.indexOf(n);
-          const gap = rawIdx === -1 ? Math.min(nums.length, 40) : Math.min(rawIdx, 40);
-          const freq20 = last20.filter((x) => x === n).length;
-          const matchesColorAi = (n % 2 === 1) === colorAiWantsGreen;
-
-          let reboundScore = 0;
-          reboundScore += gap * 2.2;
-          reboundScore += Math.max(0, 6 - freq20) * 1.8;
-          if (!sameColorPair && matchesColorAi) reboundScore += 14.0;
-          reboundScore += Math.min(4.0, singleFollowers[n] * 1.0);
-
-          return { n, reboundScore, gap };
-        })
-        .sort((a, b) => b.reboundScore - a.reboundScore || b.gap - a.gap)[0]?.n ??
-      scored[2]?.n ??
+      scored.find((d) => d.n !== primary && d.n !== secondary)?.n ??
+      pool.find((n) => n !== primary && n !== secondary) ??
       secondary;
 
     const pHits = scored.find((d) => d.n === primary)?.freq20 ?? 0;
