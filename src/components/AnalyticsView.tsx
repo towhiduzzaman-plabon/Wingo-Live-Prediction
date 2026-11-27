@@ -24,13 +24,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { PredictionRecord, Timeframe } from '../types/signal';
+import type { LotteryDrawItem, PredictionRecord, Timeframe } from '../types/signal';
 import { formatBdt } from '../lib/predictionEngine';
 import { fetchAllPermanentHistoryForExport } from '../lib/historyCloudStore';
+import { PatternRoadmap } from './PatternRoadmap';
 
 interface AnalyticsViewProps {
   activeTimeframe: Timeframe;
   localRecords: PredictionRecord[];
+  recentDraws: LotteryDrawItem[];
   cloudUid: string | null;
   cloudConnected: boolean;
   onConnectCloud: () => void;
@@ -254,6 +256,7 @@ function ColorBarTooltip({ active, payload }: ColorBarTooltipProps) {
 export function AnalyticsView({
   activeTimeframe,
   localRecords,
+  recentDraws,
   cloudUid,
   cloudConnected,
   onConnectCloud,
@@ -804,6 +807,8 @@ export function AnalyticsView({
           </div>
         )}
       </section>
+
+      <PatternRoadmap recentDraws={recentDraws} />
 
       {overall.evaluated === 0 && !loading ? (
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-8 text-center space-y-2">

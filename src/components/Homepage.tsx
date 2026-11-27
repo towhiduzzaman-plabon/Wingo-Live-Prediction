@@ -68,7 +68,6 @@ import {
 } from '../lib/voice';
 import { BrandMark } from './BrandMark';
 import { SignalCard } from './SignalCard';
-import { PatternRoadmap } from './PatternRoadmap';
 import { AnalyticsView } from './AnalyticsView';
 import { HistoryTable } from './HistoryTable';
 import { StepPlanner, type AppliedStepPlanPayload } from './StepPlanner';
@@ -2804,8 +2803,6 @@ export function Homepage({
                 onRecalculate={handleRecalculate}
               />
 
-              <PatternRoadmap recentDraws={recentDraws} />
-
               <HistoryTable
                 records={records}
                 compact
@@ -2862,6 +2859,7 @@ export function Homepage({
             <AnalyticsView
               activeTimeframe={timeframe}
               localRecords={records}
+              recentDraws={recentDraws}
               cloudUid={cloudUser?.emailVerified ? cloudUser.uid : null}
               cloudConnected={Boolean(cloudUser?.emailVerified)}
               onConnectCloud={() => void handleConnectCloudHistory()}
