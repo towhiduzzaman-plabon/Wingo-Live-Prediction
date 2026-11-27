@@ -12,18 +12,19 @@
 7. **Temporal & Author Integrity**: `createdAt` must equal `request.time` on creation, and `createdBy` (shared) / `ownerId` (legacy) must strictly equal `request.auth.uid`.
 8. **Secure List Queries**:
    - Legacy `/users/{userId}/history_*` `allow list` enforces `existing().ownerId == request.auth.uid`.
-   - Shared `/shared_workspaces/{workspaceId}/history_*` `allow list` enforces `workspaceId == 'global' && existing().visibility == 'shared'` without any `get()` or `exists()` calls inside `allow list`.
+   - Shared `/shared_workspaces/{workspaceId}/history_*` and `/shared_workspaces/{workspaceId}/live_signals_*` `allow list` enforce `workspaceId == 'global' && existing().visibility == 'shared'` without any `get()` or `exists()` calls inside `allow list`.
+9. **First-Writer-Wins Live Signal Immutability**: Active period live signals in `live_signals_30s` and `live_signals_1m` are strictly append-only (`allow update: if false; allow delete: if false;`), so the first device locking a period's canonical Auto-Pilot signal cannot be overwritten by lagging devices or tampered with.
 
 ## 2. The "Dirty Dozen" Attack Payloads (Must Return PERMISSION_DENIED)
-1. **Unauthenticated Read/Write**: `auth = null` attempting to read or create `/shared_workspaces/global/history_30s/r1`.
-2. **Unverified Email Spoof**: Authenticated user with `email_verified: false` attempting to create `/shared_workspaces/global` or read shared history.
-3. **Author Identity Spoofing on Create**: User `u1` creating `/shared_workspaces/global/history_30s/r1` with `createdBy: "u2"`.
+1. **Unauthenticated Read/Write**: `auth = null` attempting to read or create `/shared_workspaces/global/history_30s/r1` or `/shared_workspaces/global/live_signals_30s/s1`.
+2. **Unverified Email Spoof**: Authenticated user with `email_verified: false` attempting to create `/shared_workspaces/global` or read shared history/live signals.
+3. **Author Identity Spoofing on Create**: User `u1` creating `/shared_workspaces/global/history_30s/r1` or `/shared_workspaces/global/live_signals_30s/s1` with `createdBy: "u2"`.
 4. **Rogue Workspace Injection**: User `u1` attempting to create `/shared_workspaces/evil_room` (`workspaceId != 'global'`).
-5. **Orphaned Subcollection Write**: User `u1` creating `/shared_workspaces/global/history_30s/r1` before `/shared_workspaces/global` exists.
-6. **Shadow / Ghost Field & PII Injection**: Valid shared record payload plus unexpected field `email: "leak@test.com"` or `isAdmin: true`.
-7. **History Tampering (Update)**: Any verified user attempting to `update` `status` from `LOSS` to `WIN` on an existing shared history doc.
-8. **History Clearing (Delete)**: Any verified user attempting to `delete` an existing shared history doc in `history_30s` or `history_1m`.
+5. **Orphaned Subcollection Write**: User `u1` creating `/shared_workspaces/global/history_30s/r1` or `/shared_workspaces/global/live_signals_30s/s1` before `/shared_workspaces/global` exists.
+6. **Shadow / Ghost Field & PII Injection**: Valid shared record or live signal payload plus unexpected field `email: "leak@test.com"` or `isAdmin: true`.
+7. **History & Live Signal Tampering (Update)**: Any verified user attempting to `update` `status` on history or overwrite `bs`/`mainNum` on an existing locked live signal doc.
+8. **History & Live Signal Clearing (Delete)**: Any verified user attempting to `delete` an existing shared history or live signal doc.
 9. **Resource Poisoning (Oversized ID)**: Document ID exceeding 128 chars or containing invalid characters (`../bad$id`).
-10. **Value Poisoning (Out-of-Bounds Digit / Visibility Spoof)**: `mainNum: 99`, `period: "abc"`, `visibility: "private"`, or `shortP` > 16 chars.
+10. **Value Poisoning (Out-of-Bounds Digit / Visibility Spoof)**: `mainNum: 99`, `violetDigit: 3`, `period: "abc"`, `visibility: "private"`, or oversized strings.
 11. **Timestamp Forgery**: Providing a client timestamp instead of `serverTimestamp()` (`createdAt != request.time`).
-12. **Timeframe Mismatch**: Writing `timeframe: "1M"` into `/shared_workspaces/global/history_30s/{recordId}`.
+12. **Timeframe Mismatch**: Writing `timeframe: "1M"` into `/shared_workspaces/global/history_30s/{recordId}` or `/shared_workspaces/global/live_signals_30s/{signalId}`.

@@ -218,6 +218,151 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    // Validation Blueprint: SharedLiveSignal Core (Auth, Keys, Primary Signal & Numbers)
+    function isValidSharedLiveSignalCore(data, workspaceId, expectedTimeframe) {
+      return data.keys().hasAll([
+          'workspaceId', 'visibility', 'createdBy', 'timeframe', 'period', 'shortP',
+          'bs', 'confidence', 'color', 'colorSide', 'colorConfidence', 'colorPatternLabel',
+          'colorRecentAcc', 'violet', 'violetTier', 'violetScore', 'violetDigit',
+          'violetSummary', 'mainNum', 'oppNum', 'thirdNum', 'engineUsed', 'agreementCount',
+          's1Side', 's2Side', 's3Side', 'isStrongSignal', 'marketStatus', 'marketScore',
+          'marketLabel', 'marketReason', 'jackpotFocusActive', 'jackpotFocusLabel',
+          'jackpotFocusReason', 'khataPairKey', 'khataExactSide', 'khataCircled',
+          'patternCat', 'timestamp', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'workspaceId', 'visibility', 'createdBy', 'timeframe', 'period', 'shortP',
+          'bs', 'confidence', 'color', 'colorSide', 'colorConfidence', 'colorPatternLabel',
+          'colorRecentAcc', 'violet', 'violetTier', 'violetScore', 'violetDigit',
+          'violetSummary', 'mainNum', 'oppNum', 'thirdNum', 'engineUsed', 'agreementCount',
+          's1Side', 's2Side', 's3Side', 'isStrongSignal', 'marketStatus', 'marketScore',
+          'marketLabel', 'marketReason', 'jackpotFocusActive', 'jackpotFocusLabel',
+          'jackpotFocusReason', 'khataPairKey', 'khataExactSide', 'khataCircled',
+          'patternCat', 'timestamp', 'createdAt'
+        ])
+        && data.workspaceId is string
+        && data.workspaceId.size() >= 1
+        && data.workspaceId.size() <= 32
+        && data.workspaceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.workspaceId == workspaceId
+        && data.workspaceId == 'global'
+        && data.visibility is string
+        && data.visibility.size() <= 10
+        && data.visibility == 'shared'
+        && data.createdBy is string
+        && data.createdBy.size() >= 1
+        && data.createdBy.size() <= 128
+        && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdBy == request.auth.uid
+        && data.timeframe is string
+        && data.timeframe.size() <= 3
+        && data.timeframe == expectedTimeframe
+        && data.period is string
+        && data.period.size() >= 6
+        && data.period.size() <= 32
+        && data.period.matches('^[0-9]+$')
+        && data.shortP is string
+        && data.shortP.size() >= 2
+        && data.shortP.size() <= 16
+        && data.bs is string
+        && data.bs.size() <= 5
+        && data.bs in ['BIG', 'SMALL']
+        && data.confidence is int
+        && data.confidence >= 0
+        && data.confidence <= 100
+        && data.mainNum is int
+        && data.mainNum >= 0
+        && data.mainNum <= 9
+        && data.oppNum is int
+        && data.oppNum >= 0
+        && data.oppNum <= 9
+        && data.thirdNum is int
+        && data.thirdNum >= 0
+        && data.thirdNum <= 9
+        && data.timestamp is int
+        && data.timestamp >= 0
+        && data.createdAt == request.time;
+    }
+
+    // Validation Blueprint: SharedLiveSignal Color, Violet & Market Metadata
+    function isValidSharedLiveSignalMeta(data) {
+      return data.color is string
+        && data.color.size() <= 12
+        && data.color in ['GREEN', 'RED', 'VIOLET+GREEN', 'VIOLET+RED']
+        && data.colorSide is string
+        && data.colorSide.size() <= 5
+        && data.colorSide in ['GREEN', 'RED']
+        && data.colorConfidence is int
+        && data.colorConfidence >= 0
+        && data.colorConfidence <= 100
+        && data.colorPatternLabel is string
+        && data.colorPatternLabel.size() <= 48
+        && data.colorRecentAcc is int
+        && data.colorRecentAcc >= 0
+        && data.colorRecentAcc <= 100
+        && data.violet is bool
+        && data.violetTier is string
+        && data.violetTier.size() <= 6
+        && data.violetTier in ['NONE', 'WATCH', 'SNIPER', 'LOCK']
+        && data.violetScore is int
+        && data.violetScore >= 0
+        && data.violetScore <= 100
+        && data.violetDigit is int
+        && (data.violetDigit == 0 || data.violetDigit == 5)
+        && data.violetSummary is string
+        && data.violetSummary.size() <= 64;
+    }
+
+    // Validation Blueprint: SharedLiveSignal Engines, Market Health & Khata Details
+    function isValidSharedLiveSignalExtra(data) {
+      return data.engineUsed is string
+        && data.engineUsed.size() <= 2
+        && data.engineUsed in ['S1', 'S2', 'S3']
+        && data.agreementCount is int
+        && data.agreementCount >= 0
+        && data.agreementCount <= 3
+        && data.s1Side is string
+        && data.s1Side.size() <= 5
+        && data.s1Side in ['BIG', 'SMALL']
+        && data.s2Side is string
+        && data.s2Side.size() <= 5
+        && data.s2Side in ['BIG', 'SMALL']
+        && data.s3Side is string
+        && data.s3Side.size() <= 5
+        && data.s3Side in ['BIG', 'SMALL']
+        && data.isStrongSignal is bool
+        && data.marketStatus is string
+        && data.marketStatus.size() <= 8
+        && data.marketStatus in ['GOOD', 'CAUTION', 'BAD']
+        && data.marketScore is int
+        && data.marketScore >= 0
+        && data.marketScore <= 100
+        && data.marketLabel is string
+        && data.marketLabel.size() <= 32
+        && data.marketReason is string
+        && data.marketReason.size() <= 80
+        && data.jackpotFocusActive is bool
+        && data.jackpotFocusLabel is string
+        && data.jackpotFocusLabel.size() <= 48
+        && data.jackpotFocusReason is string
+        && data.jackpotFocusReason.size() <= 120
+        && data.khataPairKey is string
+        && data.khataPairKey.size() <= 8
+        && data.khataExactSide is string
+        && data.khataExactSide.size() <= 5
+        && data.khataExactSide in ['BIG', 'SMALL']
+        && data.khataCircled is bool
+        && data.patternCat is string
+        && data.patternCat.size() <= 32;
+    }
+
+    // Validation Blueprint: SharedLiveSignal (First-Writer-Wins Canonical Live Prediction, Zero PII)
+    function isValidSharedLiveSignal(data, workspaceId, expectedTimeframe) {
+      return isValidSharedLiveSignalCore(data, workspaceId, expectedTimeframe)
+        && isValidSharedLiveSignalMeta(data)
+        && isValidSharedLiveSignalExtra(data);
+    }
+
     // Master Gate Parent: Legacy Per-User Workspace (Retained for owner read & migration)
     match /users/{userId} {
       allow get: if isVerifiedOwner(userId)
@@ -267,7 +412,7 @@ service cloud.firestore {
       }
     }
 
-    // Master Gate Parent: Unified Shared Global History Workspace (Option 1A)
+    // Master Gate Parent: Unified Shared Global History & Live Signal Workspace
     match /shared_workspaces/{workspaceId} {
       allow get: if isVerifiedUser()
         && isValidId(workspaceId)
@@ -317,6 +462,48 @@ service cloud.firestore {
           && isValidId(recordId)
           && workspaceId == 'global'
           && isValidSharedHistoryRecord(incoming(), workspaceId, '1M')
+          && exists(/databases/$(database)/documents/shared_workspaces/$(workspaceId))
+          && get(/databases/$(database)/documents/shared_workspaces/$(workspaceId)).data.visibility == 'shared';
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Shared Global First-Writer-Wins Live 30S Signals (Immutable: No Update, No Delete)
+      match /live_signals_30s/{signalId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(signalId)
+          && workspaceId == 'global'
+          && (resource == null || existing().visibility == 'shared');
+        allow list: if isVerifiedUser()
+          && workspaceId == 'global'
+          && existing().visibility == 'shared';
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(signalId)
+          && workspaceId == 'global'
+          && isValidSharedLiveSignal(incoming(), workspaceId, '30S')
+          && exists(/databases/$(database)/documents/shared_workspaces/$(workspaceId))
+          && get(/databases/$(database)/documents/shared_workspaces/$(workspaceId)).data.visibility == 'shared';
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // Shared Global First-Writer-Wins Live 1M Signals (Immutable: No Update, No Delete)
+      match /live_signals_1m/{signalId} {
+        allow get: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(signalId)
+          && workspaceId == 'global'
+          && (resource == null || existing().visibility == 'shared');
+        allow list: if isVerifiedUser()
+          && workspaceId == 'global'
+          && existing().visibility == 'shared';
+        allow create: if isVerifiedUser()
+          && isValidId(workspaceId)
+          && isValidId(signalId)
+          && workspaceId == 'global'
+          && isValidSharedLiveSignal(incoming(), workspaceId, '1M')
           && exists(/databases/$(database)/documents/shared_workspaces/$(workspaceId))
           && get(/databases/$(database)/documents/shared_workspaces/$(workspaceId)).data.visibility == 'shared';
         allow update: if false;

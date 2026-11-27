@@ -48,14 +48,18 @@ import {
   signOutCloudHistory,
 } from '../lib/firebase';
 import {
+  applySharedLiveSignalToPrediction,
   fetchAllPermanentHistoryForExport,
   fetchPermanentHistoryCount,
   fetchPermanentHistoryTotals,
   LIVE_CLOUD_PAGE_SIZE,
   loadOlderPermanentHistory,
+  publishSharedLiveSignal,
   savePermanentHistoryRecords,
   subscribePermanentHistory,
+  subscribeSharedLiveSignal,
   type HistoryCursorDoc,
+  type SharedLiveSignal,
 } from '../lib/historyCloudStore';
 import { playSound } from '../lib/sound';
 import {
@@ -487,6 +491,15 @@ export function Homepage({
     '30S': false,
     '1M': false,
   });
+  const sharedLiveSignalRef = useRef<Record<Timeframe, SharedLiveSignal | null>>({
+    '30S': null,
+    '1M': null,
+  });
+  const publishedLivePeriodsRef = useRef<Record<Timeframe, Set<string>>>({
+    '30S': new Set<string>(),
+    '1M': new Set<string>(),
+  });
+  const activePredictionRef = useRef<ActivePrediction | null>(null);
 
   const refreshCloudTotalCount = useCallback((tf: Timeframe) => {
     const user = cloudUserRef.current;
@@ -635,7 +648,8 @@ export function Homepage({
 
   const runAnalysis = useCallback(
     (periodStr: string, historyList: LotteryDrawItem[]) => {
-      const rawPred = generatePrediction(
+      const tf = timeframeRef.current;
+      const localRawPred = generatePrediction(
         periodStr,
         historyList,
         selectedEngineRef.current,
@@ -645,6 +659,38 @@ export function Homepage({
         safeSkipEnabledRef.current,
         consecutiveLossesRef.current
       );
+
+      let effectivePeriod = periodStr;
+      let rawPred = localRawPred;
+
+      // Cross-Device Canonical Live Signal Lock (Auto-Pilot + Cloud Sync):
+      // Ensures every connected device displays and settles the exact same live prediction.
+      if (isAutoPilotRef.current) {
+        const shared = sharedLiveSignalRef.current[tf];
+        const latestDrawn = historyList[0]?.issueNumber;
+        const sharedIsUpcoming =
+          Boolean(shared) &&
+          (!latestDrawn || safeComparePeriodDesc(shared!.period, latestDrawn) < 0);
+
+        if (shared && sharedIsUpcoming && safeComparePeriodDesc(shared.period, periodStr) <= 0) {
+          effectivePeriod = shared.period;
+          currentPeriodRef.current = shared.period;
+          rawPred = applySharedLiveSignalToPrediction(shared, localRawPred);
+        } else {
+          const user = cloudUserRef.current;
+          if (user && user.emailVerified && historyList.length >= 20) {
+            void publishSharedLiveSignal(
+              user.uid,
+              tf,
+              localRawPred,
+              publishedLivePeriodsRef.current[tf]
+            ).catch(() => {
+              // Structured Firestore error is already logged by handleFirestoreError
+            });
+          }
+        }
+      }
+
       const waitingForGood =
         rawPred.marketHealth.status === 'BAD'
           ? true
@@ -660,6 +706,7 @@ export function Homepage({
       );
 
       lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
+      activePredictionRef.current = pred;
       setActivePrediction(pred);
 
       const cfg = riskConfigRef.current;
@@ -677,13 +724,13 @@ export function Homepage({
       const nextBetAmt = effectiveSkip ? 0 : computeStepBet(consecutiveLossesRef.current, cfg);
 
       const updated = [...recordsRef.current];
-      const existingIdx = updated.findIndex((r) => r.period === periodStr);
+      const existingIdx = updated.findIndex((r) => r.period === effectivePeriod);
 
       if (existingIdx !== -1) {
         const isPending = updated[existingIdx].status === 'WAIT';
         updated[existingIdx] = {
           ...updated[existingIdx],
-          shortP: '#' + periodStr.slice(-5),
+          shortP: '#' + effectivePeriod.slice(-5),
           bs: pred.bs,
           isSkipped: isPending ? effectiveSkip : updated[existingIdx].isSkipped,
           skipMarket: isPending ? skipMarket : updated[existingIdx].skipMarket,
@@ -698,8 +745,8 @@ export function Homepage({
         };
       } else {
         updated.unshift({
-          period: periodStr,
-          shortP: '#' + periodStr.slice(-5),
+          period: effectivePeriod,
+          shortP: '#' + effectivePeriod.slice(-5),
           bs: pred.bs,
           isSkipped: effectiveSkip,
           skipMarket,
@@ -730,10 +777,10 @@ export function Homepage({
         pred.isStrongSignal &&
         !pred.shouldSkip &&
         !lockReasonRef.current &&
-        lastStrongAlertPeriodRef.current !== periodStr
+        lastStrongAlertPeriodRef.current !== effectivePeriod
       ) {
         strongAlertFired = true;
-        lastStrongAlertPeriodRef.current = periodStr;
+        lastStrongAlertPeriodRef.current = effectivePeriod;
         strongAlertSeqRef.current += 1;
         playSound('strong', isMutedRef.current);
         setStrongAlert({
@@ -770,7 +817,7 @@ export function Homepage({
       // Non-blocking Jackpot Focus + Violet Surge / High-Due (12+ gap) notifications (once per period, zero spam)
       if (!pred.shouldSkip && !lockReasonRef.current) {
         const shouldFireFocus =
-          pred.jackpotFocus.active && lastJackpotFocusAlertPeriodRef.current !== periodStr;
+          pred.jackpotFocus.active && lastJackpotFocusAlertPeriodRef.current !== effectivePeriod;
         const isVioletHighAlert =
           pred.violetSniper.tier === 'LOCK' ||
           (pred.violetRadar.active && pred.violetRadar.level === 'SURGE');
@@ -778,10 +825,10 @@ export function Homepage({
           ? `VIOLET ${pred.violetSniper.tier} #${pred.violetSniper.targetDigit} (${pred.violetSniper.targetDigit === 0 ? 'Red+V' : 'Green+V'} · ${pred.violetSniper.score}%) · ${pred.violetSniper.summary}`
           : pred.violetRadar.label;
         const shouldFireViolet =
-          isVioletHighAlert && lastVioletAlertPeriodRef.current !== periodStr;
+          isVioletHighAlert && lastVioletAlertPeriodRef.current !== effectivePeriod;
 
-        if (shouldFireFocus) lastJackpotFocusAlertPeriodRef.current = periodStr;
-        if (shouldFireViolet) lastVioletAlertPeriodRef.current = periodStr;
+        if (shouldFireFocus) lastJackpotFocusAlertPeriodRef.current = effectivePeriod;
+        if (shouldFireViolet) lastVioletAlertPeriodRef.current = effectivePeriod;
 
         if (shouldFireFocus && shouldFireViolet) {
           if (!strongAlertFired && !marketTransitionToasted) {
@@ -816,17 +863,17 @@ export function Homepage({
         voiceEnabledRef.current &&
         !isMutedRef.current &&
         !lockReasonRef.current &&
-        lastSpokenPeriodRef.current !== periodStr
+        lastSpokenPeriodRef.current !== effectivePeriod
       ) {
         const shouldQueue =
           typeof window !== 'undefined' &&
           'speechSynthesis' in window &&
           window.speechSynthesis.speaking;
         if (!pred.shouldSkip) {
-          lastSpokenPeriodRef.current = periodStr;
+          lastSpokenPeriodRef.current = effectivePeriod;
           announceLiveSignal(pred, nextBetAmt, timeframeRef.current, { queue: shouldQueue });
         } else if (marketTransitionToasted && pred.marketHealth.status === 'BAD') {
-          lastSpokenPeriodRef.current = periodStr;
+          lastSpokenPeriodRef.current = effectivePeriod;
           announceLiveSignal(pred, 0, timeframeRef.current, { queue: shouldQueue });
         }
       }
@@ -1633,6 +1680,8 @@ export function Homepage({
         };
         cloudCursorDocRef.current = { '30S': null, '1M': null };
         cloudAllTimeFetchedRef.current = { '30S': false, '1M': false };
+        sharedLiveSignalRef.current = { '30S': null, '1M': null };
+        publishedLivePeriodsRef.current = { '30S': new Set<string>(), '1M': new Set<string>() };
         setCloudTotalCount(null);
         setCloudAllTimeTotals(null);
         setCloudHasMore(false);
@@ -1779,6 +1828,130 @@ export function Homepage({
     showToast,
     timeframe,
   ]);
+
+  // Real-time Shared Global Live Signal subscription (locks all synced devices to the exact same active prediction)
+  useEffect(() => {
+    if (!cloudUser || !cloudUser.emailVerified) return;
+
+    const activeTf = timeframe;
+    const unsub = subscribeSharedLiveSignal(
+      activeTf,
+      (shared) => {
+        if (timeframeRef.current !== activeTf) return;
+
+        sharedLiveSignalRef.current[activeTf] = shared;
+        if (!shared) return;
+
+        publishedLivePeriodsRef.current[activeTf].add(shared.period);
+
+        // Only auto-adopt when Auto-Pilot is active and the shared period is truly upcoming (not already drawn)
+        if (!isAutoPilotRef.current) return;
+        const latestDrawn = recentDrawsRef.current[0]?.issueNumber;
+        if (latestDrawn && safeComparePeriodDesc(shared.period, latestDrawn) >= 0) {
+          return;
+        }
+        if (
+          currentPeriodRef.current !== '0' &&
+          safeComparePeriodDesc(shared.period, currentPeriodRef.current) > 0
+        ) {
+          return;
+        }
+
+        const basePred =
+          activePredictionRef.current?.period === shared.period
+            ? activePredictionRef.current
+            : null;
+        const rawPred = applySharedLiveSignalToPrediction(shared, basePred);
+        const waitingForGood =
+          rawPred.marketHealth.status === 'BAD'
+            ? true
+            : rawPred.marketHealth.status === 'GOOD'
+              ? false
+              : wasInBadMarketRef.current;
+        const pred = applySniperModeFilter(
+          rawPred,
+          safeSkipEnabledRef.current,
+          waitingForGood,
+          consecutiveLossesRef.current
+        );
+
+        currentPeriodRef.current = shared.period;
+        lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
+        activePredictionRef.current = pred;
+        setActivePrediction(pred);
+
+        // Keep pending WAIT record in History synchronized to the exact canonical shared live signal
+        const cfg = riskConfigRef.current;
+        const isSessionPaused = lockReasonRef.current !== null;
+        const effectiveSkip = isSessionPaused || pred.shouldSkip;
+        const skipMarket: 'BAD' | 'CAUTION' | undefined = effectiveSkip
+          ? pred.marketHealth.status === 'CAUTION'
+            ? 'CAUTION'
+            : 'BAD'
+          : undefined;
+        const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
+        const stepNum = effectiveSkip
+          ? undefined
+          : Math.min(Math.max(1, consecutiveLossesRef.current + 1), Math.max(1, totalSteps));
+        const nextBetAmt = effectiveSkip ? 0 : computeStepBet(consecutiveLossesRef.current, cfg);
+
+        const updated = [...recordsRef.current];
+        const existingIdx = updated.findIndex((r) => r.period === shared.period);
+        if (existingIdx !== -1) {
+          if (updated[existingIdx].status === 'WAIT') {
+            updated[existingIdx] = {
+              ...updated[existingIdx],
+              shortP: shared.shortP,
+              bs: pred.bs,
+              isSkipped: effectiveSkip,
+              skipMarket,
+              color: pred.color,
+              violet: pred.violet,
+              mainNum: pred.mainNum,
+              oppNum: pred.oppNum,
+              thirdNum: pred.thirdNum,
+              engineUsed: pred.engineUsed,
+              stepNum,
+              betAmt: nextBetAmt,
+            };
+            recordsRef.current = updated;
+            setRecords(updated);
+            persistCurrentSession();
+          }
+        } else {
+          updated.unshift({
+            period: shared.period,
+            shortP: shared.shortP,
+            bs: pred.bs,
+            isSkipped: effectiveSkip,
+            skipMarket,
+            color: pred.color,
+            violet: pred.violet,
+            mainNum: pred.mainNum,
+            oppNum: pred.oppNum,
+            thirdNum: pred.thirdNum,
+            engineUsed: pred.engineUsed,
+            stepNum,
+            betAmt: nextBetAmt,
+            drawNum: null,
+            drawBS: null,
+            isJackpot: false,
+            pnlDelta: 0,
+            status: 'WAIT',
+            timestamp: shared.timestamp || Date.now(),
+          });
+          recordsRef.current = updated.slice(0, MEMORY_MAX_RECORDS);
+          setRecords([...recordsRef.current]);
+          persistCurrentSession();
+        }
+      },
+      () => {
+        // Non-fatal: local live feed continues seamlessly if live signal listener encounters a transient error
+      }
+    );
+
+    return () => unsub();
+  }, [cloudUser, computeStepBet, persistCurrentSession, timeframe]);
 
   // Close mobile drawer on Escape
   useEffect(() => {

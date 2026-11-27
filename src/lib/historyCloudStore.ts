@@ -19,12 +19,15 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
+  ActivePrediction,
   ColorPrediction,
+  MarketHealthStatus,
   PredictionRecord,
   RecordStatus,
   ServerEngine,
   SizeSide,
   Timeframe,
+  VioletSniperInfo,
 } from '../types/signal';
 import { safeComparePeriodDesc } from './predictionEngine';
 import { db, handleFirestoreError, OperationType } from './firebase';
@@ -600,4 +603,449 @@ export async function fetchPermanentHistoryTotals(
   } catch {
     return null;
   }
+}
+
+// ============================================================================
+// SHARED GLOBAL LIVE SIGNAL SYNC (First-Writer-Wins Canonical Live Prediction)
+// Guarantees every device connected to Cloud Sync displays the exact same
+// live prediction (BIG/SMALL, Color, 3 Numbers, Violet, Confidence, Market Health)
+// even across slow API proxies or staggered refresh timings.
+// ============================================================================
+
+export interface SharedLiveSignal {
+  timeframe: Timeframe;
+  period: string;
+  shortP: string;
+  bs: SizeSide;
+  confidence: number;
+  color: ColorPrediction;
+  colorSide: 'GREEN' | 'RED';
+  colorConfidence: number;
+  colorPatternLabel: string;
+  colorRecentAcc: number;
+  violet: boolean;
+  violetTier: VioletSniperInfo['tier'];
+  violetScore: number;
+  violetDigit: 0 | 5;
+  violetSummary: string;
+  mainNum: number;
+  oppNum: number;
+  thirdNum: number;
+  engineUsed: ServerEngine;
+  agreementCount: number;
+  s1Side: SizeSide;
+  s2Side: SizeSide;
+  s3Side: SizeSide;
+  isStrongSignal: boolean;
+  marketStatus: MarketHealthStatus;
+  marketScore: number;
+  marketLabel: string;
+  marketReason: string;
+  jackpotFocusActive: boolean;
+  jackpotFocusLabel: string;
+  jackpotFocusReason: string;
+  khataPairKey: string;
+  khataExactSide: SizeSide;
+  khataCircled: boolean;
+  patternCat: string;
+  timestamp: number;
+}
+
+function getLiveSignalSubcollectionName(
+  timeframe: Timeframe
+): 'live_signals_30s' | 'live_signals_1m' {
+  return timeframe === '30S' ? 'live_signals_30s' : 'live_signals_1m';
+}
+
+function parseDocToSharedLiveSignal(
+  docSnap: QueryDocumentSnapshot<DocumentData>
+): SharedLiveSignal | null {
+  const d = docSnap.data();
+  if (typeof d.period !== 'string' || !VALID_PERIOD_REGEX.test(d.period)) return null;
+
+  const tf: Timeframe = d.timeframe === '1M' ? '1M' : '30S';
+  const bs: SizeSide = d.bs === 'BIG' ? 'BIG' : 'SMALL';
+  const color: ColorPrediction =
+    d.color === 'GREEN' ||
+    d.color === 'RED' ||
+    d.color === 'VIOLET+GREEN' ||
+    d.color === 'VIOLET+RED'
+      ? d.color
+      : 'GREEN';
+  const colorSide: 'GREEN' | 'RED' = d.colorSide === 'RED' ? 'RED' : 'GREEN';
+  const violetTier: VioletSniperInfo['tier'] =
+    d.violetTier === 'LOCK' ||
+    d.violetTier === 'SNIPER' ||
+    d.violetTier === 'WATCH' ||
+    d.violetTier === 'NONE'
+      ? d.violetTier
+      : 'NONE';
+  const engineUsed: ServerEngine =
+    d.engineUsed === 'S1' || d.engineUsed === 'S2' || d.engineUsed === 'S3'
+      ? d.engineUsed
+      : 'S1';
+  const marketStatus: MarketHealthStatus =
+    d.marketStatus === 'GOOD' || d.marketStatus === 'CAUTION' || d.marketStatus === 'BAD'
+      ? d.marketStatus
+      : 'CAUTION';
+
+  return {
+    timeframe: tf,
+    period: d.period,
+    shortP: typeof d.shortP === 'string' ? d.shortP : `#${d.period.slice(-5)}`,
+    bs,
+    confidence: typeof d.confidence === 'number' ? clampInt(d.confidence, 0, 100) : 55,
+    color,
+    colorSide,
+    colorConfidence:
+      typeof d.colorConfidence === 'number' ? clampInt(d.colorConfidence, 0, 100) : 55,
+    colorPatternLabel:
+      typeof d.colorPatternLabel === 'string' ? d.colorPatternLabel : 'Color AI',
+    colorRecentAcc:
+      typeof d.colorRecentAcc === 'number' ? clampInt(d.colorRecentAcc, 0, 100) : 50,
+    violet: Boolean(d.violet),
+    violetTier,
+    violetScore: typeof d.violetScore === 'number' ? clampInt(d.violetScore, 0, 100) : 0,
+    violetDigit: d.violetDigit === 5 ? 5 : 0,
+    violetSummary: typeof d.violetSummary === 'string' ? d.violetSummary : '',
+    mainNum: typeof d.mainNum === 'number' ? clampInt(d.mainNum, 0, 9) : 0,
+    oppNum: typeof d.oppNum === 'number' ? clampInt(d.oppNum, 0, 9) : 1,
+    thirdNum: typeof d.thirdNum === 'number' ? clampInt(d.thirdNum, 0, 9) : 2,
+    engineUsed,
+    agreementCount:
+      typeof d.agreementCount === 'number' ? clampInt(d.agreementCount, 0, 3) : 2,
+    s1Side: d.s1Side === 'BIG' ? 'BIG' : 'SMALL',
+    s2Side: d.s2Side === 'BIG' ? 'BIG' : 'SMALL',
+    s3Side: d.s3Side === 'BIG' ? 'BIG' : 'SMALL',
+    isStrongSignal: Boolean(d.isStrongSignal),
+    marketStatus,
+    marketScore: typeof d.marketScore === 'number' ? clampInt(d.marketScore, 0, 100) : 50,
+    marketLabel: typeof d.marketLabel === 'string' ? d.marketLabel : 'Market',
+    marketReason: typeof d.marketReason === 'string' ? d.marketReason : '',
+    jackpotFocusActive: Boolean(d.jackpotFocusActive),
+    jackpotFocusLabel:
+      typeof d.jackpotFocusLabel === 'string' ? d.jackpotFocusLabel : '',
+    jackpotFocusReason:
+      typeof d.jackpotFocusReason === 'string' ? d.jackpotFocusReason : '',
+    khataPairKey: typeof d.khataPairKey === 'string' ? d.khataPairKey : '0/0',
+    khataExactSide: d.khataExactSide === 'BIG' ? 'BIG' : 'SMALL',
+    khataCircled: Boolean(d.khataCircled),
+    patternCat: typeof d.patternCat === 'string' ? d.patternCat : 'Pattern',
+    timestamp: typeof d.timestamp === 'number' ? d.timestamp : Date.now(),
+  };
+}
+
+function buildSharedLiveSignalPayload(
+  uid: string,
+  timeframe: Timeframe,
+  pred: ActivePrediction
+): Record<string, unknown> {
+  const shortP = (pred.shortP || `#${pred.period.slice(-5)}`).slice(0, 16);
+  const color: ColorPrediction =
+    pred.color === 'GREEN' ||
+    pred.color === 'RED' ||
+    pred.color === 'VIOLET+GREEN' ||
+    pred.color === 'VIOLET+RED'
+      ? pred.color
+      : 'GREEN';
+  const colorSide: 'GREEN' | 'RED' = pred.colorEngine.side === 'RED' ? 'RED' : 'GREEN';
+  const violetTier: VioletSniperInfo['tier'] =
+    pred.violetSniper.tier === 'LOCK' ||
+    pred.violetSniper.tier === 'SNIPER' ||
+    pred.violetSniper.tier === 'WATCH'
+      ? pred.violetSniper.tier
+      : 'NONE';
+  const engineUsed: ServerEngine =
+    pred.engineUsed === 'S1' || pred.engineUsed === 'S2' || pred.engineUsed === 'S3'
+      ? pred.engineUsed
+      : 'S1';
+  const marketStatus: MarketHealthStatus =
+    pred.marketHealth.status === 'GOOD' ||
+    pred.marketHealth.status === 'CAUTION' ||
+    pred.marketHealth.status === 'BAD'
+      ? pred.marketHealth.status
+      : 'CAUTION';
+
+  return {
+    workspaceId: GLOBAL_WORKSPACE_ID,
+    visibility: SHARED_VISIBILITY,
+    createdBy: uid,
+    timeframe,
+    period: pred.period.slice(0, 32),
+    shortP: shortP.length >= 2 ? shortP : `#${pred.period.slice(-5)}`,
+    bs: pred.bs === 'BIG' ? 'BIG' : 'SMALL',
+    confidence: clampInt(pred.confidence, 0, 100),
+    color,
+    colorSide,
+    colorConfidence: clampInt(pred.colorEngine.confidence, 0, 100),
+    colorPatternLabel: (pred.colorEngine.patternLabel || 'Color AI').slice(0, 48),
+    colorRecentAcc: clampInt(pred.colorEngine.recentAccuracy, 0, 100),
+    violet: Boolean(pred.violetSniper.active),
+    violetTier,
+    violetScore: clampInt(pred.violetSniper.score, 0, 100),
+    violetDigit: pred.violetSniper.targetDigit === 5 ? 5 : 0,
+    violetSummary: (pred.violetSniper.summary || '').slice(0, 64),
+    mainNum: clampInt(pred.mainNum, 0, 9),
+    oppNum: clampInt(pred.oppNum, 0, 9),
+    thirdNum: clampInt(pred.thirdNum, 0, 9),
+    engineUsed,
+    agreementCount: clampInt(pred.agreementCount, 0, 3),
+    s1Side: pred.fusion.s1Side === 'BIG' ? 'BIG' : 'SMALL',
+    s2Side: pred.fusion.s2Side === 'BIG' ? 'BIG' : 'SMALL',
+    s3Side: pred.fusion.s3Side === 'BIG' ? 'BIG' : 'SMALL',
+    isStrongSignal: Boolean(pred.isStrongSignal),
+    marketStatus,
+    marketScore: clampInt(pred.marketHealth.score, 0, 100),
+    marketLabel: (pred.marketHealth.label || 'Market').slice(0, 32),
+    marketReason: (pred.marketHealth.reason || '').slice(0, 80),
+    jackpotFocusActive: Boolean(pred.jackpotFocus.active),
+    jackpotFocusLabel: (pred.jackpotFocus.label || '').slice(0, 48),
+    jackpotFocusReason: (pred.jackpotFocus.reason || '').slice(0, 120),
+    khataPairKey: (pred.notebook.pairKey || '0/0').slice(0, 8),
+    khataExactSide: pred.notebook.exactSide === 'BIG' ? 'BIG' : 'SMALL',
+    khataCircled: Boolean(pred.notebook.isCircledAnchor),
+    patternCat: (pred.pattern.patCat || 'Pattern').slice(0, 32),
+    timestamp: Math.max(0, Math.floor(Date.now())),
+    createdAt: serverTimestamp(),
+  };
+}
+
+/**
+ * Publishes the canonical Auto-Pilot live prediction for a new period using first-writer-wins
+ * immutable creation. If another device already locked this period, this is a safe no-op.
+ */
+export async function publishSharedLiveSignal(
+  uid: string,
+  timeframe: Timeframe,
+  pred: ActivePrediction,
+  publishedPeriods: Set<string>
+): Promise<boolean> {
+  if (!VALID_ID_REGEX.test(uid) || !VALID_PERIOD_REGEX.test(pred.period)) return false;
+  if (publishedPeriods.has(pred.period)) return false;
+
+  const signalId = makePermanentRecordId(timeframe, pred.period);
+  if (!signalId) return false;
+
+  const subCol = getLiveSignalSubcollectionName(timeframe);
+  const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}/${signalId}`;
+  const docRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol, signalId);
+
+  try {
+    await ensureSharedWorkspace(uid);
+    const existingSnap = await getDoc(docRef);
+    if (existingSnap.exists()) {
+      publishedPeriods.add(pred.period);
+      return false;
+    }
+
+    await setDoc(docRef, buildSharedLiveSignalPayload(uid, timeframe, pred));
+    publishedPeriods.add(pred.period);
+    return true;
+  } catch (error) {
+    // Another device may have won the first-writer race milliseconds earlier — verify cleanly
+    try {
+      const recheck = await getDoc(docRef);
+      if (recheck.exists()) {
+        publishedPeriods.add(pred.period);
+        return false;
+      }
+    } catch {
+      // Fall through to structured error handler
+    }
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+/**
+ * Real-time subscription to the single newest canonical live signal for a timeframe.
+ * Reverse-chronological doc IDs guarantee limit(1) always returns the latest active period
+ * with zero composite index and minimal read cost (1 doc per round).
+ */
+export function subscribeSharedLiveSignal(
+  timeframe: Timeframe,
+  onSignal: (signal: SharedLiveSignal | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const subCol = getLiveSignalSubcollectionName(timeframe);
+  const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}`;
+
+  const q = query(
+    collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
+    where('visibility', '==', SHARED_VISIBILITY),
+    limit(1)
+  );
+
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      if (snapshot.empty) {
+        onSignal(null);
+        return;
+      }
+      const parsed = parseDocToSharedLiveSignal(snapshot.docs[0]);
+      onSignal(parsed);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      }
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+/**
+ * Hydrates a full ActivePrediction locked to the canonical Firestore SharedLiveSignal,
+ * guaranteeing 100% identical BIG/SMALL, Color, 3 Numbers, Violet, Confidence, Market Health,
+ * and Jackpot Focus across every synced device.
+ */
+export function applySharedLiveSignalToPrediction(
+  shared: SharedLiveSignal,
+  basePred: ActivePrediction | null
+): ActivePrediction {
+  const resolvedColorLabel =
+    shared.color === 'VIOLET+GREEN'
+      ? 'Green + Violet'
+      : shared.color === 'VIOLET+RED'
+        ? 'Red + Violet'
+        : shared.color === 'GREEN'
+          ? 'Green'
+          : 'Red';
+
+  const fallbackScores: ActivePrediction['engineScores'] = basePred?.engineScores ?? [
+    {
+      engine: 'S1',
+      name: 'Plabon S1',
+      hits: 0,
+      total: 0,
+      accuracy: 50,
+      recentAccuracy: 50,
+      alignedAccuracy: 50,
+      inverted: false,
+      effectiveSide: shared.s1Side,
+      weight: 1,
+    },
+    {
+      engine: 'S2',
+      name: 'Dragon S2',
+      hits: 0,
+      total: 0,
+      accuracy: 50,
+      recentAccuracy: 50,
+      alignedAccuracy: 50,
+      inverted: false,
+      effectiveSide: shared.s2Side,
+      weight: 1,
+    },
+    {
+      engine: 'S3',
+      name: 'Sniper S3',
+      hits: 0,
+      total: 0,
+      accuracy: 50,
+      recentAccuracy: 50,
+      alignedAccuracy: 50,
+      inverted: false,
+      effectiveSide: shared.s3Side,
+      weight: 1,
+    },
+  ];
+
+  return {
+    period: shared.period,
+    shortP: shared.shortP,
+    bs: shared.bs,
+    shouldSkip: false,
+    skipReason: null,
+    isRecoveryShot: basePred?.isRecoveryShot ?? false,
+    isStrongSignal: shared.isStrongSignal,
+    violetRadar: basePred?.violetRadar ?? {
+      active: false,
+      level: 'NONE',
+      targetDigit: null,
+      label: '',
+      lockedInSlot2: false,
+      violetGap: 0,
+    },
+    violetSniper: {
+      active: shared.violet,
+      tier: shared.violetTier,
+      score: shared.violetScore,
+      targetDigit: shared.violetDigit,
+      altDigit: shared.violetDigit === 0 ? 5 : 0,
+      targetColor: shared.violetDigit === 0 ? 'VIOLET+RED' : 'VIOLET+GREEN',
+      reasons: shared.violetSummary ? shared.violetSummary.split(' · ') : [],
+      summary: shared.violetSummary,
+      violetGap: basePred?.violetSniper.violetGap ?? 0,
+    },
+    marketHealth: {
+      status: shared.marketStatus,
+      score: shared.marketScore,
+      label: shared.marketLabel,
+      reason: shared.marketReason,
+    },
+    jackpotFocus: {
+      active: shared.jackpotFocusActive,
+      label: shared.jackpotFocusLabel,
+      reason: shared.jackpotFocusReason,
+      dominantColor: basePred?.jackpotFocus.dominantColor ?? null,
+      dominancePct: basePred?.jackpotFocus.dominancePct ?? 50,
+    },
+    numberPlayAdvice: basePred?.numberPlayAdvice ?? {
+      action: 'PLAY',
+      label: '★ PLAY NUMBERS',
+      reason: '',
+    },
+    colorEngine: {
+      side: shared.colorSide,
+      confidence: shared.colorConfidence,
+      patternLabel: shared.colorPatternLabel,
+      recentAccuracy: shared.colorRecentAcc,
+      inverted: basePred?.colorEngine.inverted ?? false,
+      streakLength: basePred?.colorEngine.streakLength ?? 1,
+      comboLock: basePred?.colorEngine.comboLock ?? {
+        active: false,
+        label: '',
+        targetDigits: [],
+      },
+    },
+    color: shared.color,
+    colorLabel: resolvedColorLabel,
+    violet: shared.violet,
+    mainNum: shared.mainNum,
+    oppNum: shared.oppNum,
+    thirdNum: shared.thirdNum,
+    confidence: shared.confidence,
+    agreementCount: shared.agreementCount,
+    engineUsed: shared.engineUsed,
+    notebook: {
+      topNum: basePred?.notebook.topNum ?? 0,
+      bottomNum: basePred?.notebook.bottomNum ?? 0,
+      pairKey: shared.khataPairKey,
+      exactLetter: shared.khataExactSide === 'BIG' ? 'B' : 'S',
+      exactSide: shared.khataExactSide,
+      isCircledAnchor: shared.khataCircled,
+    },
+    pattern: {
+      patId: basePred?.pattern.patId ?? 1,
+      patCat: shared.patternCat,
+      matchLength: basePred?.pattern.matchLength ?? 3,
+      predBS: basePred?.pattern.predBS ?? shared.bs,
+      voteRatio: basePred?.pattern.voteRatio ?? 0.65,
+    },
+    engineScores: fallbackScores,
+    fusion: {
+      mode: 'FUSION',
+      khataSide: shared.khataExactSide,
+      s1Side: shared.s1Side,
+      s2Side: shared.s2Side,
+      s3Side: shared.s3Side,
+      patternSide: basePred?.fusion.patternSide ?? shared.bs,
+      bigScore: basePred?.fusion.bigScore ?? (shared.bs === 'BIG' ? 2 : 1),
+      smallScore: basePred?.fusion.smallScore ?? (shared.bs === 'SMALL' ? 2 : 1),
+      marginPct: basePred?.fusion.marginPct ?? 33,
+      analyzedDraws: basePred?.fusion.analyzedDraws ?? 20,
+      panelRoundsUsed: basePred?.fusion.panelRoundsUsed ?? 16,
+    },
+  };
 }

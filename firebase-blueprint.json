@@ -337,6 +337,260 @@
         "timestamp",
         "createdAt"
       ]
+    },
+    "SharedLiveSignal": {
+      "title": "SharedLiveSignal",
+      "description": "Immutable first-writer-wins canonical live Auto-Pilot WinGo prediction for a single active period synced in real time across all verified devices (zero PII).",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "enum": ["global"],
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Shared workspace ID ('global')."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["shared"],
+          "maxLength": 10,
+          "description": "Shared visibility flag enforced by security rules."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the verified user whose device first locked this period's live signal."
+        },
+        "timeframe": {
+          "type": "string",
+          "enum": ["30S", "1M"],
+          "maxLength": 3,
+          "description": "WinGo game timeframe."
+        },
+        "period": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[0-9]+$",
+          "description": "Active WinGo period issue number."
+        },
+        "shortP": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16,
+          "description": "Short display label for the period (e.g. #52001)."
+        },
+        "bs": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Canonical predicted size side."
+        },
+        "confidence": {
+          "type": "integer",
+          "description": "Calibrated size confidence percentage (0-100)."
+        },
+        "color": {
+          "type": "string",
+          "enum": ["GREEN", "RED", "VIOLET+GREEN", "VIOLET+RED"],
+          "maxLength": 12,
+          "description": "Resolved color prediction including Violet attachment."
+        },
+        "colorSide": {
+          "type": "string",
+          "enum": ["GREEN", "RED"],
+          "maxLength": 5,
+          "description": "Primary Red/Green color AI side."
+        },
+        "colorConfidence": {
+          "type": "integer",
+          "description": "Color AI confidence percentage (0-100)."
+        },
+        "colorPatternLabel": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Short Color AI pattern label."
+        },
+        "colorRecentAcc": {
+          "type": "integer",
+          "description": "Color AI 12-draw recent accuracy percentage (0-100)."
+        },
+        "violet": {
+          "type": "boolean",
+          "description": "Whether independent Violet Sniper is active."
+        },
+        "violetTier": {
+          "type": "string",
+          "enum": ["NONE", "WATCH", "SNIPER", "LOCK"],
+          "maxLength": 6,
+          "description": "Violet Sniper activation tier."
+        },
+        "violetScore": {
+          "type": "integer",
+          "description": "Violet Sniper score (0-100)."
+        },
+        "violetDigit": {
+          "type": "integer",
+          "description": "Target Violet digit (0 or 5)."
+        },
+        "violetSummary": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Compact Violet Sniper reason summary."
+        },
+        "mainNum": {
+          "type": "integer",
+          "description": "Primary predicted digit (0-9)."
+        },
+        "oppNum": {
+          "type": "integer",
+          "description": "Secondary same-side predicted digit (0-9)."
+        },
+        "thirdNum": {
+          "type": "integer",
+          "description": "Third same-side predicted digit (0-9)."
+        },
+        "engineUsed": {
+          "type": "string",
+          "enum": ["S1", "S2", "S3"],
+          "maxLength": 2,
+          "description": "Lead engine identifier."
+        },
+        "agreementCount": {
+          "type": "integer",
+          "description": "Number of agreeing sub-engines (0-3)."
+        },
+        "s1Side": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Plabon S1 vote side."
+        },
+        "s2Side": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Dragon S2 vote side."
+        },
+        "s3Side": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Sniper S3 vote side."
+        },
+        "isStrongSignal": {
+          "type": "boolean",
+          "description": "Whether high-conviction strong signal criteria are met."
+        },
+        "marketStatus": {
+          "type": "string",
+          "enum": ["GOOD", "CAUTION", "BAD"],
+          "maxLength": 8,
+          "description": "Market health status."
+        },
+        "marketScore": {
+          "type": "integer",
+          "description": "Market health score (0-100)."
+        },
+        "marketLabel": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Short market health display label."
+        },
+        "marketReason": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Short market health explanation."
+        },
+        "jackpotFocusActive": {
+          "type": "boolean",
+          "description": "Whether Jackpot Focus / Hot Pair indicator is active."
+        },
+        "jackpotFocusLabel": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Jackpot Focus badge label."
+        },
+        "jackpotFocusReason": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Jackpot Focus tooltip explanation."
+        },
+        "khataPairKey": {
+          "type": "string",
+          "maxLength": 8,
+          "description": "Khata matrix pair key (e.g. 6/0)."
+        },
+        "khataExactSide": {
+          "type": "string",
+          "enum": ["BIG", "SMALL"],
+          "maxLength": 5,
+          "description": "Khata matrix lookup side."
+        },
+        "khataCircled": {
+          "type": "boolean",
+          "description": "Whether the Khata pair is a circled anchor."
+        },
+        "patternCat": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Matched pattern category label."
+        },
+        "timestamp": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp when locked."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when persisted to Firestore."
+        }
+      },
+      "required": [
+        "workspaceId",
+        "visibility",
+        "createdBy",
+        "timeframe",
+        "period",
+        "shortP",
+        "bs",
+        "confidence",
+        "color",
+        "colorSide",
+        "colorConfidence",
+        "colorPatternLabel",
+        "colorRecentAcc",
+        "violet",
+        "violetTier",
+        "violetScore",
+        "violetDigit",
+        "violetSummary",
+        "mainNum",
+        "oppNum",
+        "thirdNum",
+        "engineUsed",
+        "agreementCount",
+        "s1Side",
+        "s2Side",
+        "s3Side",
+        "isStrongSignal",
+        "marketStatus",
+        "marketScore",
+        "marketLabel",
+        "marketReason",
+        "jackpotFocusActive",
+        "jackpotFocusLabel",
+        "jackpotFocusReason",
+        "khataPairKey",
+        "khataExactSide",
+        "khataCircled",
+        "patternCat",
+        "timestamp",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -363,6 +617,14 @@
     "/shared_workspaces/{workspaceId}/history_1m/{recordId}": {
       "schema": { "$ref": "#/entities/SharedPermanentHistoryRecord" },
       "description": "Unified shared append-only permanent WinGo 1M prediction history synced across all verified Google accounts."
+    },
+    "/shared_workspaces/{workspaceId}/live_signals_30s/{signalId}": {
+      "schema": { "$ref": "#/entities/SharedLiveSignal" },
+      "description": "Unified shared append-only first-writer-wins canonical live WinGo 30S predictions synced in real time across all verified devices."
+    },
+    "/shared_workspaces/{workspaceId}/live_signals_1m/{signalId}": {
+      "schema": { "$ref": "#/entities/SharedLiveSignal" },
+      "description": "Unified shared append-only first-writer-wins canonical live WinGo 1M predictions synced in real time across all verified devices."
     }
   }
 }
