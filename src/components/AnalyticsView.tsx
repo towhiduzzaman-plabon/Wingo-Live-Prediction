@@ -1,5 +1,29 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Clock, Cloud, Layers, RefreshCw, TrendingUp } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  Clock,
+  Cloud,
+  Layers,
+  Palette,
+  RefreshCw,
+  TrendingUp,
+} from 'lucide-react';
+import {
+  Area,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  LabelList,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import type { PredictionRecord, Timeframe } from '../types/signal';
 import { formatBdt } from '../lib/predictionEngine';
 import { fetchAllPermanentHistoryForExport } from '../lib/historyCloudStore';
@@ -79,6 +103,154 @@ function formatHourRange(hour: number): string {
   return `${pad(hour)}:00–${pad(next)}:00`;
 }
 
+interface PnlChartPoint {
+  index: number;
+  periodLabel: string;
+  cumulativePnL: number;
+  rollingWinRate: number;
+  rollingWindowSize: number;
+  delta: number;
+  stepLabel: string;
+  outcomeLabel: string;
+  isWin: boolean;
+  isJackpot: boolean;
+}
+
+interface PnlTooltipProps {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: PnlChartPoint }>;
+}
+
+function PnlChartTooltip({ active, payload }: PnlTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  const point = payload[0]?.payload;
+  if (!point) return null;
+
+  const outcomeTone = point.isJackpot
+    ? 'text-amber-600 dark:text-amber-400'
+    : point.isWin
+      ? 'text-emerald-600 dark:text-emerald-400'
+      : 'text-rose-600 dark:text-rose-400';
+
+  return (
+    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#0B0F19]/95 px-3 py-2 shadow-md font-mono text-xs tabular-nums space-y-1">
+      <div className="flex items-center justify-between gap-4">
+        <span className="font-bold text-slate-900 dark:text-white">{point.periodLabel}</span>
+        <span className={`font-semibold ${outcomeTone}`}>
+          {point.outcomeLabel} · {point.stepLabel}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px]">
+        <span className="text-slate-500 dark:text-slate-400">Round</span>
+        <span
+          className={
+            point.delta >= 0
+              ? 'font-semibold text-emerald-700 dark:text-emerald-400'
+              : 'font-semibold text-rose-700 dark:text-rose-400'
+          }
+        >
+          {point.delta >= 0 ? '+' : ''}
+          {formatBdt(point.delta)}৳
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px] pt-0.5 border-t border-slate-200/80 dark:border-slate-800">
+        <span className="text-slate-500 dark:text-slate-400">Cumulative P&amp;L</span>
+        <span
+          className={
+            point.cumulativePnL >= 0
+              ? 'font-bold text-emerald-700 dark:text-emerald-400'
+              : 'font-bold text-rose-700 dark:text-rose-400'
+          }
+        >
+          {point.cumulativePnL >= 0 ? '+' : ''}
+          {formatBdt(point.cumulativePnL)}৳
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px]">
+        <span className="text-slate-500 dark:text-slate-400">
+          Rolling WR ({point.rollingWindowSize}r)
+        </span>
+        <span className="font-bold text-amber-600 dark:text-amber-400">
+          {point.rollingWinRate}%
+        </span>
+      </div>
+    </div>
+  );
+}
+
+interface ColorDistributionItem {
+  key: 'RED' | 'GREEN' | 'VIOLET';
+  label: string;
+  fill: string;
+  dotClass: string;
+  textClass: string;
+  wins: number;
+  losses: number;
+  total: number;
+  sharePct: number;
+  winRate: number;
+  winRateLabel: string;
+  colorHits: number;
+  colorTotal: number;
+  colorMatchRate: number;
+  jackpots: number;
+  pnl: number;
+}
+
+interface ColorBarTooltipProps {
+  active?: boolean;
+  payload?: ReadonlyArray<{ payload?: ColorDistributionItem }>;
+}
+
+function ColorBarTooltip({ active, payload }: ColorBarTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+
+  return (
+    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#0B0F19]/95 px-3 py-2 shadow-md font-mono text-xs tabular-nums space-y-1">
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+          <span className={`inline-block h-2 w-2 rounded-full ${item.dotClass}`} aria-hidden="true" />
+          <span>{item.label} Signals</span>
+        </span>
+        <span className={`font-bold ${item.textClass}`}>
+          {item.total > 0 ? `${item.winRate}%` : '--'}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px]">
+        <span className="text-slate-500 dark:text-slate-400">Record</span>
+        <span className="text-slate-800 dark:text-slate-200">
+          {item.wins}W / {item.losses}L ({item.total}r)
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px]">
+        <span className="text-slate-500 dark:text-slate-400">Color Match</span>
+        <span className="text-slate-800 dark:text-slate-200">
+          {item.colorTotal > 0 ? `${item.colorMatchRate}% (${item.colorHits}/${item.colorTotal})` : '--'}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px]">
+        <span className="text-slate-500 dark:text-slate-400">Jackpots</span>
+        <span className="text-amber-600 dark:text-amber-400 font-semibold">{item.jackpots} JP</span>
+      </div>
+      <div className="flex items-center justify-between gap-4 text-[11px] pt-0.5 border-t border-slate-200/80 dark:border-slate-800">
+        <span className="text-slate-500 dark:text-slate-400">Net P&amp;L</span>
+        <span
+          className={
+            item.pnl >= 0
+              ? 'font-bold text-emerald-700 dark:text-emerald-400'
+              : 'font-bold text-rose-700 dark:text-rose-400'
+          }
+        >
+          {item.pnl >= 0 ? '+' : ''}
+          {formatBdt(item.pnl)}৳
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function AnalyticsView({
   activeTimeframe,
   localRecords,
@@ -86,6 +258,7 @@ export function AnalyticsView({
   cloudConnected,
   onConnectCloud,
 }: AnalyticsViewProps) {
+  const chartGradId = useId().replace(/:/g, '');
   const [scope, setScope] = useState<ScopeFilter>('ALL');
   const [loading, setLoading] = useState(false);
   const [loadedFromCloud, setLoadedFromCloud] = useState(false);
@@ -136,6 +309,226 @@ export function AnalyticsView({
   const overall = useMemo(() => summarizeDataset(scopedRows), [scopedRows]);
   const summary30s = useMemo(() => summarizeDataset(effective30s), [effective30s]);
   const summary1m = useMemo(() => summarizeDataset(effective1m), [effective1m]);
+
+  // Last 50 Evaluated Periods: Cumulative P&L + 10-Period Rolling Win Rate
+  const pnlChart = useMemo(() => {
+    const evaluated = scopedRows.filter(
+      (r) => r.status !== 'WAIT' && r.status !== 'SKIP' && !r.isSkipped
+    );
+
+    const sortedAsc = [...evaluated].sort((a, b) => {
+      const timeDiff = (a.timestamp || 0) - (b.timestamp || 0);
+      if (timeDiff !== 0) return timeDiff;
+      return a.period.localeCompare(b.period);
+    });
+
+    const startIdx = Math.max(0, sortedAsc.length - 50);
+    const recent50 = sortedAsc.slice(startIdx);
+    const ROLLING_WINDOW = 10;
+
+    let running = 0;
+    let wins = 0;
+    let losses = 0;
+    let peak = Number.NEGATIVE_INFINITY;
+    let low = Number.POSITIVE_INFINITY;
+
+    const points: PnlChartPoint[] = recent50.map((r, idx) => {
+      const delta = Number.isFinite(r.pnlDelta) ? Math.round(r.pnlDelta * 100) / 100 : 0;
+      running = Math.round((running + delta) * 100) / 100;
+      if (running > peak) peak = running;
+      if (running < low) low = running;
+
+      const isWin = r.status === 'WIN' || r.status === 'WIN_JACK';
+      const isJackpot = Boolean(r.isJackpot || r.status === 'WIN_JACK' || r.status === 'LOSS_JACK');
+      if (isWin) wins += 1;
+      else losses += 1;
+
+      const globalIdx = startIdx + idx;
+      const winStart = Math.max(0, globalIdx - (ROLLING_WINDOW - 1));
+      let windowWins = 0;
+      const windowSize = globalIdx - winStart + 1;
+      for (let j = winStart; j <= globalIdx; j++) {
+        const st = sortedAsc[j].status;
+        if (st === 'WIN' || st === 'WIN_JACK') windowWins += 1;
+      }
+      const rollingWinRate = Math.round((windowWins / windowSize) * 100);
+
+      const outcomeLabel =
+        r.status === 'WIN_JACK'
+          ? 'Jackpot Win'
+          : r.status === 'WIN'
+            ? 'Win'
+            : r.status === 'LOSS_JACK'
+              ? 'Jackpot Hit'
+              : 'Loss';
+
+      return {
+        index: idx + 1,
+        periodLabel: r.shortP ? `#${r.shortP}` : `#${r.period.slice(-5)}`,
+        cumulativePnL: running,
+        rollingWinRate,
+        rollingWindowSize: windowSize,
+        delta,
+        stepLabel: `S${Math.max(1, r.stepNum ?? 1)}`,
+        outcomeLabel,
+        isWin,
+        isJackpot,
+      };
+    });
+
+    const maxPnl = points.length > 0 ? peak : 0;
+    const minPnl = points.length > 0 ? low : 0;
+    let zeroOffset = 0.5;
+    if (maxPnl <= 0) {
+      zeroOffset = 0;
+    } else if (minPnl >= 0) {
+      zeroOffset = 1;
+    } else {
+      zeroOffset = maxPnl / (maxPnl - minPnl);
+    }
+
+    const latestRollingWR =
+      points.length > 0 ? points[points.length - 1].rollingWinRate : 0;
+
+    return {
+      points,
+      count: points.length,
+      netPnL: running,
+      peak: maxPnl,
+      low: minPnl,
+      zeroOffset,
+      latestRollingWR,
+      wins,
+      losses,
+    };
+  }, [scopedRows]);
+
+  // WinGo Color Distribution (Red, Green, Violet) Win Rate Breakdown
+  const colorDistribution = useMemo(() => {
+    const buckets: Record<
+      'RED' | 'GREEN' | 'VIOLET',
+      {
+        key: 'RED' | 'GREEN' | 'VIOLET';
+        label: string;
+        fill: string;
+        dotClass: string;
+        textClass: string;
+        wins: number;
+        losses: number;
+        colorHits: number;
+        colorTotal: number;
+        jackpots: number;
+        pnl: number;
+      }
+    > = {
+      RED: {
+        key: 'RED',
+        label: 'Red',
+        fill: '#f43f5e',
+        dotClass: 'bg-rose-500',
+        textClass: 'text-rose-600 dark:text-rose-400',
+        wins: 0,
+        losses: 0,
+        colorHits: 0,
+        colorTotal: 0,
+        jackpots: 0,
+        pnl: 0,
+      },
+      GREEN: {
+        key: 'GREEN',
+        label: 'Green',
+        fill: '#10b981',
+        dotClass: 'bg-emerald-500',
+        textClass: 'text-emerald-600 dark:text-emerald-400',
+        wins: 0,
+        losses: 0,
+        colorHits: 0,
+        colorTotal: 0,
+        jackpots: 0,
+        pnl: 0,
+      },
+      VIOLET: {
+        key: 'VIOLET',
+        label: 'Violet',
+        fill: '#8b5cf6',
+        dotClass: 'bg-violet-500',
+        textClass: 'text-violet-600 dark:text-violet-400',
+        wins: 0,
+        losses: 0,
+        colorHits: 0,
+        colorTotal: 0,
+        jackpots: 0,
+        pnl: 0,
+      },
+    };
+
+    let totalEvaluated = 0;
+
+    for (const r of scopedRows) {
+      if (r.status === 'WAIT' || r.status === 'SKIP' || r.isSkipped) continue;
+      totalEvaluated += 1;
+
+      const isVioletSignal =
+        Boolean(r.violet) || r.color === 'VIOLET+GREEN' || r.color === 'VIOLET+RED';
+      const bucketKey: 'RED' | 'GREEN' | 'VIOLET' = isVioletSignal
+        ? 'VIOLET'
+        : r.color === 'GREEN'
+          ? 'GREEN'
+          : 'RED';
+
+      const b = buckets[bucketKey];
+      if (r.status === 'WIN' || r.status === 'WIN_JACK') b.wins += 1;
+      else if (r.status === 'LOSS' || r.status === 'LOSS_JACK') b.losses += 1;
+
+      if (r.isJackpot || r.status === 'WIN_JACK' || r.status === 'LOSS_JACK') {
+        b.jackpots += 1;
+      }
+
+      if (r.drawNum !== null) {
+        b.colorTotal += 1;
+        if (bucketKey === 'VIOLET') {
+          if (r.drawNum === 0 || r.drawNum === 5) b.colorHits += 1;
+        } else if (bucketKey === 'GREEN') {
+          if (r.drawNum % 2 === 1) b.colorHits += 1;
+        } else {
+          if (r.drawNum % 2 === 0) b.colorHits += 1;
+        }
+      }
+
+      b.pnl += Number.isFinite(r.pnlDelta) ? r.pnlDelta : 0;
+    }
+
+    const items: ColorDistributionItem[] = (['RED', 'GREEN', 'VIOLET'] as const).map((k) => {
+      const b = buckets[k];
+      const total = b.wins + b.losses;
+      const winRate = total > 0 ? Math.round((b.wins / total) * 100) : 0;
+      const colorMatchRate =
+        b.colorTotal > 0 ? Math.round((b.colorHits / b.colorTotal) * 100) : 0;
+      const sharePct = totalEvaluated > 0 ? Math.round((total / totalEvaluated) * 100) : 0;
+
+      return {
+        ...b,
+        total,
+        sharePct,
+        winRate,
+        winRateLabel: total > 0 ? `${winRate}%` : '--',
+        colorMatchRate,
+        pnl: Math.round(b.pnl * 100) / 100,
+      };
+    });
+
+    const populated = items.filter((item) => item.total > 0);
+    const qualified = populated.filter((item) => item.total >= 3);
+    const pool = qualified.length > 0 ? qualified : populated;
+    const bestColor =
+      pool.length > 0
+        ? [...pool].sort(
+            (a, b) => b.winRate - a.winRate || b.total - a.total || b.pnl - a.pnl
+          )[0]
+        : null;
+
+    return { items, bestColor, totalEvaluated };
+  }, [scopedRows]);
 
   // 24-Hour Best Trading Time Breakdown
   const hourlyStats = useMemo(() => {
@@ -424,6 +817,334 @@ export function AnalyticsView({
         </section>
       ) : (
         <>
+          {/* Dual-Line Cumulative P&L + Rolling Win Rate Chart (Last 50 Periods) */}
+          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2.5">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span>Session P&amp;L &amp; Rolling Win Rate (Last 50 Periods)</span>
+                </h3>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+                    <span className="inline-block h-2 w-2 -ml-1 rounded-full bg-rose-500" aria-hidden="true" />
+                    <span>Cumulative P&amp;L Zones (+/-)</span>
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block h-0.5 w-3 bg-amber-500" aria-hidden="true" />
+                    <span>10-Round Rolling Win Rate</span>
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="font-mono tabular-nums">
+                    {pnlChart.count} {pnlChart.count === 1 ? 'period' : 'periods'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums">
+                <span
+                  className={`font-bold ${
+                    pnlChart.netPnL >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }`}
+                >
+                  Net {pnlChart.netPnL >= 0 ? '+' : ''}
+                  {formatBdt(pnlChart.netPnL)}৳
+                </span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  Roll WR{' '}
+                  <strong className="text-amber-600 dark:text-amber-400">
+                    {pnlChart.latestRollingWR}%
+                  </strong>
+                </span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  Peak{' '}
+                  <strong className="text-emerald-700 dark:text-emerald-400">
+                    {pnlChart.peak >= 0 ? '+' : ''}
+                    {formatBdt(pnlChart.peak)}৳
+                  </strong>
+                </span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  Low{' '}
+                  <strong className="text-rose-700 dark:text-rose-400">
+                    {pnlChart.low >= 0 ? '+' : ''}
+                    {formatBdt(pnlChart.low)}৳
+                  </strong>
+                </span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {pnlChart.wins}W / {pnlChart.losses}L
+                </span>
+              </div>
+            </div>
+
+            {pnlChart.points.length < 2 ? (
+              <div className="h-52 sm:h-56 flex items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+                At least 2 evaluated periods are required to plot the P&amp;L and rolling Win Rate trend.
+              </div>
+            ) : (
+              <div className="h-52 sm:h-56 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={pnlChart.points}
+                    margin={{ top: 8, right: 4, left: -8, bottom: 0 }}
+                  >
+                    <defs>
+                      <linearGradient id={`pnlFill-${chartGradId}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset={0} stopColor="#10b981" stopOpacity={0.32} />
+                        <stop offset={pnlChart.zeroOffset} stopColor="#10b981" stopOpacity={0.04} />
+                        <stop offset={pnlChart.zeroOffset} stopColor="#f43f5e" stopOpacity={0.05} />
+                        <stop offset={1} stopColor="#f43f5e" stopOpacity={0.32} />
+                      </linearGradient>
+                      <linearGradient id={`pnlStroke-${chartGradId}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset={0} stopColor="#10b981" stopOpacity={1} />
+                        <stop offset={pnlChart.zeroOffset} stopColor="#10b981" stopOpacity={1} />
+                        <stop offset={pnlChart.zeroOffset} stopColor="#f43f5e" stopOpacity={1} />
+                        <stop offset={1} stopColor="#f43f5e" stopOpacity={1} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#94a3b8"
+                      strokeOpacity={0.18}
+                    />
+                    <XAxis
+                      dataKey="periodLabel"
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={false}
+                      minTickGap={28}
+                    />
+                    <YAxis
+                      yAxisId="pnl"
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={false}
+                      width={56}
+                      tickFormatter={(val: number) => `${val > 0 ? '+' : ''}${val}৳`}
+                    />
+                    <YAxis
+                      yAxisId="winRate"
+                      orientation="right"
+                      domain={[0, 100]}
+                      ticks={[0, 50, 100]}
+                      tick={{ fontSize: 10, fill: '#d97706' }}
+                      tickLine={false}
+                      axisLine={false}
+                      width={38}
+                      tickFormatter={(val: number) => `${val}%`}
+                    />
+                    <ReferenceLine
+                      yAxisId="pnl"
+                      y={0}
+                      stroke="#64748b"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.7}
+                    />
+                    <Tooltip
+                      cursor={{ stroke: '#94a3b8', strokeWidth: 1, strokeDasharray: '3 3' }}
+                      content={(props) => (
+                        <PnlChartTooltip
+                          active={props.active}
+                          payload={
+                            props.payload as
+                              | ReadonlyArray<{ payload?: PnlChartPoint }>
+                              | undefined
+                          }
+                        />
+                      )}
+                    />
+                    <Area
+                      yAxisId="pnl"
+                      type="monotone"
+                      dataKey="cumulativePnL"
+                      baseValue={0}
+                      stroke={`url(#pnlStroke-${chartGradId})`}
+                      strokeWidth={2}
+                      fill={`url(#pnlFill-${chartGradId})`}
+                      fillOpacity={1}
+                      dot={false}
+                      activeDot={{
+                        r: 4.5,
+                        strokeWidth: 2,
+                        stroke: '#ffffff',
+                        fill: pnlChart.netPnL >= 0 ? '#10b981' : '#f43f5e',
+                      }}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      yAxisId="winRate"
+                      type="monotone"
+                      dataKey="rollingWinRate"
+                      stroke="#f59e0b"
+                      strokeWidth={1.75}
+                      strokeDasharray="4 2"
+                      dot={false}
+                      activeDot={{
+                        r: 4,
+                        strokeWidth: 2,
+                        stroke: '#ffffff',
+                        fill: '#f59e0b',
+                      }}
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </section>
+
+          {/* Wingo Color Signal Accuracy Distribution Bar Chart */}
+          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                  <Palette className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span>Signal Accuracy by Wingo Color</span>
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Win rate distribution across Red, Green, and Violet signals with a 50% accuracy benchmark
+                </p>
+              </div>
+
+              {colorDistribution.bestColor && (
+                <div className="font-mono text-xs tabular-nums flex items-center gap-2">
+                  <span className="text-slate-500 dark:text-slate-400">Best Signal Color:</span>
+                  <span className={`font-bold ${colorDistribution.bestColor.textClass}`}>
+                    {colorDistribution.bestColor.label} ({colorDistribution.bestColor.winRate}%)
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+              <div className="lg:col-span-7 h-52 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={colorDistribution.items}
+                    margin={{ top: 22, right: 12, left: -12, bottom: 0 }}
+                    barCategoryGap="28%"
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      vertical={false}
+                      stroke="#94a3b8"
+                      strokeOpacity={0.18}
+                    />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fontSize: 11, fill: '#64748b', fontWeight: 600 }}
+                      tickLine={false}
+                      axisLine={false}
+                    />
+                    <YAxis
+                      domain={[0, 100]}
+                      ticks={[0, 25, 50, 75, 100]}
+                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tickLine={false}
+                      axisLine={false}
+                      width={44}
+                      tickFormatter={(val: number) => `${val}%`}
+                    />
+                    <ReferenceLine
+                      y={50}
+                      stroke="#64748b"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.6}
+                    />
+                    <Tooltip
+                      cursor={{ fill: '#94a3b8', fillOpacity: 0.08 }}
+                      content={(props) => (
+                        <ColorBarTooltip
+                          active={props.active}
+                          payload={
+                            props.payload as
+                              | ReadonlyArray<{ payload?: ColorDistributionItem }>
+                              | undefined
+                          }
+                        />
+                      )}
+                    />
+                    <Bar
+                      dataKey="winRate"
+                      radius={[6, 6, 0, 0]}
+                      maxBarSize={56}
+                      isAnimationActive={false}
+                    >
+                      {colorDistribution.items.map((entry) => (
+                        <Cell
+                          key={entry.key}
+                          fill={entry.fill}
+                          fillOpacity={entry.total > 0 ? 0.9 : 0.22}
+                        />
+                      ))}
+                      <LabelList
+                        dataKey="winRateLabel"
+                        position="top"
+                        fill="#64748b"
+                        fontSize={11}
+                        fontWeight={700}
+                      />
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="lg:col-span-5 divide-y divide-slate-200 dark:divide-slate-800 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-4">
+                {colorDistribution.items.map((item) => (
+                  <div
+                    key={item.key}
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`inline-block h-2.5 w-2.5 rounded-full shrink-0 ${item.dotClass}`}
+                          aria-hidden="true"
+                        />
+                        <span className="font-display text-xs font-bold text-slate-900 dark:text-white">
+                          {item.label}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {item.sharePct}% vol
+                        </span>
+                      </div>
+                      <p className="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        {item.wins}W / {item.losses}L · Color {item.colorTotal > 0 ? `${item.colorMatchRate}%` : '--'} ·{' '}
+                        <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                          {item.jackpots} JP
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="text-right font-mono tabular-nums shrink-0">
+                      <p className={`text-sm font-bold ${item.textClass}`}>
+                        {item.total > 0 ? `${item.winRate}%` : '--'}
+                      </p>
+                      <p
+                        className={`text-[11px] font-semibold ${
+                          item.pnl >= 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {item.pnl >= 0 ? '+' : ''}
+                        {formatBdt(item.pnl)}৳
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
           {/* 30s vs 1m Head-to-Head + Step Recovery Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* 30s vs 1m Head-to-Head */}
