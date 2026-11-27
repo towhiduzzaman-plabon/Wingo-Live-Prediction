@@ -1203,15 +1203,40 @@ function generatePredictionCore(
 
     const primary = scored[0].n;
     let secondary = scored[1]?.n ?? primary;
-    let tertiary = scored[2]?.n ?? secondary;
 
     // ONLY during an active matching-side Violet Surge/Chain (2+ in last 5 draws), lock matching Violet into Slot #2
     if (shouldSurgeLock && primary !== sideVioletDigit) {
-      if (secondary !== sideVioletDigit) {
-        tertiary = secondary;
-      }
       secondary = sideVioletDigit;
     }
+
+    // Slot #3 (Option 1 — Overdue / Cold Rebound + Color Balance):
+    // Main (#1) & 2nd (#2) stay 100% on the untouched Hot+Markov formula.
+    // 3rd (#3) selects the most overdue digit from the remaining 3 same-side digits,
+    // prioritizing opposite Red/Green color when #1 & #2 share the same color so all 3 never clump.
+    const remainingPool = pool.filter((n) => n !== primary && n !== secondary);
+    const primaryIsGreen = primary % 2 === 1;
+    const secondaryIsGreen = secondary % 2 === 1;
+    const sameColorPair = primaryIsGreen === secondaryIsGreen;
+
+    const tertiary =
+      remainingPool
+        .map((n) => {
+          const rawIdx = nums.indexOf(n);
+          const gap = rawIdx === -1 ? Math.min(nums.length, 40) : Math.min(rawIdx, 40);
+          const freq20 = last20.filter((x) => x === n).length;
+          const isOppositeColor = sameColorPair && (n % 2 === 1) !== primaryIsGreen;
+
+          let reboundScore = 0;
+          reboundScore += gap * 2.5;
+          reboundScore += Math.max(0, 6 - freq20) * 2.0;
+          if (isOppositeColor) reboundScore += 10.0;
+          reboundScore += Math.min(4.0, singleFollowers[n] * 1.0);
+
+          return { n, reboundScore, gap };
+        })
+        .sort((a, b) => b.reboundScore - a.reboundScore || b.gap - a.gap)[0]?.n ??
+      scored[2]?.n ??
+      secondary;
 
     const pHits = scored.find((d) => d.n === primary)?.freq20 ?? 0;
     const sHits = scored.find((d) => d.n === secondary)?.freq20 ?? 0;
