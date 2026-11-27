@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
+  Calendar,
+  CheckCircle2,
   Clock,
   Cloud,
   Layers,
   Palette,
   RefreshCw,
+  ShieldAlert,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -27,6 +31,10 @@ import {
 import type { LotteryDrawItem, PredictionRecord, Timeframe } from '../types/signal';
 import { formatBdt } from '../lib/predictionEngine';
 import { fetchAllPermanentHistoryForExport } from '../lib/historyCloudStore';
+import {
+  analyzeMarketTimeIntelligence,
+  type MarketSlotStatus,
+} from '../lib/marketTimeAnalyzer';
 import { PatternRoadmap } from './PatternRoadmap';
 
 interface AnalyticsViewProps {
@@ -99,10 +107,13 @@ function summarizeDataset(rows: PredictionRecord[]): TimeframeSummary {
   };
 }
 
-function formatHourRange(hour: number): string {
-  const pad = (h: number) => String(h).padStart(2, '0');
-  const next = (hour + 1) % 24;
-  return `${pad(hour)}:00–${pad(next)}:00`;
+function getSlotTag(status: MarketSlotStatus, total: number, minSample: number): string {
+  if (status === 'GOLDEN') return 'BEST';
+  if (status === 'GOOD') return 'GOOD';
+  if (status === 'AVOID') return 'AVOID';
+  if (status === 'NEUTRAL') return 'MIXED';
+  if (status === 'COLLECTING') return `${total}/${minSample}`;
+  return '--';
 }
 
 interface PnlChartPoint {
@@ -267,6 +278,12 @@ export function AnalyticsView({
   const [loadedFromCloud, setLoadedFromCloud] = useState(false);
   const [records30s, setRecords30s] = useState<PredictionRecord[]>([]);
   const [records1m, setRecords1m] = useState<PredictionRecord[]>([]);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const loadCloudDatasets = useCallback(async () => {
     if (!cloudConnected || !cloudUid) {
@@ -533,54 +550,11 @@ export function AnalyticsView({
     return { items, bestColor, totalEvaluated };
   }, [scopedRows]);
 
-  // 24-Hour Best Trading Time Breakdown
-  const hourlyStats = useMemo(() => {
-    const buckets = Array.from({ length: 24 }, (_, hour) => ({
-      hour,
-      wins: 0,
-      losses: 0,
-      jackpots: 0,
-      pnl: 0,
-    }));
-
-    for (const r of scopedRows) {
-      if (r.status === 'WAIT' || r.status === 'SKIP' || r.isSkipped) continue;
-      if (!r.timestamp) continue;
-      const hr = new Date(r.timestamp).getHours();
-      if (hr < 0 || hr > 23) continue;
-      const b = buckets[hr];
-      if (r.status === 'WIN' || r.status === 'WIN_JACK') b.wins += 1;
-      else if (r.status === 'LOSS' || r.status === 'LOSS_JACK') b.losses += 1;
-      if (r.isJackpot || r.status === 'WIN_JACK' || r.status === 'LOSS_JACK') b.jackpots += 1;
-      b.pnl += r.pnlDelta;
-    }
-
-    return buckets.map((b) => {
-      const total = b.wins + b.losses;
-      return {
-        ...b,
-        total,
-        winRate: total > 0 ? Math.round((b.wins / total) * 100) : 0,
-        pnl: Math.round(b.pnl * 100) / 100,
-      };
-    });
-  }, [scopedRows]);
-
-  const topHours = useMemo(() => {
-    const qualified = hourlyStats.filter((h) => h.total >= 5);
-    const pool = qualified.length >= 3 ? qualified : hourlyStats.filter((h) => h.total > 0);
-    return [...pool]
-      .sort((a, b) => b.winRate - a.winRate || b.total - a.total)
-      .slice(0, 3);
-  }, [hourlyStats]);
-
-  const avoidHours = useMemo(() => {
-    const qualified = hourlyStats.filter((h) => h.total >= 5);
-    const pool = qualified.length >= 3 ? qualified : hourlyStats.filter((h) => h.total > 0);
-    return [...pool]
-      .sort((a, b) => a.winRate - b.winRate || b.total - a.total)
-      .slice(0, 3);
-  }, [hourlyStats]);
+  // Complete BD-Time (UTC+6) 24h, Weekday, Month-Cycle & Bad-Market Start-Date Intelligence
+  const timeIntel = useMemo(
+    () => analyzeMarketTimeIntelligence(scopedRows, nowMs),
+    [scopedRows, nowMs]
+  );
 
   // Step S1-S6+ Recovery Breakdown
   const stepStats = useMemo(() => {
@@ -613,44 +587,11 @@ export function AnalyticsView({
       .filter((s) => s.total > 0 || s.step <= 6);
   }, [scopedRows]);
 
-  // Daily Performance (last 10 active days)
-  const dailyStats = useMemo(() => {
-    const byDay = new Map<
-      string,
-      { dateKey: string; wins: number; losses: number; jackpots: number; pnl: number }
-    >();
-
-    for (const r of scopedRows) {
-      if (r.status === 'WAIT' || r.status === 'SKIP' || r.isSkipped || !r.timestamp) continue;
-      const d = new Date(r.timestamp);
-      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const existing = byDay.get(dateKey) ?? {
-        dateKey,
-        wins: 0,
-        losses: 0,
-        jackpots: 0,
-        pnl: 0,
-      };
-      if (r.status === 'WIN' || r.status === 'WIN_JACK') existing.wins += 1;
-      else if (r.status === 'LOSS' || r.status === 'LOSS_JACK') existing.losses += 1;
-      if (r.isJackpot || r.status === 'WIN_JACK' || r.status === 'LOSS_JACK') existing.jackpots += 1;
-      existing.pnl += r.pnlDelta;
-      byDay.set(dateKey, existing);
-    }
-
-    return Array.from(byDay.values())
-      .sort((a, b) => b.dateKey.localeCompare(a.dateKey))
-      .slice(0, 10)
-      .map((d) => {
-        const total = d.wins + d.losses;
-        return {
-          ...d,
-          total,
-          winRate: total > 0 ? Math.round((d.wins / total) * 100) : 0,
-          pnl: Math.round(d.pnl * 100) / 100,
-        };
-      });
-  }, [scopedRows]);
+  // Daily Performance (last 14 active BD calendar days)
+  const dailyStats = useMemo(
+    () => timeIntel.dailyTimeline.slice(0, 14),
+    [timeIntel.dailyTimeline]
+  );
 
   const maxAbsDailyPnL = useMemo(
     () => Math.max(100, ...dailyStats.map((d) => Math.abs(d.pnl))),
@@ -807,6 +748,436 @@ export function AnalyticsView({
           </div>
         )}
       </section>
+
+      {/* At-a-Glance Market Time, Day & Bad-Date Radar (BD Time UTC+6) */}
+      {!loading && (
+        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-4">
+          {/* Top Live Right-Now Play/Avoid Verdict Banner */}
+          <div
+            className={`rounded-xl border p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+              timeIntel.currentVerdict.action === 'PLAY'
+                ? 'border-emerald-500/40 bg-emerald-500/10'
+                : timeIntel.currentVerdict.action === 'AVOID'
+                  ? 'border-rose-500/45 bg-rose-500/10'
+                  : 'border-amber-500/35 bg-amber-500/10'
+            }`}
+          >
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                {timeIntel.currentVerdict.action === 'PLAY' ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                ) : timeIntel.currentVerdict.action === 'AVOID' ? (
+                  <ShieldAlert className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                )}
+                <span
+                  className={`font-display text-sm sm:text-base font-extrabold tracking-tight ${
+                    timeIntel.currentVerdict.action === 'PLAY'
+                      ? 'text-emerald-800 dark:text-emerald-300'
+                      : timeIntel.currentVerdict.action === 'AVOID'
+                        ? 'text-rose-800 dark:text-rose-300'
+                        : 'text-amber-800 dark:text-amber-300'
+                  }`}
+                >
+                  {timeIntel.currentVerdict.headline}
+                </span>
+                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-white/75 dark:bg-[#0B0F19]/80 text-slate-700 dark:text-slate-200 tabular-nums">
+                  NOW · {timeIntel.currentVerdict.currentHourBucket.label12h} BD ({timeIntel.nowBd.weekdayShort}, {timeIntel.nowBd.shortDate})
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 dark:text-slate-300">
+                {timeIntel.currentVerdict.detail}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums shrink-0">
+              {timeIntel.currentVerdict.nextGoodHour && (
+                <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">Next Best Hour</p>
+                  <p className="font-bold text-emerald-700 dark:text-emerald-400">
+                    {timeIntel.currentVerdict.nextGoodHour.label12h} BD ({timeIntel.currentVerdict.nextGoodHour.winRate}%)
+                  </p>
+                </div>
+              )}
+              <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">Bad Market Status</p>
+                {timeIntel.ongoingBadWave ? (
+                  <p className="font-bold text-rose-700 dark:text-rose-400">
+                    From {timeIntel.ongoingBadWave.startShortDate} ({timeIntel.ongoingBadWave.daysCount}d)
+                  </p>
+                ) : timeIntel.goodStreakDays > 0 && timeIntel.goodStreakSince ? (
+                  <p className="font-bold text-emerald-700 dark:text-emerald-400">
+                    Clean since {timeIntel.goodStreakSince} ({timeIntel.goodStreakDays}d)
+                  </p>
+                ) : (
+                  <p className="font-bold text-slate-600 dark:text-slate-300">No Active Drop</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 3-Column Instant Cheat Sheet (Best Hours / Avoid Hours / Bad Day & Tarikh) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                Best Hours to Play (BD Time)
+              </p>
+              {timeIntel.bestHours.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {timeIntel.bestHours.map((h) => (
+                    <span
+                      key={h.hour}
+                      className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 tabular-nums"
+                    >
+                      {h.label12h} · {h.winRate}% ({h.total}r)
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Collecting hourly rounds (need 15r/hr for confirmed Golden Hour)
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-rose-700 dark:text-rose-400">
+                Avoid Hours — Don&apos;t Play (BD Time)
+              </p>
+              {timeIntel.avoidHours.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {timeIntel.avoidHours.map((h) => (
+                    <span
+                      key={h.hour}
+                      className="font-mono text-xs font-bold px-2 py-0.5 rounded bg-rose-500/15 text-rose-800 dark:text-rose-300 tabular-nums"
+                    >
+                      {h.label12h} · {h.winRate}% ({h.total}r)
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  No confirmed bad hour detected yet
+                </p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19]/60 p-3 space-y-1.5">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+                Weak Day &amp; Bad-Market Tarikh
+              </p>
+              <div className="space-y-1 font-mono text-xs tabular-nums">
+                <p className="text-slate-700 dark:text-slate-200">
+                  Best Day:{' '}
+                  <strong className="text-emerald-700 dark:text-emerald-400">
+                    {timeIntel.bestDay
+                      ? `${timeIntel.bestDay.shortName} (${timeIntel.bestDay.winRate}%)`
+                      : '--'}
+                  </strong>{' '}
+                  · Worst:{' '}
+                  <strong className="text-rose-700 dark:text-rose-400">
+                    {timeIntel.worstDay
+                      ? `${timeIntel.worstDay.shortName} (${timeIntel.worstDay.winRate}%)`
+                      : '--'}
+                  </strong>
+                </p>
+                <p className="text-slate-600 dark:text-slate-400">
+                  Bad Wave Start:{' '}
+                  <strong className="text-rose-700 dark:text-rose-400">
+                    {timeIntel.latestBadStartDate
+                      ? `${timeIntel.latestBadStartDate.startShortDate} (${timeIntel.latestBadStartDate.daysCount}d · ${timeIntel.latestBadStartDate.winRate}%)`
+                      : 'None recorded'}
+                  </strong>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 24-Hour BD-Time Market Clock Heatmap */}
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
+                <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <span>24-Hour Market Quality Map (BD Time · UTC+6)</span>
+              </h3>
+              <div className="flex flex-wrap items-center gap-2 text-[10.5px] font-mono">
+                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                  <span className="h-2 w-2 rounded-sm bg-emerald-500" /> Best/Good
+                </span>
+                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
+                  <span className="h-2 w-2 rounded-sm bg-amber-500" /> Mixed
+                </span>
+                <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-400">
+                  <span className="h-2 w-2 rounded-sm bg-rose-500" /> Avoid
+                </span>
+                <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                  <span className="h-2 w-2 rounded-sm bg-slate-400" /> Collecting (&lt;15r)
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2">
+              {timeIntel.hourly.map((h) => {
+                const hasData = h.total > 0;
+                const toneClass =
+                  h.status === 'GOLDEN'
+                    ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                    : h.status === 'GOOD'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                      : h.status === 'AVOID'
+                        ? 'border-rose-500/45 bg-rose-500/15 text-rose-800 dark:text-rose-300'
+                        : h.status === 'NEUTRAL'
+                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                          : h.status === 'COLLECTING'
+                            ? 'border-slate-300/80 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300'
+                            : 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/50 dark:bg-[#0B0F19]/50 text-slate-400 dark:text-slate-600';
+
+                return (
+                  <div
+                    key={h.hour}
+                    title={`${h.range12h} BD · ${h.wins}W/${h.losses}L (${h.winRate}%) · Wilson 90%: ${h.wilsonLo}%–${h.wilsonHi}% · S4 Losses: ${h.s4Losses} · P&L: ${h.pnl >= 0 ? '+' : ''}${formatBdt(h.pnl)}৳`}
+                    className={`relative rounded-lg border px-1.5 py-2 text-center font-mono tabular-nums ${toneClass} ${
+                      h.isCurrentHour ? 'ring-2 ring-amber-500 ring-offset-1 dark:ring-offset-[#111622]' : ''
+                    }`}
+                  >
+                    {h.isCurrentHour && (
+                      <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-slate-950 text-[8.5px] font-extrabold leading-tight">
+                        NOW
+                      </span>
+                    )}
+                    <p className="text-[10px] font-semibold opacity-90">{h.label12h}</p>
+                    <p className="text-sm font-extrabold mt-0.5 leading-tight">
+                      {hasData ? `${h.winRate}%` : '--'}
+                    </p>
+                    <p className="text-[9.5px] opacity-80 mt-0.5">
+                      {hasData ? `${h.total}r · ${getSlotTag(h.status, h.total, 15)}` : '0r'}
+                    </p>
+                    {h.s4Losses > 0 && (
+                      <p className="text-[9px] font-bold text-rose-600 dark:text-rose-400 leading-none mt-0.5">
+                        {h.s4Losses}×S4
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2-Column Split: Weekday Detector (Sat-Fri) + Month Tarikh Cycle & Bad-Market Start Dates */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+            {/* Day-of-Week Breakdown */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-display text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                  <span>Day-of-Week Detector (Kon Din Valo / Kharap)</span>
+                </h4>
+                <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                  {timeIntel.activeDaysCount} active days
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                {timeIntel.weekdays.map((w) => {
+                  const hasData = w.total > 0;
+                  const barTone =
+                    w.status === 'GOLDEN' || w.status === 'GOOD'
+                      ? 'bg-emerald-500'
+                      : w.status === 'AVOID'
+                        ? 'bg-rose-500'
+                        : w.status === 'NEUTRAL'
+                          ? 'bg-amber-500'
+                          : 'bg-slate-400';
+                  const tagTone =
+                    w.status === 'GOLDEN' || w.status === 'GOOD'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : w.status === 'AVOID'
+                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                        : w.status === 'NEUTRAL'
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+
+                  return (
+                    <div
+                      key={w.weekday}
+                      className={`rounded-lg px-2 py-1.5 border font-mono text-xs tabular-nums ${
+                        w.isToday
+                          ? 'border-amber-500/50 bg-amber-500/5'
+                          : 'border-slate-200/70 dark:border-slate-800/70'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 w-24 shrink-0">
+                          <span className="font-bold text-slate-900 dark:text-white">
+                            {w.shortName}
+                          </span>
+                          {w.isToday && (
+                            <span className="text-[9px] font-extrabold px-1 rounded bg-amber-500 text-slate-950">
+                              TODAY
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 flex-1 truncate">
+                          {hasData ? `${w.wins}W/${w.losses}L (${w.total}r)` : 'No rounds'}
+                          {w.s4Losses > 0 ? ` · ${w.s4Losses} S4` : ''}
+                        </span>
+                        <span className="font-bold text-slate-900 dark:text-white w-10 text-right">
+                          {hasData ? `${w.winRate}%` : '--'}
+                        </span>
+                        <span
+                          className={`w-16 text-right font-semibold text-[11px] ${
+                            w.pnl >= 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {hasData ? `${w.pnl >= 0 ? '+' : ''}${formatBdt(w.pnl)}৳` : '--'}
+                        </span>
+                        <span
+                          className={`w-12 text-center text-[10px] font-bold px-1 py-0.5 rounded ${tagTone}`}
+                        >
+                          {getSlotTag(w.status, w.total, 15)}
+                        </span>
+                      </div>
+                      <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-1">
+                        <div
+                          className={`h-full ${barTone}`}
+                          style={{ width: `${hasData ? w.winRate : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Month Cycle (1-10 / 11-20 / 21-31 Tarikh) & Bad-Market Start Date Timeline */}
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-display text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+                  <span>Tarikh Cycle &amp; Bad-Market Start Dates</span>
+                </h4>
+                <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                  Today: {timeIntel.nowBd.shortDate}
+                </span>
+              </div>
+
+              {/* 3 Month-Cycle Cards (1-10, 11-20, 21-31 Tarikh) */}
+              <div className="grid grid-cols-3 gap-2">
+                {timeIntel.monthCycles.map((c) => {
+                  const hasData = c.total > 0;
+                  const cycleTone =
+                    c.status === 'GOLDEN' || c.status === 'GOOD'
+                      ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
+                      : c.status === 'AVOID'
+                        ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0B0F19]/60 text-slate-700 dark:text-slate-300';
+                  return (
+                    <div
+                      key={c.id}
+                      className={`rounded-lg border p-2 text-center font-mono tabular-nums ${cycleTone} ${
+                        c.isCurrentCycle ? 'ring-1 ring-amber-500' : ''
+                      }`}
+                    >
+                      <p className="text-[10px] font-bold">{c.rangeLabel}</p>
+                      <p className="text-base font-extrabold mt-0.5">
+                        {hasData ? `${c.winRate}%` : '--'}
+                      </p>
+                      <p className="text-[10px] opacity-80">
+                        {hasData ? `${c.total}r · ${getSlotTag(c.status, c.total, 20)}` : 'No data'}
+                      </p>
+                      {hasData && (
+                        <p
+                          className={`text-[10px] font-semibold mt-0.5 ${
+                            c.pnl >= 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {c.pnl >= 0 ? '+' : ''}
+                          {formatBdt(c.pnl)}৳
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Specific Tough Tarikh Hotspots */}
+              {timeIntel.badDateHotspots.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                  <span className="text-slate-500 dark:text-slate-400 font-semibold">
+                    Risky Tarikh:
+                  </span>
+                  {timeIntel.badDateHotspots.map((d) => (
+                    <span
+                      key={d.day}
+                      className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold tabular-nums"
+                    >
+                      {d.day} Tarikh ({d.winRate}%)
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Chronological Bad-Market Start Date Waves */}
+              <div className="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-800">
+                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  Detected Bad-Market Waves (Koto Tarikh Theke Kharap Suru Hoyse):
+                </p>
+                {timeIntel.badWaves.length > 0 ? (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                    {timeIntel.badWaves.slice(0, 5).map((wave) => (
+                      <div
+                        key={wave.startDateKey}
+                        className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] tabular-nums flex flex-wrap items-center justify-between gap-2 ${
+                          wave.isOngoing
+                            ? 'border-rose-500/50 bg-rose-500/10'
+                            : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B0F19]/50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-rose-700 dark:text-rose-300">
+                            {wave.startShortDate}
+                            {wave.daysCount > 1
+                              ? ` → ${wave.isOngoing ? 'Ongoing' : wave.endShortDate}`
+                              : wave.isOngoing
+                                ? ' (Ongoing)'
+                                : ''}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 font-bold">
+                            {wave.daysCount}d
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <span className="text-slate-600 dark:text-slate-300">
+                            {wave.winRate}% ({wave.totalRounds}r)
+                          </span>
+                          {wave.s4Losses > 0 && (
+                            <span className="text-rose-600 dark:text-rose-400 font-bold">
+                              {wave.s4Losses} S4
+                            </span>
+                          )}
+                          <span className="font-bold text-rose-700 dark:text-rose-400">
+                            {wave.pnl >= 0 ? '+' : ''}
+                            {formatBdt(wave.pnl)}৳
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                    No multi-round bad-market date wave detected in recorded history yet.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <PatternRoadmap recentDraws={recentDraws} />
 
@@ -1264,64 +1635,17 @@ export function AnalyticsView({
             </section>
           </div>
 
-          {/* 24-Hour Best Trading Time Heatmap */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                  <span>Best Trading Hours (Local Time Breakdown)</span>
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Win rate &amp; round density across all 24 hours so you can focus on cleaner sessions
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono tabular-nums">
-                {topHours.length > 0 && (
-                  <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                    Best: {topHours.map((h) => `${String(h.hour).padStart(2, '0')}h (${h.winRate}%)`).join(' · ')}
-                  </span>
-                )}
-                {avoidHours.length > 0 && (
-                  <span className="text-rose-700 dark:text-rose-400 font-semibold">
-                    Tough: {avoidHours.map((h) => `${String(h.hour).padStart(2, '0')}h (${h.winRate}%)`).join(' · ')}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2">
-              {hourlyStats.map((h) => {
-                const hasData = h.total > 0;
-                const toneClass = !hasData
-                  ? 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/50 dark:bg-[#0B0F19]/50 text-slate-400 dark:text-slate-600'
-                  : h.winRate >= 60
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                    : h.winRate >= 48
-                      ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                      : 'border-rose-500/35 bg-rose-500/10 text-rose-800 dark:text-rose-300';
-                return (
-                  <div
-                    key={h.hour}
-                    title={`${formatHourRange(h.hour)} · ${h.wins}W/${h.losses}L (${h.winRate}%) · ${h.jackpots} JP`}
-                    className={`rounded-lg border px-2 py-2 text-center font-mono tabular-nums ${toneClass}`}
-                  >
-                    <p className="text-[10px] opacity-80">{String(h.hour).padStart(2, '0')}:00</p>
-                    <p className="text-sm font-bold mt-0.5">{hasData ? `${h.winRate}%` : '--'}</p>
-                    <p className="text-[10px] opacity-75">{h.total}r</p>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* Daily Profit / Loss Table */}
+          {/* Daily Profit / Loss Table (Exact BD Date + Weekday + Market Tag) */}
           {dailyStats.length > 0 && (
             <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3">
-              <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white">
-                Daily Performance &amp; Net P&amp;L (Recent Active Days)
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white">
+                  Daily Market Log &amp; Net P&amp;L (Recent 14 Active Days · BD Time)
+                </h3>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  Tracks exact date, weekday, S4 losses &amp; market quality
+                </span>
+              </div>
               <div className="divide-y divide-slate-200 dark:divide-slate-800">
                 {dailyStats.map((d) => {
                   const barPct = Math.min(100, Math.round((Math.abs(d.pnl) / maxAbsDailyPnL) * 100));
@@ -1330,8 +1654,19 @@ export function AnalyticsView({
                       key={d.dateKey}
                       className="py-2.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 text-xs font-mono tabular-nums"
                     >
-                      <span className="font-semibold text-slate-800 dark:text-slate-200 w-24 shrink-0">
-                        {d.dateKey}
+                      <span className="font-semibold text-slate-800 dark:text-slate-200 w-36 shrink-0">
+                        {d.shortDate} · {d.weekdayShort}
+                      </span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-bold w-14 text-center shrink-0 ${
+                          d.isBadDay
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : d.isGoodDay
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {d.isBadDay ? 'BAD' : d.isGoodDay ? 'GOOD' : 'MIXED'}
                       </span>
                       <span className="text-slate-600 dark:text-slate-400 w-32 shrink-0">
                         {d.wins}W / {d.losses}L ({d.winRate}%)
@@ -1339,7 +1674,10 @@ export function AnalyticsView({
                       <span className="text-amber-600 dark:text-amber-400 font-semibold w-14 shrink-0">
                         {d.jackpots} JP
                       </span>
-                      <div className="hidden sm:block flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <span className="text-rose-600 dark:text-rose-400 font-semibold w-14 shrink-0">
+                        {d.s4Losses > 0 ? `${d.s4Losses} S4` : '0 S4'}
+                      </span>
+                      <div className="hidden md:block flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                         <div
                           className={`h-full ${d.pnl >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`}
                           style={{ width: `${Math.max(4, barPct)}%` }}
