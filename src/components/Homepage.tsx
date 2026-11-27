@@ -101,7 +101,7 @@ const DEFAULT_RISK_CONFIG: RiskConfig = {
 };
 
 const RISK_STORAGE_KEY = 'tz_plabon_risk_config_v1';
-const SNIPER_MODE_STORAGE_KEY = 'tz_plabon_sniper_mode_v1';
+const SNIPER_MODE_STORAGE_KEY = 'tz_plabon_sniper_mode_v2';
 
 function loadSavedSafeSkip(): boolean {
   try {
@@ -113,10 +113,9 @@ function loadSavedSafeSkip(): boolean {
 }
 
 /**
- * Strict Good-Market Gate + Option 1 Deep-Step Sniper Guard (Pure UI/Session Filter layered on top of untouched BIG/SMALL & Jackpot formulas):
- * - BAD Market & CAUTION Market -> displays BIG/SMALL + NO BET (0৳), records actual draw result cleanly in History.
- * - Step 3+ Deep-Step Sniper Guard (realLossStreak >= 2): blocks weak 2-vs-1 split signals and waits for high-conviction 3/3 Engine Lock / Strong Signal recovery shots.
- * - GOOD Market (Step 1-2 or confirmed Step 3+ Strong Lock) -> full active prediction (BIG/SMALL, numbers, bet, History & Cloud).
+ * Real Working Sniper Mode Toggle (Pure UI/Session Filter layered on top of untouched BIG/SMALL & Jackpot formulas):
+ * - Sniper OFF (Default — Direct Live Play): Every round plays live with zero missed Wins/Jackpots; Market Health stays visible as a live advisory badge.
+ * - Sniper ON: BAD & CAUTION Markets + Step 3+ weak split signals pause with NO BET (0৳) and record actual draw results cleanly in History.
  */
 function applySniperModeFilter(
   rawPred: ActivePrediction,
@@ -124,8 +123,11 @@ function applySniperModeFilter(
   waitingForGoodMarket: boolean = false,
   realLossStreak: number = 0
 ): ActivePrediction {
-  void sniperEnabled;
   void waitingForGoodMarket;
+
+  if (!sniperEnabled) {
+    return rawPred;
+  }
 
   const isBadMarket = rawPred.marketHealth.status === 'BAD';
   const isCautionMarket = rawPred.marketHealth.status === 'CAUTION';
@@ -1930,8 +1932,8 @@ export function Homepage({
     }
     showToast(
       next
-        ? 'Sniper Mode ON · Bad & Caution Markets pause with NO BET · Good Market plays live'
-        : 'Sniper Mode OFF · Bad & Caution Markets pause with NO BET · Good Market plays live'
+        ? 'Sniper Mode ON · Bad/Caution & Step 3+ weak rounds pause with NO BET (0৳)'
+        : 'Sniper Mode OFF · Direct Live Play active (all rounds play live)'
     );
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);

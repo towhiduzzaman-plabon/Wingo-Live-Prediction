@@ -664,7 +664,11 @@ export function SignalCard({
                 type="button"
                 onClick={onToggleSafeSkip}
                 aria-pressed={safeSkipEnabled}
-                title="Bad & Caution Market automatically show NO BET (0৳) while Good Market plays live"
+                title={
+                  safeSkipEnabled
+                    ? 'Sniper Mode ON: Bad/Caution & Step 3+ weak rounds pause with NO BET (0৳)'
+                    : 'Sniper Mode OFF: Direct Live Play — all rounds play live (click to enable Auto NO BET pause)'
+                }
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   safeSkipEnabled
                     ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
