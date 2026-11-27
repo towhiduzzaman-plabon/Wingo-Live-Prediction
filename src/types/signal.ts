@@ -105,6 +105,12 @@ export interface JackpotFocusInfo {
   dominancePct: number;
 }
 
+export interface NumberPlayAdvice {
+  action: 'PLAY' | 'SKIP';
+  label: string;
+  reason: string;
+}
+
 export interface ActivePrediction {
   period: string;
   shortP: string;
@@ -116,6 +122,7 @@ export interface ActivePrediction {
   violetRadar: VioletRadarInfo;
   marketHealth: MarketHealthInfo;
   jackpotFocus: JackpotFocusInfo;
+  numberPlayAdvice: NumberPlayAdvice;
   colorEngine: ColorEngineResult;
   color: ColorPrediction;
   colorLabel: string;

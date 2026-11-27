@@ -1319,6 +1319,39 @@ function generatePredictionCore(
           dominancePct,
         };
 
+  // Read-only 3-Number Bet Filter (Fix 1: ★ PLAY NUMBERS vs SKIP NUMBERS)
+  // Zero changes to BIG/SMALL or 3-number selection — strictly highlights high-conviction rounds
+  // (Good Market + 3/3 Engine Lock / Strong Signal / Jackpot Focus) so users avoid burning 30৳ on weak 50-50 splits.
+  const canPlayNumbers =
+    !shouldSkip &&
+    marketHealth.status === 'GOOD' &&
+    (isStrongSignal ||
+      (agreementCount === 3 && confidence >= 72) ||
+      (jackpotFocus.active && confidence >= 74));
+
+  const numberPlayAdvice: ActivePrediction['numberPlayAdvice'] = canPlayNumbers
+    ? {
+        action: 'PLAY',
+        label: '★ PLAY NUMBERS',
+        reason: isStrongSignal
+          ? 'Good Market + 3/3 Strong Lock'
+          : agreementCount === 3
+            ? 'Good Market + 3/3 Engine Lock'
+            : 'Good Market + Jackpot Focus',
+      }
+    : {
+        action: 'SKIP',
+        label: 'SKIP NUMBERS',
+        reason:
+          marketHealth.status === 'BAD'
+            ? 'Bad Market · Save 30৳'
+            : marketHealth.status === 'CAUTION'
+              ? 'Caution Market · Save 30৳'
+              : agreementCount < 3
+                ? '2/3 Split Engine · Save 30৳'
+                : 'Low Confidence · Save 30৳',
+      };
+
   return {
     period: periodStr,
     shortP: '#' + periodStr.slice(-5),
@@ -1330,6 +1363,7 @@ function generatePredictionCore(
     violetRadar,
     marketHealth,
     jackpotFocus,
+    numberPlayAdvice,
     colorEngine,
     color: resolvedColor,
     colorLabel: resolvedColorLabel,

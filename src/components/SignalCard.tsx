@@ -439,62 +439,85 @@ export function SignalCard({
               </div>
             </div>
 
-            {/* 3 Same-Side Jackpot Numbers (100% Same BIG/SMALL Side, Zero Opposite Hedging) */}
-            <div className="md:col-span-7 grid grid-cols-3 gap-2 sm:gap-3">
-              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5">
-                {prediction ? (
-                  <NumberBall num={prediction.mainNum} size="md" />
-                ) : (
-                  <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                    Primary
-                  </p>
-                  <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                    {prediction ? `${prediction.bs} · #${prediction.mainNum}` : 'Loading'}
-                  </p>
-                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
-                    {prediction ? getNumberColorMeta(prediction.mainNum).label : '--'}
-                  </p>
+            {/* 3 Same-Side Jackpot Numbers + High-Zone Number Bet Filter */}
+            <div className="md:col-span-7 space-y-2">
+              {prediction && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800/80">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tracking-tight ${
+                      prediction.numberPlayAdvice.action === 'PLAY'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35'
+                        : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                    }`}
+                  >
+                    <span>{prediction.numberPlayAdvice.label}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {prediction.numberPlayAdvice.reason}
+                  </span>
                 </div>
-              </div>
+              )}
 
-              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
-                {prediction ? (
-                  <NumberBall num={prediction.oppNum} size="md" />
-                ) : (
-                  <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                    2nd Number
-                  </p>
-                  <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                    {prediction ? `${prediction.bs} · #${prediction.oppNum}` : 'Loading'}
-                  </p>
-                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
-                    {prediction ? getNumberColorMeta(prediction.oppNum).label : '--'}
-                  </p>
+              <div
+                className={`grid grid-cols-3 gap-2 sm:gap-3 transition-opacity ${
+                  prediction?.numberPlayAdvice.action === 'SKIP' ? 'opacity-60' : ''
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5">
+                  {prediction ? (
+                    <NumberBall num={prediction.mainNum} size="md" />
+                  ) : (
+                    <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                      Primary
+                    </p>
+                    <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
+                      {prediction ? `${prediction.bs} · #${prediction.mainNum}` : 'Loading'}
+                    </p>
+                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
+                      {prediction ? getNumberColorMeta(prediction.mainNum).label : '--'}
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
-                {prediction ? (
-                  <NumberBall num={prediction.thirdNum} size="md" />
-                ) : (
-                  <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                    3rd Number
-                  </p>
-                  <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                    {prediction ? `${prediction.bs} · #${prediction.thirdNum}` : 'Loading'}
-                  </p>
-                  <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
-                    {prediction ? getNumberColorMeta(prediction.thirdNum).label : '--'}
-                  </p>
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
+                  {prediction ? (
+                    <NumberBall num={prediction.oppNum} size="md" />
+                  ) : (
+                    <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                      2nd Number
+                    </p>
+                    <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
+                      {prediction ? `${prediction.bs} · #${prediction.oppNum}` : 'Loading'}
+                    </p>
+                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
+                      {prediction ? getNumberColorMeta(prediction.oppNum).label : '--'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
+                  {prediction ? (
+                    <NumberBall num={prediction.thirdNum} size="md" />
+                  ) : (
+                    <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                      3rd Number
+                    </p>
+                    <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
+                      {prediction ? `${prediction.bs} · #${prediction.thirdNum}` : 'Loading'}
+                    </p>
+                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
+                      {prediction ? getNumberColorMeta(prediction.thirdNum).label : '--'}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

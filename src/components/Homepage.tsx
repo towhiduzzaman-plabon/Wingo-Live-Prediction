@@ -142,6 +142,11 @@ function applySniperModeFilter(
       shouldSkip: true,
       skipReason: reason,
       isStrongSignal: false,
+      numberPlayAdvice: {
+        action: 'SKIP',
+        label: 'SKIP NUMBERS',
+        reason: isBadMarket ? 'Bad Market · Save 30৳' : 'Caution Market · Save 30৳',
+      },
     };
   }
 
@@ -166,6 +171,11 @@ function applySniperModeFilter(
         shouldSkip: true,
         skipReason: `Step ${nextStepLabel} Sniper Guard · Waiting 3/3 Lock (0৳)`,
         isStrongSignal: false,
+        numberPlayAdvice: {
+          action: 'SKIP',
+          label: 'SKIP NUMBERS',
+          reason: `Step ${nextStepLabel} Guard · Save 30৳`,
+        },
         marketHealth: {
           ...rawPred.marketHealth,
           status: 'CAUTION',

@@ -566,13 +566,29 @@ export function GamePortalView({
 
                   {prediction && (
                     <div
-                      className={`flex items-center gap-1 shrink-0 [&>span]:!h-[26px] [&>span]:!w-[26px] sm:[&>span]:!h-[28px] sm:[&>span]:!w-[28px] ${
-                        prediction.shouldSkip ? 'opacity-50' : ''
-                      }`}
+                      title={prediction.numberPlayAdvice.reason}
+                      className="flex flex-col items-center shrink-0"
                     >
-                      <NumberBall num={prediction.mainNum} size="sm" />
-                      <NumberBall num={prediction.oppNum} size="sm" />
-                      <NumberBall num={prediction.thirdNum} size="sm" />
+                      <span
+                        className={`font-mono text-[8px] font-extrabold uppercase leading-none mb-[2px] tracking-tight ${
+                          prediction.numberPlayAdvice.action === 'PLAY'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
+                        }`}
+                      >
+                        {prediction.numberPlayAdvice.action === 'PLAY' ? '★ PLAY #' : 'SKIP #'}
+                      </span>
+                      <div
+                        className={`flex items-center gap-1 [&>span]:!h-[25px] [&>span]:!w-[25px] sm:[&>span]:!h-[27px] sm:[&>span]:!w-[27px] ${
+                          prediction.shouldSkip || prediction.numberPlayAdvice.action === 'SKIP'
+                            ? 'opacity-55'
+                            : ''
+                        }`}
+                      >
+                        <NumberBall num={prediction.mainNum} size="sm" />
+                        <NumberBall num={prediction.oppNum} size="sm" />
+                        <NumberBall num={prediction.thirdNum} size="sm" />
+                      </div>
                     </div>
                   )}
                 </>
@@ -955,27 +971,45 @@ export function GamePortalView({
 
                 {prediction && (
                   <div
-                    className={`flex items-center gap-1.5 shrink-0 ${
-                      lockReason || prediction.shouldSkip ? 'opacity-50' : ''
-                    }`}
+                    title={prediction.numberPlayAdvice.reason}
+                    className="flex flex-col items-center gap-1 shrink-0"
                   >
-                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
-                      <NumberBall num={prediction.mainNum} size="md" />
-                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
-                        Main
-                      </span>
-                    </div>
-                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
-                      <NumberBall num={prediction.oppNum} size="md" />
-                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
-                        2nd
-                      </span>
-                    </div>
-                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
-                      <NumberBall num={prediction.thirdNum} size="md" />
-                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
-                        3rd
-                      </span>
+                    <span
+                      className={`px-1.5 py-[1px] rounded font-mono text-[9px] font-bold uppercase tracking-tight leading-tight ${
+                        prediction.numberPlayAdvice.action === 'PLAY'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/35'
+                          : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/25'
+                      }`}
+                    >
+                      {prediction.numberPlayAdvice.action === 'PLAY' ? '★ PLAY #' : 'SKIP # · 30৳'}
+                    </span>
+                    <div
+                      className={`flex items-center gap-1.5 ${
+                        lockReason ||
+                        prediction.shouldSkip ||
+                        prediction.numberPlayAdvice.action === 'SKIP'
+                          ? 'opacity-55'
+                          : ''
+                      }`}
+                    >
+                      <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
+                        <NumberBall num={prediction.mainNum} size="md" />
+                        <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
+                          Main
+                        </span>
+                      </div>
+                      <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
+                        <NumberBall num={prediction.oppNum} size="md" />
+                        <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
+                          2nd
+                        </span>
+                      </div>
+                      <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
+                        <NumberBall num={prediction.thirdNum} size="md" />
+                        <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
+                          3rd
+                        </span>
+                      </div>
                     </div>
                   </div>
                 )}
