@@ -416,11 +416,12 @@ export function runSubEngine(engine: ServerEngine, numsSlice: number[]): SizeSid
     ) {
       addVote(oppSide, 2.7);
     } else if (
-      // 4. Double-Pair cadence (AABB / BBSS): switch after 2, complete pair after 1
+      // 4. True Double-Pair cadence (AABB / BBSS): verify prior run was length 2 (not 3+ streak like S-S-B-B-B)
       sides.length >= 5 &&
       sides[0] === sides[1] &&
       sides[1] !== sides[2] &&
-      sides[2] === sides[3]
+      sides[2] === sides[3] &&
+      sides[3] !== sides[4]
     ) {
       addVote(oppSide, 2.3);
     } else if (
@@ -993,12 +994,55 @@ function generatePredictionCore(
     activeEngine =
       rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? rankedEngines[0];
 
-    // Dragon Flow Assist ONLY on confirmed 4–6 streaks (never overrides 2/3 break consensus at streak 3,
-    // where S2 already casts its own Dragon vote naturally).
+    // 1. Dragon Flow Assist on confirmed 4–6 streaks
     if (currentStreak >= 4 && currentStreak <= 6 && predBS !== topSideLive) {
       predBS = topSideLive;
       activeEngine =
         rankedEngines.find((eng) => effectiveSideMap[eng] === topSideLive) ?? 'S2';
+    }
+
+    // 2. Smart Dragon-3 + Dominant One-Sided Flow Guard (5/6 or 6/7):
+    // Prevents static S1/S3 from fighting active one-sided waves (like 6 BIGs in 7 draws)
+    // while strictly staying out of 1-1 alternating zig-zags.
+    const flow6 = nums.slice(0, Math.min(6, nums.length));
+    const bigFlow6 = flow6.filter(isBigNum).length;
+    const smallFlow6 = flow6.length - bigFlow6;
+
+    if (currentStreak === 3 && predBS !== topSideLive) {
+      const topSideCount6 = topSideLive === 'BIG' ? bigFlow6 : smallFlow6;
+      if (topSideCount6 >= 4) {
+        predBS = topSideLive;
+        activeEngine =
+          rankedEngines.find((eng) => effectiveSideMap[eng] === topSideLive) ?? 'S2';
+      }
+    }
+
+    if (flow6.length === 6) {
+      const sides4 = nums.slice(0, 4).map((n) => (isBigNum(n) ? 'B' : 'S'));
+      const isAlternating4 =
+        sides4.length === 4 &&
+        sides4[0] !== sides4[1] &&
+        sides4[1] !== sides4[2] &&
+        sides4[2] !== sides4[3];
+
+      if (!isAlternating4) {
+        const flow7 = nums.slice(0, Math.min(7, nums.length));
+        const bigFlow7 = flow7.filter(isBigNum).length;
+        const smallFlow7 = flow7.length - bigFlow7;
+
+        let domSide: SizeSide | null = null;
+        if (bigFlow6 >= 5 || (flow7.length === 7 && bigFlow7 >= 6)) {
+          domSide = 'BIG';
+        } else if (smallFlow6 >= 5 || (flow7.length === 7 && smallFlow7 >= 6)) {
+          domSide = 'SMALL';
+        }
+
+        if (domSide !== null && predBS !== domSide) {
+          predBS = domSide;
+          activeEngine =
+            rankedEngines.find((eng) => effectiveSideMap[eng] === domSide) ?? 'S2';
+        }
+      }
     }
   } else {
     activeEngine = selectedEngine;
@@ -1222,11 +1266,9 @@ function generatePredictionCore(
     pool: number[]
   ): { primary: number; secondary: number; tertiary: number; combinedHotHits20: number } => {
     const colorAiWantsGreen = colorEngine.side === 'GREEN';
-    const strongColorAlignment =
-      colorEngine.confidence >= 68 && colorEngine.recentAccuracy >= 60;
 
-    // Fast 6-Draw Hot Cluster + Direct Repeat + 1-Gap Echo + Markov Top-3
-    // + Soft High-Confidence Color Tie-Boost (never forces cold digits) + Smart Violet Scoring
+    // Balanced Hot + Repeat + Echo + Markov Top-3 with Miss-Only Stale Rotation (-11.0):
+    // Prevents identical pairs from freezing across 6-8 rounds while preserving immediate hot repeats.
     const scored = pool
       .map((n) => {
         const freq6 = last6.filter((x) => x === n).length;
@@ -1234,25 +1276,25 @@ function generatePredictionCore(
         const freq20 = last20.filter((x) => x === n).length;
 
         let score = 0;
-        score += freq6 * 16.0;
-        score += freq10 * 8.0;
+        score += freq6 * 9.0;
+        score += freq10 * 5.0;
         score += freq20 * 2.5;
-        if (n === topNum) score += 10.0;
-        if (n === bottomNum) score += 11.0;
-        score += Math.min(24.0, pairFollowers[n] * 13.0);
-        score += Math.min(16.0, singleFollowers[n] * 5.0);
-        if (n === sumDigit || n === diffDigit) score += 6.0;
-        // Soft Color AI tie-boost: +9.5 when 3-Engine Color AI is high-confidence & hot, else +1.5
-        if ((n % 2 === 1) === colorAiWantsGreen) {
-          score += strongColorAlignment ? 9.5 : 1.5;
-        }
-        // Smart side-specific Violet gap + Markov precursor boost
+        if (n === topNum) score += 8.5;
+        if (n === bottomNum) score += 9.5;
+        score += Math.min(20.0, pairFollowers[n] * 11.0);
+        score += Math.min(14.0, singleFollowers[n] * 4.5);
+        if (n === sumDigit || n === diffDigit) score += 5.0;
+        // Gentle Color AI tie-breaker (never forces cold digits over hot repeats)
+        if ((n % 2 === 1) === colorAiWantsGreen) score += 2.5;
+        // Violet Due + Precursor Markov boost
         if (n === sideVioletDigit) {
-          if (sideVioletGap >= 12) score += 6.0;
-          if (violetPrecursorRate >= 0.3) score += 8.0;
+          if (violetGap >= 8 || sideVioletGap >= 10) score += 5.5;
+          if (violetPrecursorRate >= 0.3) score += 6.0;
         }
-        // Original -7.0 anti-stale rotation preserved intact
-        if (n === lastUsedPair.main || n === lastUsedPair.opp) score -= 7.0;
+        // Smart miss-only rotation: rotates out stale misses cleanly without penalizing a digit that just hit
+        if ((n === lastUsedPair.main || n === lastUsedPair.opp) && n !== topNum) {
+          score -= 11.0;
+        }
 
         return { n, freq20, score };
       })
