@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  BarChart3,
   Calculator,
   Globe,
   History,
@@ -21,6 +22,7 @@ import type {
   ActivePrediction,
   ApiConnectionState,
   LotteryDrawItem,
+  MarketCompareSummary,
   NavTab,
   PredictionRecord,
   RecordStatus,
@@ -56,8 +58,17 @@ import {
   type HistoryCursorDoc,
 } from '../lib/historyCloudStore';
 import { playSound } from '../lib/sound';
+import {
+  announceLiveSignal,
+  cancelVoiceSpeech,
+  formatTelegramSignal,
+  isSpeechSupported,
+  speakText,
+} from '../lib/voice';
 import { BrandMark } from './BrandMark';
 import { SignalCard } from './SignalCard';
+import { PatternRoadmap } from './PatternRoadmap';
+import { AnalyticsView } from './AnalyticsView';
 import { HistoryTable } from './HistoryTable';
 import { StepPlanner, type AppliedStepPlanPayload } from './StepPlanner';
 import { RiskGuardPanel } from './RiskGuardPanel';
@@ -132,9 +143,20 @@ function applySniperModeFilter(
   };
 }
 
+const VOICE_STORAGE_KEY = 'tz_plabon_voice_v1';
+
+function loadSavedVoiceEnabled(): boolean {
+  try {
+    return localStorage.getItem(VOICE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const NAV_ITEMS: { id: NavTab; label: string; icon: typeof Activity }[] = [
   { id: 'signals', label: 'Live Signals', icon: Activity },
   { id: 'history', label: 'History', icon: History },
+  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'planner', label: 'Step Planner', icon: Calculator },
   { id: 'risk', label: 'Risk Guard', icon: ShieldCheck },
   { id: 'portal', label: 'Game Portal', icon: Globe },
@@ -398,6 +420,10 @@ export function Homepage({
   const lastStrongAlertPeriodRef = useRef<string>('');
   const lastJackpotFocusAlertPeriodRef = useRef<string>('');
   const lastVioletAlertPeriodRef = useRef<string>('');
+  const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => loadSavedVoiceEnabled());
+  const voiceEnabledRef = useRef<boolean>(voiceEnabled);
+  const lastSpokenPeriodRef = useRef<string>('');
+  const [otherMarket, setOtherMarket] = useState<MarketCompareSummary | null>(null);
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudConnecting, setCloudConnecting] = useState<boolean>(false);
   const [cloudTotalCount, setCloudTotalCount] = useState<number | null>(null);
@@ -741,6 +767,22 @@ export function Homepage({
               `★ ${pred.jackpotFocus.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
             );
           }
+        }
+      }
+
+      // Hands-free Auto Voice Signal Callout (once per new period when Voice is ON and not muted)
+      if (
+        voiceEnabledRef.current &&
+        !isMutedRef.current &&
+        !lockReasonRef.current &&
+        lastSpokenPeriodRef.current !== periodStr
+      ) {
+        if (!pred.shouldSkip) {
+          lastSpokenPeriodRef.current = periodStr;
+          announceLiveSignal(pred, nextBetAmt, timeframeRef.current);
+        } else if (marketTransitionToasted && pred.marketHealth.status === 'BAD') {
+          lastSpokenPeriodRef.current = periodStr;
+          announceLiveSignal(pred, 0, timeframeRef.current);
         }
       }
     },
@@ -1687,6 +1729,80 @@ export function Homepage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
+  // Live 30s vs 1m Market Comparator (lightweight read-only health check of opposite timeframe every 15s)
+  useEffect(() => {
+    const otherTf: Timeframe = timeframe === '30S' ? '1M' : '30S';
+    let cancelled = false;
+
+    const checkOtherMarket = async () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const sources = API_ENDPOINTS[otherTf];
+      for (let i = 0; i < sources.length; i++) {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 5000);
+        try {
+          const res = await fetch(sources[i] + Date.now(), {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+            cache: 'no-store',
+            signal: controller.signal,
+          });
+          window.clearTimeout(timeoutId);
+          if (!res.ok) continue;
+          const json = (await res.json()) as { data?: { list?: LotteryDrawItem[] } };
+          const list = json?.data?.list;
+          if (!list || list.length === 0) continue;
+
+          const sorted = [...list]
+            .filter((d) => Boolean(d?.issueNumber))
+            .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber));
+          if (sorted.length === 0) continue;
+
+          const nextPeriod = safeNextPeriod(sorted[0].issueNumber);
+          const preview = generatePrediction(
+            nextPeriod,
+            sorted,
+            selectedEngineRef.current,
+            isAutoPilotRef.current,
+            { main: -1, opp: -1 },
+            [],
+            safeSkipEnabledRef.current,
+            0
+          );
+
+          if (!cancelled) {
+            setOtherMarket({
+              tf: otherTf,
+              status: preview.marketHealth.status,
+              score: preview.marketHealth.score,
+              label: preview.marketHealth.label,
+              updatedAt: Date.now(),
+            });
+          }
+          return;
+        } catch {
+          window.clearTimeout(timeoutId);
+        }
+      }
+    };
+
+    void checkOtherMarket();
+    const timer = window.setInterval(() => {
+      void checkOtherMarket();
+    }, 15000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [timeframe]);
+
+  // Cancel any pending speech when component unmounts or user mutes audio
+  useEffect(() => {
+    if (isMuted) cancelVoiceSpeech();
+    return () => cancelVoiceSpeech();
+  }, [isMuted]);
+
   const handleTimeframeChange = (tf: Timeframe) => {
     if (tf === timeframe) return;
     playSound('click', isMuted);
@@ -2066,6 +2182,57 @@ export function Homepage({
 
   const totalEvaluated = stats.win + stats.loss;
   const winRate = totalEvaluated > 0 ? Math.round((stats.win / totalEvaluated) * 100) : 0;
+
+  const handleToggleVoice = () => {
+    if (!isSpeechSupported()) {
+      showToast('Voice callout is not supported on this browser');
+      return;
+    }
+    const next = !voiceEnabled;
+    setVoiceEnabled(next);
+    voiceEnabledRef.current = next;
+    try {
+      localStorage.setItem(VOICE_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+    if (next) {
+      if (isMuted) {
+        showToast('Voice enabled — unmute speaker icon to hear callouts');
+      } else {
+        speakText('Voice signal callout enabled.');
+        showToast('Voice signal callout enabled');
+      }
+    } else {
+      cancelVoiceSpeech();
+      showToast('Voice signal callout disabled');
+    }
+  };
+
+  const handleCopySignal = () => {
+    if (!activePrediction) return;
+    const text = formatTelegramSignal(
+      activePrediction,
+      timeframe,
+      nextBet,
+      currentStepNumber,
+      winRate
+    );
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => {
+          playSound('click', isMuted);
+          showToast('Telegram / WhatsApp signal copied');
+        })
+        .catch(() => {
+          showToast('Could not access clipboard on this device');
+        });
+    } else {
+      showToast('Clipboard copy not available in this browser');
+    }
+  };
+
   const { winStreak, jackpotStreak, lossStreak } = useMemo(() => {
     if (stats.win === 0 && stats.jack === 0 && stats.loss === 0) {
       return { winStreak: 0, jackpotStreak: 0, lossStreak: 0 };
@@ -2516,6 +2683,8 @@ export function Homepage({
                 selectedEngine={selectedEngine}
                 isAutoPilot={isAutoPilot}
                 safeSkipEnabled={safeSkipEnabled}
+                voiceEnabled={voiceEnabled}
+                otherMarket={otherMarket}
                 apiState={apiState}
                 isNetworkOnline={isNetworkOnline}
                 recentDraws={recentDraws}
@@ -2528,12 +2697,16 @@ export function Homepage({
                 onSelectEngine={handleSelectEngine}
                 onToggleAutoPilot={handleToggleAutoPilot}
                 onToggleSafeSkip={handleToggleSafeSkip}
+                onToggleVoice={handleToggleVoice}
+                onCopySignal={handleCopySignal}
                 onRefresh={() => {
                   playSound('click', isMuted);
                   void fetchLotteryFeed();
                 }}
                 onRecalculate={handleRecalculate}
               />
+
+              <PatternRoadmap recentDraws={recentDraws} />
 
               <HistoryTable
                 records={records}
@@ -2587,6 +2760,16 @@ export function Homepage({
             />
           )}
 
+          {activeTab === 'analytics' && (
+            <AnalyticsView
+              activeTimeframe={timeframe}
+              localRecords={records}
+              cloudUid={cloudUser?.emailVerified ? cloudUser.uid : null}
+              cloudConnected={Boolean(cloudUser?.emailVerified)}
+              onConnectCloud={() => void handleConnectCloudHistory()}
+            />
+          )}
+
           {activeTab === 'planner' && (
             <StepPlanner
               activeConfig={riskConfig}
@@ -2632,6 +2815,8 @@ export function Homepage({
                 selectedEngine={selectedEngine}
                 isAutoPilot={isAutoPilot}
                 safeSkipEnabled={safeSkipEnabled}
+                voiceEnabled={voiceEnabled}
+                otherMarket={otherMarket}
                 apiState={apiState}
                 isNetworkOnline={isNetworkOnline}
                 recentDraws={recentDraws}
@@ -2652,6 +2837,8 @@ export function Homepage({
                 onSelectEngine={handleSelectEngine}
                 onToggleAutoPilot={handleToggleAutoPilot}
                 onToggleSafeSkip={handleToggleSafeSkip}
+                onToggleVoice={handleToggleVoice}
+                onCopySignal={handleCopySignal}
                 onRecalculate={handleRecalculate}
                 onRefresh={() => {
                   playSound('click', isMuted);

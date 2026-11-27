@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowRightLeft,
+  Check,
   ChevronDown,
   ChevronUp,
   Clock,
+  Copy,
   Cpu,
+  Mic,
+  MicOff,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -14,6 +19,7 @@ import type {
   ActivePrediction,
   ApiConnectionState,
   LotteryDrawItem,
+  MarketCompareSummary,
   PredictionRecord,
   ServerEngine,
   Timeframe,
@@ -35,6 +41,8 @@ interface SignalCardProps {
   selectedEngine: ServerEngine;
   isAutoPilot: boolean;
   safeSkipEnabled: boolean;
+  voiceEnabled: boolean;
+  otherMarket: MarketCompareSummary | null;
   apiState: ApiConnectionState;
   isNetworkOnline: boolean;
   recentDraws: LotteryDrawItem[];
@@ -47,6 +55,8 @@ interface SignalCardProps {
   onSelectEngine: (engine: ServerEngine) => void;
   onToggleAutoPilot: () => void;
   onToggleSafeSkip: () => void;
+  onToggleVoice: () => void;
+  onCopySignal: () => void;
   onRefresh: () => void;
   onRecalculate: () => void;
 }
@@ -60,6 +70,8 @@ export function SignalCard({
   selectedEngine,
   isAutoPilot,
   safeSkipEnabled,
+  voiceEnabled,
+  otherMarket,
   apiState,
   isNetworkOnline,
   recentDraws,
@@ -72,11 +84,20 @@ export function SignalCard({
   onSelectEngine,
   onToggleAutoPilot,
   onToggleSafeSkip,
+  onToggleVoice,
+  onCopySignal,
   onRefresh,
   onRecalculate,
 }: SignalCardProps) {
   const [showMatrix, setShowMatrix] = useState(false);
+  const [copiedJustNow, setCopiedJustNow] = useState(false);
   const sentiment = useMemo(() => computeMarketSentiment(recentDraws, 10), [recentDraws]);
+
+  const handleCopyClick = () => {
+    onCopySignal();
+    setCopiedJustNow(true);
+    window.setTimeout(() => setCopiedJustNow(false), 1800);
+  };
 
   const totalSeconds = timeframe === '1M' ? 60 : 30;
   const progressRatio = Math.max(0, Math.min(1, remainingSeconds / totalSeconds));
@@ -194,6 +215,39 @@ export function SignalCard({
 
           <button
             type="button"
+            onClick={onToggleVoice}
+            aria-pressed={voiceEnabled}
+            aria-label={voiceEnabled ? 'Disable voice signal callout' : 'Enable voice signal callout'}
+            title={voiceEnabled ? 'Voice Callout: ON (Click to turn off)' : 'Voice Callout: OFF (Click to speak live signals)'}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              voiceEnabled
+                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
+            }`}
+          >
+            {voiceEnabled ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyClick}
+            disabled={!prediction}
+            aria-label="Copy formatted signal for Telegram or WhatsApp"
+            title="Copy Telegram / WhatsApp signal"
+            className="inline-flex h-8 px-2.5 items-center justify-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+          >
+            {copiedJustNow ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline text-[11px] font-semibold">
+              {copiedJustNow ? 'Copied' : 'Copy'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={onRecalculate}
             aria-label="Recalculate current signal"
             title="Recalculate signal"
@@ -224,7 +278,7 @@ export function SignalCard({
         />
       </div>
 
-      {/* Non-blocking Bad Market Advisory Banner (Option A) */}
+      {/* Non-blocking Bad Market Advisory Banner with 1-Click Switch if Other Timeframe is GOOD */}
       {!isSessionLocked && prediction?.marketHealth.status === 'BAD' && (
         <div
           role="status"
@@ -236,9 +290,23 @@ export function SignalCard({
               Bad Market Detected — Pause betting now &amp; wait for Green &ldquo;Good Market&rdquo; status.
             </span>
           </div>
-          <span className="font-mono text-[11px] text-rose-600/90 dark:text-rose-400">
-            {prediction.marketHealth.reason}
-          </span>
+          <div className="flex items-center gap-2">
+            {otherMarket && otherMarket.status === 'GOOD' && (
+              <button
+                type="button"
+                onClick={() => onChangeTimeframe(otherMarket.tf)}
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <ArrowRightLeft className="h-3 w-3" />
+                <span>
+                  Switch to {otherMarket.tf === '30S' ? '30s' : '1m'} (Good {otherMarket.score}%)
+                </span>
+              </button>
+            )}
+            <span className="font-mono text-[11px] text-rose-600/90 dark:text-rose-400">
+              {prediction.marketHealth.reason}
+            </span>
+          </div>
         </div>
       )}
 
@@ -321,8 +389,21 @@ export function SignalCard({
                   aria-hidden="true"
                 />
                 <span className={`text-xs font-semibold ${colorTextClass}`}>
-                  Color Call: {prediction ? prediction.colorLabel : 'Waiting'}
+                  Color AI: {prediction ? prediction.colorLabel : 'Waiting'}
                 </span>
+                {prediction && (
+                  <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 tabular-nums">
+                    {prediction.colorEngine.confidence}% · {prediction.colorEngine.patternLabel} (12D{' '}
+                    {prediction.colorEngine.recentAccuracy}%)
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {prediction?.colorEngine.comboLock.active && !prediction.shouldSkip && (
+                  <span className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    Combo: {prediction.colorEngine.comboLock.label} ({prediction.colorEngine.comboLock.targetDigits.map((d) => `#${d}`).join('/')})
+                  </span>
+                )}
                 {prediction?.violetRadar.active && (
                   <span
                     className={`font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded ${
@@ -500,35 +581,56 @@ export function SignalCard({
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="group"
-                aria-label="Game timeframe"
+                aria-label="Game timeframe with live market comparator"
                 className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
               >
-                <button
-                  type="button"
-                  onClick={() => onChangeTimeframe('30S')}
-                  aria-pressed={timeframe === '30S'}
-                  className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    timeframe === '30S'
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <Zap className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                  <span>WinGo 30s</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeTimeframe('1M')}
-                  aria-pressed={timeframe === '1M'}
-                  className={`inline-flex items-center gap-1.5 h-7 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    timeframe === '1M'
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                  }`}
-                >
-                  <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                  <span>WinGo 1m</span>
-                </button>
+                {(['30S', '1M'] as Timeframe[]).map((tfOption) => {
+                  const isCurrent = timeframe === tfOption;
+                  const marketInfo = isCurrent
+                    ? prediction?.marketHealth ?? null
+                    : otherMarket?.tf === tfOption
+                      ? otherMarket
+                      : null;
+                  const statusTone =
+                    marketInfo?.status === 'GOOD'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : marketInfo?.status === 'CAUTION'
+                        ? 'text-amber-700 dark:text-amber-400'
+                        : marketInfo?.status === 'BAD'
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-slate-400';
+
+                  return (
+                    <button
+                      key={tfOption}
+                      type="button"
+                      onClick={() => onChangeTimeframe(tfOption)}
+                      aria-pressed={isCurrent}
+                      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        isCurrent
+                          ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      {tfOption === '30S' ? (
+                        <Zap className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                      ) : (
+                        <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                      )}
+                      <span>{tfOption === '30S' ? '30s' : '1m'}</span>
+                      {marketInfo && (
+                        <span className={`font-mono text-[10.5px] font-bold tabular-nums ${statusTone}`}>
+                          {marketInfo.status === 'GOOD'
+                            ? 'Good'
+                            : marketInfo.status === 'CAUTION'
+                              ? 'Caut'
+                              : 'Bad'}{' '}
+                          {marketInfo.score}%
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
 
               <button

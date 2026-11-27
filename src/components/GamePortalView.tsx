@@ -1,13 +1,18 @@
 import { memo, useMemo, useState } from 'react';
 import {
+  ArrowRightLeft,
   Calculator,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Cpu,
   ExternalLink,
   Flame,
   Globe,
   History,
+  Mic,
+  MicOff,
   Minus,
   PauseCircle,
   Plus,
@@ -28,6 +33,7 @@ import type {
   ApiConnectionState,
   HistoryFilter,
   LotteryDrawItem,
+  MarketCompareSummary,
   NavTab,
   PredictionRecord,
   RecordStatus,
@@ -53,6 +59,8 @@ interface GamePortalViewProps {
   selectedEngine: ServerEngine;
   isAutoPilot: boolean;
   safeSkipEnabled: boolean;
+  voiceEnabled: boolean;
+  otherMarket: MarketCompareSummary | null;
   apiState: ApiConnectionState;
   isNetworkOnline: boolean;
   recentDraws: LotteryDrawItem[];
@@ -73,6 +81,8 @@ interface GamePortalViewProps {
   onSelectEngine: (eng: ServerEngine) => void;
   onToggleAutoPilot: () => void;
   onToggleSafeSkip: () => void;
+  onToggleVoice: () => void;
+  onCopySignal: () => void;
   onRecalculate: () => void;
   onRefresh: () => void;
   onClearHistory: () => void;
@@ -150,6 +160,8 @@ export function GamePortalView({
   selectedEngine,
   isAutoPilot,
   safeSkipEnabled,
+  voiceEnabled,
+  otherMarket,
   apiState,
   isNetworkOnline,
   recentDraws,
@@ -170,6 +182,8 @@ export function GamePortalView({
   onSelectEngine,
   onToggleAutoPilot,
   onToggleSafeSkip,
+  onToggleVoice,
+  onCopySignal,
   onRecalculate,
   onRefresh,
   onClearHistory,
@@ -182,6 +196,13 @@ export function GamePortalView({
   const [zoomPct, setZoomPct] = useState<number>(100);
   const [histFilter, setHistFilter] = useState<HistoryFilter>('ALL');
   const [histQuery, setHistQuery] = useState<string>('');
+  const [copiedJustNow, setCopiedJustNow] = useState(false);
+
+  const handleCopyClick = () => {
+    onCopySignal();
+    setCopiedJustNow(true);
+    window.setTimeout(() => setCopiedJustNow(false), 1800);
+  };
 
   const isLiveConnected = isNetworkOnline && apiState === 'online';
   const isSyncing = isNetworkOnline && apiState === 'loading';
@@ -732,6 +753,34 @@ export function GamePortalView({
                   </span>
                   <button
                     type="button"
+                    onClick={onToggleVoice}
+                    aria-pressed={voiceEnabled}
+                    aria-label={voiceEnabled ? 'Disable voice callout' : 'Enable voice callout'}
+                    title={voiceEnabled ? 'Voice Callout: ON' : 'Voice Callout: OFF'}
+                    className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                      voiceEnabled
+                        ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
+                    }`}
+                  >
+                    {voiceEnabled ? <Mic className="h-3 w-3" /> : <MicOff className="h-3 w-3" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyClick}
+                    disabled={!prediction}
+                    aria-label="Copy Telegram signal"
+                    title="Copy Telegram / WhatsApp signal"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer disabled:opacity-40"
+                  >
+                    {copiedJustNow ? (
+                      <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     onClick={onRecalculate}
                     aria-label="Recalculate signal"
                     title="Recalculate signal"
@@ -751,7 +800,7 @@ export function GamePortalView({
                 </div>
               </div>
 
-              {/* Compact Live Market Health Strip */}
+              {/* Compact Live Market Health Strip + Other Timeframe Comparator */}
               {prediction && (
                 <div
                   title={prediction.marketHealth.reason}
@@ -774,11 +823,29 @@ export function GamePortalView({
                             : 'bg-rose-500 animate-pulse'
                       }`}
                     />
-                    <span className="truncate">{prediction.marketHealth.label}</span>
+                    <span className="truncate">
+                      {prediction.marketHealth.label} {prediction.marketHealth.score}%
+                    </span>
                   </span>
-                  <span className="font-mono text-[10px] shrink-0 tabular-nums">
-                    {prediction.marketHealth.score}%
-                  </span>
+                  {otherMarket && (
+                    <button
+                      type="button"
+                      onClick={() => onChangeTimeframe(otherMarket.tf)}
+                      title={`Switch to WinGo ${otherMarket.tf === '30S' ? '30s' : '1m'} (${otherMarket.label} ${otherMarket.score}%)`}
+                      className={`inline-flex items-center gap-1 font-mono text-[9.5px] font-bold shrink-0 cursor-pointer hover:underline ${
+                        otherMarket.status === 'GOOD'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : otherMarket.status === 'CAUTION'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-rose-700 dark:text-rose-300'
+                      }`}
+                    >
+                      <ArrowRightLeft className="h-2.5 w-2.5" />
+                      <span>
+                        {otherMarket.tf === '30S' ? '30s' : '1m'}: {otherMarket.score}%
+                      </span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -812,13 +879,20 @@ export function GamePortalView({
                     )}
                   </div>
                   <p className={`text-xs font-semibold leading-tight mt-1 truncate ${colorTextClass}`}>
-                    {prediction ? prediction.colorLabel : 'Syncing...'}
+                    {prediction
+                      ? `${prediction.colorLabel} ${prediction.colorEngine.confidence}% · ${prediction.colorEngine.patternLabel}`
+                      : 'Syncing...'}
                     {prediction?.shouldSkip && !lockReason && (
                       <span className="font-normal text-[10.5px] text-rose-600 dark:text-rose-400">
                         {' '}· {prediction.marketHealth.status === 'BAD' ? 'Bad Market' : 'Caution Market'} (0৳)
                       </span>
                     )}
                   </p>
+                  {prediction?.colorEngine.comboLock.active && !prediction.shouldSkip && (
+                    <p className="font-mono text-[10.5px] font-bold leading-tight mt-0.5 text-emerald-700 dark:text-emerald-400 truncate">
+                      Combo: {prediction.colorEngine.comboLock.label} ({prediction.colorEngine.comboLock.targetDigits.map((d) => `#${d}`).join('/')})
+                    </p>
+                  )}
                   {prediction?.violetRadar.active && (
                     <p className="font-mono text-[10.5px] font-semibold leading-tight mt-0.5 text-violet-700 dark:text-violet-300 truncate">
                       {prediction.violetRadar.label}

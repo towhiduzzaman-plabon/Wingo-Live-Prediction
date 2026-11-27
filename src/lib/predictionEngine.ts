@@ -1,8 +1,10 @@
 import type {
   ActivePrediction,
+  ColorEngineResult,
   ColorPrediction,
   EngineBacktestScore,
   LotteryDrawItem,
+  MarketHealthStatus,
   NotebookEvaluation,
   PatternMatchResult,
   PredictionRecord,
@@ -1079,9 +1081,6 @@ function generatePredictionCore(
     greenPct10 >= 60 ? 'GREEN' : redPct10 >= 60 ? 'RED' : null;
   const dominancePct = Math.max(greenPct10, redPct10);
 
-  const matchesColor = (n: number, col: 'GREEN' | 'RED'): boolean =>
-    col === 'GREEN' ? n % 2 === 1 : n % 2 === 0;
-
   let violetRadar: ActivePrediction['violetRadar'] = {
     active: false,
     level: 'NONE',
@@ -1205,7 +1204,40 @@ function generatePredictionCore(
     secondary: secondNum,
     combinedHotHits20,
   } = scoreTwoSameSideNumbers(targetPool);
-  const colorMeta = getNumberColorMeta(mainNum);
+
+  // -------------------------------------------------------------------------
+  // Independent Dedicated Color Prediction Engine (Red vs Green)
+  // Completely decoupled from BIG/SMALL & 2-digit Jackpot picks.
+  // Evaluates Red/Green dragons, ping-pong alternation, 2-2 mirror blocks,
+  // 2-step & 3-step Markov color transitions, balance pressure, and 12-draw
+  // walk-forward live accuracy (with auto-mirror protection on inverted waves).
+  // -------------------------------------------------------------------------
+  const colorEngine = evaluateIndependentColorEngine(
+    nums,
+    predBS,
+    confidence,
+    marketHealth.status,
+    shouldSkip
+  );
+
+  const hasZeroDigit = mainNum === 0 || secondNum === 0;
+  const hasFiveDigit = mainNum === 5 || secondNum === 5;
+  const resolvedColor: ColorPrediction =
+    colorEngine.side === 'GREEN'
+      ? hasFiveDigit
+        ? 'VIOLET+GREEN'
+        : 'GREEN'
+      : hasZeroDigit
+        ? 'VIOLET+RED'
+        : 'RED';
+  const resolvedColorLabel =
+    resolvedColor === 'VIOLET+GREEN'
+      ? 'Green + Violet'
+      : resolvedColor === 'VIOLET+RED'
+        ? 'Red + Violet'
+        : resolvedColor === 'GREEN'
+          ? 'Green'
+          : 'Red';
 
   // Clean Jackpot Focus indicator (read-only highlight on Good Market — zero interference with digit picks)
   const isColorDominantFocus =
@@ -1252,8 +1284,9 @@ function generatePredictionCore(
     violetRadar,
     marketHealth,
     jackpotFocus,
-    color: colorMeta.color,
-    colorLabel: colorMeta.label,
+    colorEngine,
+    color: resolvedColor,
+    colorLabel: resolvedColorLabel,
     violet: mainNum === 0 || mainNum === 5 || secondNum === 0 || secondNum === 5,
     mainNum,
     oppNum: secondNum,
@@ -1487,3 +1520,210 @@ export function computeMarketSentiment(
     regime,
   };
 }
+
+// ============================================================================
+// INDEPENDENT DEDICATED COLOR PREDICTION ENGINE (RED vs GREEN)
+// Strictly decoupled from BIG/SMALL & 2-digit Jackpot selection.
+// Combines:
+//   1. Live Red/Green Sequence Patterns (Dragon, Ping-Pong, 2-2 Mirror, 2-1-2)
+//   2. Recency-Weighted 2-Step & 3-Step Color Markov Transitions (up to 60D)
+//   3. 10D/20D Color Imbalance / Rebound Pressure
+//   4. 12-Draw Walk-Forward Live Accuracy + Auto-Mirror on inverted color waves
+// ============================================================================
+function scoreRawColorSide(seq: ('G' | 'R')[]): {
+  side: 'GREEN' | 'RED';
+  margin: number;
+  patternLabel: string;
+  streakLength: number;
+} {
+  if (seq.length === 0) {
+    return { side: 'GREEN', margin: 0, patternLabel: 'Color Balance', streakLength: 0 };
+  }
+
+  let streakLength = 1;
+  for (let i = 1; i < seq.length; i++) {
+    if (seq[i] === seq[0]) streakLength++;
+    else break;
+  }
+
+  let greenScore = 0;
+  let redScore = 0;
+  const addVote = (col: 'G' | 'R', weight: number) => {
+    if (col === 'G') greenScore += weight;
+    else redScore += weight;
+  };
+  const flip = (c: 'G' | 'R'): 'G' | 'R' => (c === 'G' ? 'R' : 'G');
+
+  let patternLabel = 'Color Flow';
+
+  // 1. Live Red/Green Structural Pattern Recognition (newest-first seq[0], seq[1], ...)
+  if (streakLength >= 3) {
+    // Active Dragon: ride dragon up to 5, gently soften at 6+
+    const dragonWeight = streakLength >= 6 ? 1.8 : 4.2;
+    addVote(seq[0], dragonWeight);
+    patternLabel = seq[0] === 'G' ? `Green Dragon ×${streakLength}` : `Red Dragon ×${streakLength}`;
+  } else if (
+    seq.length >= 4 &&
+    seq[0] !== seq[1] &&
+    seq[1] !== seq[2] &&
+    seq[2] !== seq[3]
+  ) {
+    // Clean R-G-R-G Ping-Pong alternation -> expect opposite of seq[0]
+    addVote(flip(seq[0]), 4.4);
+    patternLabel = 'R-G Ping-Pong';
+  } else if (
+    seq.length >= 4 &&
+    seq[0] === seq[1] &&
+    seq[2] === seq[3] &&
+    seq[0] !== seq[2]
+  ) {
+    // Double 2-2 Mirror (e.g. G-G-R-R newest-first) -> expect flip after pair completes
+    addVote(flip(seq[0]), 4.0);
+    patternLabel = '2-2 Color Mirror';
+  } else if (
+    seq.length >= 5 &&
+    seq[0] !== seq[1] &&
+    seq[1] === seq[2] &&
+    seq[3] === seq[4] &&
+    seq[1] !== seq[3]
+  ) {
+    // Second leg of 2-2 Mirror starting (e.g. R-G-G-R-R) -> complete pair with seq[0]
+    addVote(seq[0], 3.8);
+    patternLabel = '2-2 Pair Lock';
+  } else if (
+    seq.length >= 4 &&
+    seq[0] !== seq[1] &&
+    seq[1] === seq[2] &&
+    seq[0] === seq[3]
+  ) {
+    // 1-2-1 cycle -> expect flip
+    addVote(flip(seq[0]), 3.0);
+    patternLabel = '1-2-1 Color Wave';
+  } else if (streakLength === 2 && seq.length >= 3) {
+    addVote(seq[0], 1.6);
+    patternLabel = seq[0] === 'G' ? 'Green Pair' : 'Red Pair';
+  }
+
+  // 2. Recency-weighted 2-step & 3-step exact Color Markov transitions across up to 60 draws
+  const scanLimit = Math.min(seq.length - 2, 60);
+  let mk2G = 0;
+  let mk2R = 0;
+  let mk3G = 0;
+  let mk3R = 0;
+
+  for (let i = 1; i < scanLimit; i++) {
+    const recency = i <= 18 ? 1.5 : 1.0;
+    if (seq[i] === seq[0] && seq[i + 1] === seq[1]) {
+      if (seq[i - 1] === 'G') mk2G += recency;
+      else mk2R += recency;
+
+      if (i + 2 < seq.length && seq[i + 2] === seq[2]) {
+        if (seq[i - 1] === 'G') mk3G += recency;
+        else mk3R += recency;
+      }
+    }
+  }
+
+  if (mk3G + mk3R >= 2) {
+    const ratio3 = (mk3G - mk3R) / (mk3G + mk3R);
+    addVote(ratio3 >= 0 ? 'G' : 'R', Math.abs(ratio3) * 4.2);
+    if (patternLabel === 'Color Flow' && Math.abs(ratio3) >= 0.45) {
+      patternLabel = ratio3 >= 0 ? '3-Step Markov Green' : '3-Step Markov Red';
+    }
+  }
+  if (mk2G + mk2R >= 3) {
+    const ratio2 = (mk2G - mk2R) / (mk2G + mk2R);
+    addVote(ratio2 >= 0 ? 'G' : 'R', Math.abs(ratio2) * 3.0);
+    if (patternLabel === 'Color Flow' && Math.abs(ratio2) >= 0.35) {
+      patternLabel = ratio2 >= 0 ? 'Markov Green' : 'Markov Red';
+    }
+  }
+
+  // 3. 10-draw & 20-draw Color Balance / Mean-Reversion Pressure
+  const w10 = seq.slice(0, 10);
+  const g10 = w10.filter((c) => c === 'G').length;
+  const g10Pct = w10.length > 0 ? g10 / w10.length : 0.5;
+  if (g10Pct >= 0.8 && streakLength < 4) {
+    addVote('R', 2.4);
+    if (patternLabel === 'Color Flow') patternLabel = 'Red Rebound';
+  } else if (g10Pct <= 0.2 && streakLength < 4) {
+    addVote('G', 2.4);
+    if (patternLabel === 'Color Flow') patternLabel = 'Green Rebound';
+  } else if (g10Pct >= 0.65) {
+    addVote('G', 1.1);
+  } else if (g10Pct <= 0.35) {
+    addVote('R', 1.1);
+  }
+
+  const total = greenScore + redScore;
+  const margin = total > 0 ? Math.abs(greenScore - redScore) / total : 0;
+  const side: 'GREEN' | 'RED' = greenScore >= redScore ? 'GREEN' : 'RED';
+  return { side, margin, patternLabel, streakLength };
+}
+
+function evaluateIndependentColorEngine(
+  nums: number[],
+  predBS: SizeSide,
+  bsConfidence: number,
+  marketStatus: MarketHealthStatus,
+  shouldSkip: boolean
+): ColorEngineResult {
+  const colorSeq: ('G' | 'R')[] = nums.map((n) => (n % 2 === 1 ? 'G' : 'R'));
+  const live = scoreRawColorSide(colorSeq);
+
+  // 12-draw walk-forward live backtest for transparent Color Win % and auto-mirror safety
+  const testDepth = Math.min(12, Math.max(0, colorSeq.length - 8));
+  let hits = 0;
+  for (let i = 0; i < testDepth; i++) {
+    const prior = colorSeq.slice(i + 1);
+    const step = scoreRawColorSide(prior);
+    const actualCol = colorSeq[i] === 'G' ? 'GREEN' : 'RED';
+    if (step.side === actualCol) hits += 1;
+  }
+
+  const rawAccuracy = testDepth > 0 ? Math.round((hits / testDepth) * 100) : 58;
+  const inverted = testDepth >= 8 && rawAccuracy <= 33;
+  const recentAccuracy = inverted ? 100 - rawAccuracy : rawAccuracy;
+  const finalSide: 'GREEN' | 'RED' = inverted
+    ? live.side === 'GREEN'
+      ? 'RED'
+      : 'GREEN'
+    : live.side;
+
+  const patternLabel = inverted ? `${live.patternLabel} ↻` : live.patternLabel;
+
+  // Calibrated Color Confidence (55% - 92%)
+  const confRaw =
+    56 +
+    live.margin * 24 +
+    Math.max(0, recentAccuracy - 50) * 0.45;
+  const confidence = Math.max(55, Math.min(92, Math.round(confRaw)));
+
+  // Combo Lock: when BOTH BIG/SMALL and Independent Color Engine align strongly in Good Market
+  const comboActive =
+    marketStatus === 'GOOD' && !shouldSkip && bsConfidence >= 74 && confidence >= 70;
+
+  const targetDigits =
+    predBS === 'BIG'
+      ? finalSide === 'RED'
+        ? [6, 8]
+        : [5, 7, 9]
+      : finalSide === 'GREEN'
+        ? [1, 3]
+        : [0, 2, 4];
+
+  return {
+    side: finalSide,
+    confidence,
+    patternLabel,
+    recentAccuracy,
+    inverted,
+    streakLength: live.streakLength,
+    comboLock: {
+      active: comboActive,
+      label: `${predBS} + ${finalSide} Lock`,
+      targetDigits,
+    },
+  };
+}
+

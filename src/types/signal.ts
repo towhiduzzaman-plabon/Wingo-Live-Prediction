@@ -6,7 +6,29 @@ export type ColorPrediction = 'GREEN' | 'RED' | 'VIOLET+GREEN' | 'VIOLET+RED';
 export type RecordStatus = 'WAIT' | 'WIN' | 'WIN_JACK' | 'LOSS' | 'LOSS_JACK' | 'SKIP';
 export type HistoryFilter = 'ALL' | 'WIN' | 'JACKPOT' | 'LOSS';
 export type ApiConnectionState = 'online' | 'loading' | 'simulated';
-export type NavTab = 'signals' | 'history' | 'planner' | 'risk' | 'portal';
+export type NavTab = 'signals' | 'history' | 'analytics' | 'planner' | 'risk' | 'portal';
+
+export interface MarketCompareSummary {
+  tf: Timeframe;
+  status: MarketHealthStatus;
+  score: number;
+  label: string;
+  updatedAt: number;
+}
+
+export interface ColorEngineResult {
+  side: 'GREEN' | 'RED';
+  confidence: number;
+  patternLabel: string;
+  recentAccuracy: number;
+  inverted: boolean;
+  streakLength: number;
+  comboLock: {
+    active: boolean;
+    label: string;
+    targetDigits: number[];
+  };
+}
 
 export interface LotteryDrawItem {
   issueNumber: string;
@@ -94,6 +116,7 @@ export interface ActivePrediction {
   violetRadar: VioletRadarInfo;
   marketHealth: MarketHealthInfo;
   jackpotFocus: JackpotFocusInfo;
+  colorEngine: ColorEngineResult;
   color: ColorPrediction;
   colorLabel: string;
   violet: boolean;
