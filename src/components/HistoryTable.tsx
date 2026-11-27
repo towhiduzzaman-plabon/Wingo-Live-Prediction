@@ -13,7 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { HistoryFilter, PredictionRecord } from '../types/signal';
-import { formatBdt, getNumberColorMeta } from '../lib/predictionEngine';
+import { formatBdt, getPredictedColorDisplay } from '../lib/predictionEngine';
 import { NumberBall } from './NumberBall';
 
 interface HistoryTableProps {
@@ -338,7 +338,7 @@ export function HistoryTable({
           {/* Mobile-Native Compact 1-Screen Row List (< md): Zero Horizontal Scroll, 100% Info Visible */}
           <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800/80">
             {visibleRows.map((row) => {
-              const colorMeta = getNumberColorMeta(row.mainNum);
+              const colorMeta = getPredictedColorDisplay(row.color);
               const isNoBet = row.status === 'SKIP' || Boolean(row.isSkipped);
               const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
               const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
@@ -490,7 +490,7 @@ export function HistoryTable({
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80 text-xs">
                 {visibleRows.map((row) => {
-                  const colorMeta = getNumberColorMeta(row.mainNum);
+                  const colorMeta = getPredictedColorDisplay(row.color);
                   const isNoBet = row.status === 'SKIP' || Boolean(row.isSkipped);
                   const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
                   const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';

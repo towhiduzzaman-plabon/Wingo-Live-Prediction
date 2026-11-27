@@ -112,6 +112,17 @@ export function getNumberColorMeta(n: number): {
   return { color: 'RED', label: 'Red', shortTag: 'R' };
 }
 
+export function getPredictedColorDisplay(color: ColorPrediction): {
+  color: ColorPrediction;
+  label: string;
+  shortTag: 'G' | 'R' | 'V';
+} {
+  if (color === 'VIOLET+GREEN') return { color, label: 'Violet + Green', shortTag: 'V' };
+  if (color === 'VIOLET+RED') return { color, label: 'Violet + Red', shortTag: 'V' };
+  if (color === 'GREEN') return { color, label: 'Green', shortTag: 'G' };
+  return { color: 'RED', label: 'Red', shortTag: 'R' };
+}
+
 export function safeComparePeriodDesc(a: string, b: string): number {
   try {
     const ba = BigInt(a);
@@ -379,10 +390,11 @@ export function runSubEngine(engine: ServerEngine, numsSlice: number[]): SizeSid
       sides[2] !== sides[3] &&
       sides[4] === sides[1]; // newest-first: S, B, B, S, B -> next is B (oppSide)
     const is21Phase2 =
-      sides.length >= 4 &&
+      sides.length >= 5 &&
       sides[0] !== sides[1] &&
       sides[1] !== sides[2] &&
-      sides[2] === sides[3]; // newest-first: B, S, B, B -> next is B (topSide)
+      sides[2] === sides[3] &&
+      sides[4] === sides[1]; // newest-first: B, S, B, B, S -> confirmed 2-1 cycle, next is B (topSide)
     const is21Phase3 =
       sides.length >= 5 &&
       sides[0] === sides[1] &&
@@ -453,7 +465,7 @@ export function runSubEngine(engine: ServerEngine, numsSlice: number[]): SizeSid
  */
 export function backtestEngines(nums: number[]): EngineBacktestScore[] {
   const engines: ServerEngine[] = ['S1', 'S2', 'S3'];
-  const maxWindow = Math.min(12, Math.max(0, nums.length - 4));
+  const maxWindow = Math.min(8, Math.max(0, nums.length - 4));
 
   return engines.map((engine) => {
     let hits = 0;
@@ -468,8 +480,8 @@ export function backtestEngines(nums: number[]): EngineBacktestScore[] {
       const predicted = runSubEngine(engine, priorSlice);
       const actualSide: SizeSide = isBigNum(actualNum) ? 'BIG' : 'SMALL';
 
-      // Fast exponential recency decay: offset 0 = 3.8x, offset 3 = 1.85x, offset 6 = 0.90x, offset 11 = 0.27x
-      const recencyW = Math.max(0.25, 3.8 * Math.exp(-offset * 0.24));
+      // Fast 6-8 draw exponential recency decay so hot engines take leadership within 1-2 rounds
+      const recencyW = Math.max(0.2, 4.0 * Math.exp(-offset * 0.34));
       if (predicted === actualSide) {
         hits++;
         weightedHits += recencyW;
@@ -868,9 +880,10 @@ function generatePredictionCore(
     S3: rawEngineScores.find((e) => e.engine === 'S3')?.recentAccuracy ?? 50,
   };
 
-  // Fast-Adapting 3-Pillar Fusion with Cold-Engine Mute:
-  // - Engines missing 3+ straight or <= 1/5 recently are muted to 0.05–0.12 so they cannot 2-vs-1 override a hot engine.
-  // - Hot engines (>= 4/5 recently) receive a decisive lead boost.
+  // Clean Fast 6-Draw Hot-Engine Dominance with Cold-Engine Mute (Zero Blind Flippers):
+  // - Never blindly mirror/invert cold engines (prevents cold engine from overruling 2/3 or 3/3 consensus).
+  // - Cold engines (3+ straight misses or 0/4) are cleanly muted to 0.05; 2 straight misses heavily dampened.
+  // - Hot engines (4/5 or strong fast recency) receive decisive lead authority.
   const alignedAcc: Record<ServerEngine, number> = { S1: 50, S2: 50, S3: 50 };
   const invertedMap: Record<ServerEngine, boolean> = { S1: false, S2: false, S3: false };
   const effectiveSideMap: Record<ServerEngine, SizeSide> = { ...rawSideMap };
@@ -880,56 +893,34 @@ function generatePredictionCore(
     const recencyAcc = rawRecencyMap[eng];
     const liveAcc = engineLiveAcc[eng];
     const last5 = last5HitsMap[eng];
-    // Blend fast 12-draw recency backtest (80%) with fresh live panel performance (20%)
-    const blendedRaw = liveAcc !== undefined ? Math.round(recencyAcc * 0.8 + liveAcc * 0.2) : recencyAcc;
+    // Blend fast 6-8 draw recency backtest (82%) with fresh live panel performance (18%)
+    const blendedRaw = liveAcc !== undefined ? Math.round(recencyAcc * 0.82 + liveAcc * 0.18) : recencyAcc;
 
     invertedMap[eng] = false;
     effectiveSideMap[eng] = rawSideMap[eng];
     alignedAcc[eng] = Math.max(0, Math.min(100, Math.round(blendedRaw)));
 
-    // Disciplined Anti-Phase Auto-Mirror (Fix 2):
-    // Silent in normal/good markets. Activates ONLY when an engine is deeply inverted
-    // (0/5 recently OR <= 1/5 with 3+ straight misses and cold 12D recency <= 34%),
-    // then immediately disengages as soon as the raw engine lands a hit.
-    const isDeeplyInverted =
-      (last5.total >= 5 && last5.hits === 0 && last5.consecutiveMisses >= 3) ||
-      (last5.total >= 5 &&
-        last5.hits <= 1 &&
-        last5.consecutiveMisses >= 3 &&
-        recencyAcc <= 34);
-
-    if (isDeeplyInverted) {
-      invertedMap[eng] = true;
-      effectiveSideMap[eng] = rawSideMap[eng] === 'BIG' ? 'SMALL' : 'BIG';
-      const mirroredAcc = Math.max(58, Math.min(86, 100 - Math.round(blendedRaw)));
-      alignedAcc[eng] = mirroredAcc;
-      // Moderate recovery weight: beats muted cold engines (0.05) but yields to naturally hot 4/5 engines (2.0+)
-      const mirrorW = Math.min(1.55, Math.max(0.55, (mirroredAcc - 48) / 28));
-      weights[eng] = Math.round(mirrorW * 100) / 100;
-      continue;
-    }
-
-    // Hard-mute moderately cold engines on a 3+ miss streak or 0/4 cold spell
+    // Hard-mute cold engines on a 3+ miss streak or 0/4 cold spell
     if (last5.consecutiveMisses >= 3 || (last5.total >= 4 && last5.hits === 0)) {
       weights[eng] = 0.05;
       continue;
     }
 
     if (alignedAcc[eng] >= 52) {
-      let w = Math.pow((alignedAcc[eng] - 45) / 18, 1.45);
+      let w = Math.pow((alignedAcc[eng] - 44) / 17, 1.5);
       // Hot-hand acceleration for engines hitting 4/5 or 5/5 right now
       if (last5.total >= 5 && last5.hits >= 4) {
-        w *= 1.35;
+        w *= 1.45;
       } else if (recencyAcc >= 60) {
-        w *= 1.15;
+        w *= 1.18;
       }
-      // Fast cold dampener on 2 straight misses or 1/5
-      if (last5.consecutiveMisses === 2 || (last5.total >= 5 && last5.hits === 1)) {
-        w *= 0.32;
+      // Fast cold dampener on 2 straight misses or <= 1/5
+      if (last5.consecutiveMisses === 2 || (last5.total >= 5 && last5.hits <= 1)) {
+        w *= 0.25;
       }
-      // Khata Circled Anchor boost on S1
-      if (eng === 'S1' && notebook.isCircledAnchor) {
-        w *= 1.25;
+      // Khata Circled Anchor boost on S1 (only when S1 is not cold)
+      if (eng === 'S1' && notebook.isCircledAnchor && last5.consecutiveMisses === 0) {
+        w *= 1.2;
       }
       // Clean long pattern boost on S3
       if (eng === 'S3' && pattern.matchLength >= 4 && pattern.voteRatio >= 0.64) {
@@ -937,9 +928,8 @@ function generatePredictionCore(
       }
       weights[eng] = Math.round(Math.max(0.08, w) * 100) / 100;
     } else {
-      // Proportional low weight instead of flat tie so colder engines never tie warmer ones
-      const baseLow = Math.max(0.06, Math.min(0.18, (alignedAcc[eng] / 100) * 0.34));
-      weights[eng] = Math.round((last5.consecutiveMisses >= 2 ? baseLow * 0.5 : baseLow) * 100) / 100;
+      const baseLow = Math.max(0.05, Math.min(0.16, (alignedAcc[eng] / 100) * 0.3));
+      weights[eng] = Math.round((last5.consecutiveMisses >= 2 ? baseLow * 0.4 : baseLow) * 100) / 100;
     }
   }
 
@@ -997,78 +987,39 @@ function generatePredictionCore(
     activeEngine =
       rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? rankedEngines[0];
 
-    // FIX 1: Dragon Flow Priority — never let cold/break-biased S1+S3 fight an active 3–6 Dragon Streak 2-vs-1
-    if (currentStreak >= 3 && currentStreak <= 6 && predBS !== topSideLive) {
-      const strongCounterProof =
-        last5HitsMap.S1.hits >= 4 &&
-        last5HitsMap.S3.hits >= 4 &&
-        alignedAcc.S1 >= 62 &&
-        alignedAcc.S3 >= 62;
-      if (!strongCounterProof) {
-        predBS = topSideLive;
-        activeEngine = 'S2';
-      }
-    }
-
-    // FIX 2: 2-Loss Auto-Pivot + 4-Loss Anti-Sync Circuit Breaker
-    // Stops slamming into a losing wall 3+ times straight AND breaks 4+ inverted loss loops before S5/S6.
+    // Clean Cold-Leader Handoff (Zero Blind Flipping):
+    // If we have 2+ live losses and the current lead engine is actively cold,
+    // hand leadership cleanly to a hot engine (3+/5 & 0 consecutive misses) without ever blindly inverting consensus.
     const recentLiveRounds = panelRecords
       .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP' && r.drawBS !== null)
-      .slice(0, 4);
-    const hasFourStraightLosses =
-      effectiveRealLosses >= 4 ||
-      (recentLiveRounds.length >= 4 &&
-        recentLiveRounds.every((r) => r.drawBS !== r.bs));
+      .slice(0, 2);
     const hasTwoStraightLosses =
       effectiveRealLosses >= 2 ||
       (recentLiveRounds.length >= 2 &&
         recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
         recentLiveRounds[1].drawBS !== recentLiveRounds[1].bs);
 
-    if (hasFourStraightLosses) {
-      // Extreme 4+ panel loss streak: if no naturally hot 4/5 engine confirms predBS, flip anti-phase now
-      const naturallyHotSupporter = rankedEngines.find(
+    if (
+      hasTwoStraightLosses &&
+      (last5HitsMap[activeEngine].consecutiveMisses >= 2 || last5HitsMap[activeEngine].hits <= 1)
+    ) {
+      const hotterEngine = rankedEngines.find(
         (eng) =>
-          !invertedMap[eng] &&
-          effectiveSideMap[eng] === predBS &&
-          last5HitsMap[eng].hits >= 4 &&
-          last5HitsMap[eng].consecutiveMisses === 0
+          last5HitsMap[eng].hits >= 3 &&
+          last5HitsMap[eng].consecutiveMisses === 0 &&
+          alignedAcc[eng] >= 55
       );
-      const alreadyMirroredSupporter = rankedEngines.some(
-        (eng) => invertedMap[eng] && effectiveSideMap[eng] === predBS
-      );
-      if (!naturallyHotSupporter && !alreadyMirroredSupporter) {
-        predBS = predBS === 'BIG' ? 'SMALL' : 'BIG';
-        activeEngine =
-          rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? 'S2';
+      if (hotterEngine) {
+        predBS = effectiveSideMap[hotterEngine];
+        activeEngine = hotterEngine;
       }
-    } else if (hasTwoStraightLosses) {
-      const lastTwoSameStuckSide =
-        recentLiveRounds.length >= 2 &&
-        recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
-        recentLiveRounds[1].drawBS !== recentLiveRounds[1].bs &&
-        recentLiveRounds[0].bs === recentLiveRounds[1].bs;
+    }
 
-      if (lastTwoSameStuckSide && predBS === recentLiveRounds[0].bs) {
-        // Wall-collision pivot: we just lost 2x betting the same side against the live flow — switch sides now!
-        predBS = recentLiveRounds[0].bs === 'BIG' ? 'SMALL' : 'BIG';
-        activeEngine =
-          rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? 'S2';
-      } else if (
-        !invertedMap[activeEngine] &&
-        (last5HitsMap[activeEngine].consecutiveMisses >= 2 || last5HitsMap[activeEngine].hits <= 1)
-      ) {
-        // Current lead engine is actively cold during a 2+ loss streak: hand off cleanly to a hotter engine
-        const hotterEngine = rankedEngines.find(
-          (eng) =>
-            (last5HitsMap[eng].hits >= 3 && last5HitsMap[eng].consecutiveMisses === 0) ||
-            invertedMap[eng]
-        );
-        if (hotterEngine) {
-          predBS = effectiveSideMap[hotterEngine];
-          activeEngine = hotterEngine;
-        }
-      }
+    // SUPREME Dragon Flow Priority (Runs ABSOLUTELY LAST — nothing can ever flip against a 3–6 Dragon)
+    if (currentStreak >= 3 && currentStreak <= 6 && predBS !== topSideLive) {
+      predBS = topSideLive;
+      activeEngine =
+        rankedEngines.find((eng) => effectiveSideMap[eng] === topSideLive) ?? 'S2';
     }
   } else {
     activeEngine = selectedEngine;
@@ -1252,6 +1203,19 @@ function generatePredictionCore(
   const sumDigit = (topNum + bottomNum) % 10;
   const diffDigit = Math.abs(topNum - bottomNum);
 
+  // -------------------------------------------------------------------------
+  // Independent Dedicated Color Prediction Engine (Red vs Green)
+  // Evaluated before Slot #3 so 3-Number Hard Color Balance can align with Color AI
+  // without altering Main (#1) or 2nd (#2) Hot+Markov picks.
+  // -------------------------------------------------------------------------
+  const colorEngine = evaluateIndependentColorEngine(
+    nums,
+    predBS,
+    confidence,
+    marketHealth.status,
+    shouldSkip
+  );
+
   const scoreTwoSameSideNumbers = (
     pool: number[]
   ): { primary: number; secondary: number; tertiary: number; combinedHotHits20: number } => {
@@ -1284,27 +1248,34 @@ function generatePredictionCore(
       secondary = sideVioletDigit;
     }
 
-    // Slot #3 (Option 1 — Overdue / Cold Rebound + Color Balance):
-    // Main (#1) & 2nd (#2) stay 100% on the untouched Hot+Markov formula.
-    // 3rd (#3) selects the most overdue digit from the remaining 3 same-side digits,
-    // prioritizing opposite Red/Green color when #1 & #2 share the same color so all 3 never clump.
+    // Slot #3 (Hard Color Balance + Overdue Rebound + Color AI Alignment):
+    // - Main (#1) & 2nd (#2) stay 100% on the untouched Hot+Markov formula.
+    // - If #1 & #2 share the same Red/Green color, strictly pick #3 from the OPPOSITE color so
+    //   all 3 jackpot digits NEVER clump into one color (fixes 2/0/4 all-Red misses).
+    // - If #1 & #2 are split (1 Green + 1 Red), align #3 with Color AI's predicted color + overdue rebound
+    //   so coverage is always 2 digits on Color AI's side + 1 opposite-color safety hedge.
     const remainingPool = pool.filter((n) => n !== primary && n !== secondary);
     const primaryIsGreen = primary % 2 === 1;
     const secondaryIsGreen = secondary % 2 === 1;
     const sameColorPair = primaryIsGreen === secondaryIsGreen;
+    const oppositeCandidates = sameColorPair
+      ? remainingPool.filter((n) => (n % 2 === 1) !== primaryIsGreen)
+      : remainingPool;
+    const tertiaryCandidates = oppositeCandidates.length > 0 ? oppositeCandidates : remainingPool;
+    const colorAiWantsGreen = colorEngine.side === 'GREEN';
 
     const tertiary =
-      remainingPool
+      tertiaryCandidates
         .map((n) => {
           const rawIdx = nums.indexOf(n);
           const gap = rawIdx === -1 ? Math.min(nums.length, 40) : Math.min(rawIdx, 40);
           const freq20 = last20.filter((x) => x === n).length;
-          const isOppositeColor = sameColorPair && (n % 2 === 1) !== primaryIsGreen;
+          const matchesColorAi = (n % 2 === 1) === colorAiWantsGreen;
 
           let reboundScore = 0;
-          reboundScore += gap * 2.5;
-          reboundScore += Math.max(0, 6 - freq20) * 2.0;
-          if (isOppositeColor) reboundScore += 10.0;
+          reboundScore += gap * 2.2;
+          reboundScore += Math.max(0, 6 - freq20) * 1.8;
+          if (!sameColorPair && matchesColorAi) reboundScore += 14.0;
           reboundScore += Math.min(4.0, singleFollowers[n] * 1.0);
 
           return { n, reboundScore, gap };
@@ -1326,23 +1297,8 @@ function generatePredictionCore(
     combinedHotHits20,
   } = scoreTwoSameSideNumbers(targetPool);
 
-  // -------------------------------------------------------------------------
-  // Independent Dedicated Color Prediction Engine (Red vs Green)
-  // Completely decoupled from BIG/SMALL & 2-digit Jackpot picks.
-  // Evaluates Red/Green dragons, ping-pong alternation, 2-2 mirror blocks,
-  // 2-step & 3-step Markov color transitions, balance pressure, and 12-draw
-  // walk-forward live accuracy (with auto-mirror protection on inverted waves).
-  // -------------------------------------------------------------------------
-  const colorEngine = evaluateIndependentColorEngine(
-    nums,
-    predBS,
-    confidence,
-    marketHealth.status,
-    shouldSkip
-  );
-
-  const hasZeroDigit = mainNum === 0 || secondNum === 0;
-  const hasFiveDigit = mainNum === 5 || secondNum === 5;
+  const hasZeroDigit = mainNum === 0 || secondNum === 0 || thirdNum === 0;
+  const hasFiveDigit = mainNum === 5 || secondNum === 5 || thirdNum === 5;
   const resolvedColor: ColorPrediction =
     colorEngine.side === 'GREEN'
       ? hasFiveDigit
@@ -1442,7 +1398,13 @@ function generatePredictionCore(
     colorEngine,
     color: resolvedColor,
     colorLabel: resolvedColorLabel,
-    violet: mainNum === 0 || mainNum === 5 || secondNum === 0 || secondNum === 5,
+    violet:
+      mainNum === 0 ||
+      mainNum === 5 ||
+      secondNum === 0 ||
+      secondNum === 5 ||
+      thirdNum === 0 ||
+      thirdNum === 5,
     mainNum,
     oppNum: secondNum,
     thirdNum,
@@ -1521,7 +1483,10 @@ export function generatePrediction(
     const actualNum = nums[offset];
     const actualBS: SizeSide = isBigNum(actualNum) ? 'BIG' : 'SMALL';
     const bsWin = actualBS === stepPred.bs;
-    const numHit = actualNum === stepPred.mainNum || actualNum === stepPred.oppNum;
+    const numHit =
+      actualNum === stepPred.mainNum ||
+      actualNum === stepPred.oppNum ||
+      actualNum === stepPred.thirdNum;
     virtualLossStreak = bsWin ? 0 : virtualLossStreak + 1;
 
     virtualRecords.unshift({
@@ -1714,11 +1679,39 @@ function scoreRawColorSide(seq: ('G' | 'R')[]): {
   let patternLabel = 'Color Flow';
 
   // 1. Live Red/Green Structural Pattern Recognition (newest-first seq[0], seq[1], ...)
+  const isColor21P1 =
+    seq.length >= 5 &&
+    seq[0] !== seq[1] &&
+    seq[1] === seq[2] &&
+    seq[2] !== seq[3] &&
+    seq[4] === seq[1]; // G, R, R, G, R -> next R
+  const isColor21P2 =
+    seq.length >= 5 &&
+    seq[0] !== seq[1] &&
+    seq[1] !== seq[2] &&
+    seq[2] === seq[3] &&
+    seq[4] === seq[1]; // R, G, R, R, G -> next R
+  const isColor21P3 =
+    seq.length >= 5 &&
+    seq[0] === seq[1] &&
+    seq[1] !== seq[2] &&
+    seq[2] !== seq[3] &&
+    seq[3] === seq[4]; // R, R, G, R, R -> next G
+
   if (streakLength >= 3) {
-    // Active Dragon: ride dragon up to 5, gently soften at 6+
-    const dragonWeight = streakLength >= 6 ? 1.8 : 4.2;
+    // Active Dragon: ride dragon cleanly up to 6
+    const dragonWeight = streakLength >= 6 ? 2.4 : 4.5;
     addVote(seq[0], dragonWeight);
     patternLabel = seq[0] === 'G' ? `Green Dragon ×${streakLength}` : `Red Dragon ×${streakLength}`;
+  } else if (isColor21P1) {
+    addVote(flip(seq[0]), 4.3);
+    patternLabel = '2-1 Color Wave';
+  } else if (isColor21P2) {
+    addVote(seq[0], 4.2);
+    patternLabel = '2-1 Color Pair';
+  } else if (isColor21P3) {
+    addVote(flip(seq[0]), 4.3);
+    patternLabel = '2-1 Color Flip';
   } else if (
     seq.length >= 4 &&
     seq[0] !== seq[1] &&
@@ -1757,7 +1750,7 @@ function scoreRawColorSide(seq: ('G' | 'R')[]): {
     addVote(flip(seq[0]), 3.0);
     patternLabel = '1-2-1 Color Wave';
   } else if (streakLength === 2 && seq.length >= 3) {
-    addVote(seq[0], 1.6);
+    addVote(seq[0], 2.1);
     patternLabel = seq[0] === 'G' ? 'Green Pair' : 'Red Pair';
   }
 
@@ -1828,26 +1821,23 @@ function evaluateIndependentColorEngine(
   const colorSeq: ('G' | 'R')[] = nums.map((n) => (n % 2 === 1 ? 'G' : 'R'));
   const live = scoreRawColorSide(colorSeq);
 
-  // 12-draw walk-forward live backtest for transparent Color Win % and auto-mirror safety
-  const testDepth = Math.min(12, Math.max(0, colorSeq.length - 8));
-  let hits = 0;
+  // Fast 8-draw recency-weighted walk-forward live backtest (no slow blind color mirror)
+  const testDepth = Math.min(8, Math.max(0, colorSeq.length - 6));
+  let weightedHits = 0;
+  let weightedTotal = 0;
   for (let i = 0; i < testDepth; i++) {
     const prior = colorSeq.slice(i + 1);
     const step = scoreRawColorSide(prior);
     const actualCol = colorSeq[i] === 'G' ? 'GREEN' : 'RED';
-    if (step.side === actualCol) hits += 1;
+    const w = Math.exp(-i * 0.25);
+    if (step.side === actualCol) weightedHits += w;
+    weightedTotal += w;
   }
 
-  const rawAccuracy = testDepth > 0 ? Math.round((hits / testDepth) * 100) : 58;
-  const inverted = testDepth >= 8 && rawAccuracy <= 33;
-  const recentAccuracy = inverted ? 100 - rawAccuracy : rawAccuracy;
-  const finalSide: 'GREEN' | 'RED' = inverted
-    ? live.side === 'GREEN'
-      ? 'RED'
-      : 'GREEN'
-    : live.side;
-
-  const patternLabel = inverted ? `${live.patternLabel} ↻` : live.patternLabel;
+  const recentAccuracy = weightedTotal > 0 ? Math.round((weightedHits / weightedTotal) * 100) : 58;
+  const inverted = false;
+  const finalSide: 'GREEN' | 'RED' = live.side;
+  const patternLabel = live.patternLabel;
 
   // Calibrated Color Confidence (55% - 92%)
   const confRaw =

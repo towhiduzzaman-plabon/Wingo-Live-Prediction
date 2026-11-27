@@ -46,7 +46,7 @@ import {
   ENGINE_META,
   computeMarketSentiment,
   formatBdt,
-  getNumberColorMeta,
+  getPredictedColorDisplay,
 } from '../lib/predictionEngine';
 import { NumberBall } from './NumberBall';
 
@@ -1686,7 +1686,7 @@ export function GamePortalView({
                 const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
                 const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
                 const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
-                const colorMeta = getNumberColorMeta(row.mainNum);
+                const colorMeta = getPredictedColorDisplay(row.color);
 
                 return (
                   <div
