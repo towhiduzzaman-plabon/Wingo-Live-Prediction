@@ -370,14 +370,40 @@ export function runSubEngine(engine: ServerEngine, numsSlice: number[]): SizeSid
     const oppCount6 = recent6.length - topCount6;
     const oppDominates6 = oppCount6 >= topCount6 + 2;
 
-    // 2. Instant Zig-Zag lock on 3-draw alternation (B-S-B or S-B-S) or choppy Micro-Wave
-    if (
+    // 2. Repeating 2-1 Asymmetric Cycle Detector (B-B-S | B-B-S or S-S-B | S-S-B)
+    // Checked BEFORE 1-1 Zig-Zag & 2-2 Double-Pair so 2-1 waves never trigger anti-phase losses.
+    const is21Phase1 =
+      sides.length >= 5 &&
+      sides[0] !== sides[1] &&
+      sides[1] === sides[2] &&
+      sides[2] !== sides[3] &&
+      sides[4] === sides[1]; // newest-first: S, B, B, S, B -> next is B (oppSide)
+    const is21Phase2 =
+      sides.length >= 4 &&
+      sides[0] !== sides[1] &&
+      sides[1] !== sides[2] &&
+      sides[2] === sides[3]; // newest-first: B, S, B, B -> next is B (topSide)
+    const is21Phase3 =
+      sides.length >= 5 &&
+      sides[0] === sides[1] &&
+      sides[1] !== sides[2] &&
+      sides[2] !== sides[3] &&
+      sides[3] === sides[4]; // newest-first: B, B, S, B, B -> next is S (oppSide)
+
+    if (is21Phase1) {
+      addVote(oppSide, 2.75);
+    } else if (is21Phase2) {
+      addVote(topSide, 2.65);
+    } else if (is21Phase3) {
+      addVote(oppSide, 2.75);
+    } else if (
+      // 3. Instant Zig-Zag lock on true 1-1 alternation (B-S-B-S) or choppy Micro-Wave
       (sides.length >= 3 && sides[0] !== sides[1] && sides[1] !== sides[2]) ||
       recentAvgRun <= 1.38
     ) {
       addVote(oppSide, 2.7);
     } else if (
-      // 3. Double-Pair cadence (AABB / BBSS): switch after 2, complete pair after 1
+      // 4. Double-Pair cadence (AABB / BBSS): switch after 2, complete pair after 1
       sides.length >= 5 &&
       sides[0] === sides[1] &&
       sides[1] !== sides[2] &&
@@ -392,7 +418,7 @@ export function runSubEngine(engine: ServerEngine, numsSlice: number[]): SizeSid
     ) {
       addVote(topSide, 2.1);
     } else if (
-      // 4. Fast 2-draw momentum confirmation when recent 8 draws are streaky
+      // 5. Fast 2-draw momentum confirmation when recent 8 draws are streaky
       (streak === 2 && recentAvgRun >= 1.8) ||
       recentAvgRun >= 1.95 ||
       avgRun20 >= 2.05 ||
@@ -861,7 +887,29 @@ function generatePredictionCore(
     effectiveSideMap[eng] = rawSideMap[eng];
     alignedAcc[eng] = Math.max(0, Math.min(100, Math.round(blendedRaw)));
 
-    // Hard-mute cold engines actively on a 3+ miss streak or 0/5 cold spell
+    // Disciplined Anti-Phase Auto-Mirror (Fix 2):
+    // Silent in normal/good markets. Activates ONLY when an engine is deeply inverted
+    // (0/5 recently OR <= 1/5 with 3+ straight misses and cold 12D recency <= 34%),
+    // then immediately disengages as soon as the raw engine lands a hit.
+    const isDeeplyInverted =
+      (last5.total >= 5 && last5.hits === 0 && last5.consecutiveMisses >= 3) ||
+      (last5.total >= 5 &&
+        last5.hits <= 1 &&
+        last5.consecutiveMisses >= 3 &&
+        recencyAcc <= 34);
+
+    if (isDeeplyInverted) {
+      invertedMap[eng] = true;
+      effectiveSideMap[eng] = rawSideMap[eng] === 'BIG' ? 'SMALL' : 'BIG';
+      const mirroredAcc = Math.max(58, Math.min(86, 100 - Math.round(blendedRaw)));
+      alignedAcc[eng] = mirroredAcc;
+      // Moderate recovery weight: beats muted cold engines (0.05) but yields to naturally hot 4/5 engines (2.0+)
+      const mirrorW = Math.min(1.55, Math.max(0.55, (mirroredAcc - 48) / 28));
+      weights[eng] = Math.round(mirrorW * 100) / 100;
+      continue;
+    }
+
+    // Hard-mute moderately cold engines on a 3+ miss streak or 0/4 cold spell
     if (last5.consecutiveMisses >= 3 || (last5.total >= 4 && last5.hits === 0)) {
       weights[eng] = 0.05;
       continue;
@@ -962,17 +1010,39 @@ function generatePredictionCore(
       }
     }
 
-    // FIX 2: 2-Loss Auto-Pivot Protection — stop slamming into the same losing wall 3+ times straight
+    // FIX 2: 2-Loss Auto-Pivot + 4-Loss Anti-Sync Circuit Breaker
+    // Stops slamming into a losing wall 3+ times straight AND breaks 4+ inverted loss loops before S5/S6.
     const recentLiveRounds = panelRecords
       .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP' && r.drawBS !== null)
-      .slice(0, 3);
+      .slice(0, 4);
+    const hasFourStraightLosses =
+      effectiveRealLosses >= 4 ||
+      (recentLiveRounds.length >= 4 &&
+        recentLiveRounds.every((r) => r.drawBS !== r.bs));
     const hasTwoStraightLosses =
       effectiveRealLosses >= 2 ||
       (recentLiveRounds.length >= 2 &&
         recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
         recentLiveRounds[1].drawBS !== recentLiveRounds[1].bs);
 
-    if (hasTwoStraightLosses) {
+    if (hasFourStraightLosses) {
+      // Extreme 4+ panel loss streak: if no naturally hot 4/5 engine confirms predBS, flip anti-phase now
+      const naturallyHotSupporter = rankedEngines.find(
+        (eng) =>
+          !invertedMap[eng] &&
+          effectiveSideMap[eng] === predBS &&
+          last5HitsMap[eng].hits >= 4 &&
+          last5HitsMap[eng].consecutiveMisses === 0
+      );
+      const alreadyMirroredSupporter = rankedEngines.some(
+        (eng) => invertedMap[eng] && effectiveSideMap[eng] === predBS
+      );
+      if (!naturallyHotSupporter && !alreadyMirroredSupporter) {
+        predBS = predBS === 'BIG' ? 'SMALL' : 'BIG';
+        activeEngine =
+          rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? 'S2';
+      }
+    } else if (hasTwoStraightLosses) {
       const lastTwoSameStuckSide =
         recentLiveRounds.length >= 2 &&
         recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
@@ -984,10 +1054,15 @@ function generatePredictionCore(
         predBS = recentLiveRounds[0].bs === 'BIG' ? 'SMALL' : 'BIG';
         activeEngine =
           rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? 'S2';
-      } else if (last5HitsMap[activeEngine].consecutiveMisses >= 2 || last5HitsMap[activeEngine].hits <= 1) {
+      } else if (
+        !invertedMap[activeEngine] &&
+        (last5HitsMap[activeEngine].consecutiveMisses >= 2 || last5HitsMap[activeEngine].hits <= 1)
+      ) {
         // Current lead engine is actively cold during a 2+ loss streak: hand off cleanly to a hotter engine
         const hotterEngine = rankedEngines.find(
-          (eng) => last5HitsMap[eng].hits >= 3 && last5HitsMap[eng].consecutiveMisses === 0
+          (eng) =>
+            (last5HitsMap[eng].hits >= 3 && last5HitsMap[eng].consecutiveMisses === 0) ||
+            invertedMap[eng]
         );
         if (hotterEngine) {
           predBS = effectiveSideMap[hotterEngine];
