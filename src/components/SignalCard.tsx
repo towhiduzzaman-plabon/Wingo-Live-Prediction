@@ -41,6 +41,7 @@ interface SignalCardProps {
   selectedEngine: ServerEngine;
   isAutoPilot: boolean;
   safeSkipEnabled: boolean;
+  stepCapS4Enabled: boolean;
   voiceEnabled: boolean;
   otherMarket: MarketCompareSummary | null;
   apiState: ApiConnectionState;
@@ -55,6 +56,7 @@ interface SignalCardProps {
   onSelectEngine: (engine: ServerEngine) => void;
   onToggleAutoPilot: () => void;
   onToggleSafeSkip: () => void;
+  onToggleStepCapS4: () => void;
   onToggleVoice: () => void;
   onCopySignal: () => void;
   onRefresh: () => void;
@@ -70,6 +72,7 @@ export function SignalCard({
   selectedEngine,
   isAutoPilot,
   safeSkipEnabled,
+  stepCapS4Enabled,
   voiceEnabled,
   otherMarket,
   apiState,
@@ -84,6 +87,7 @@ export function SignalCard({
   onSelectEngine,
   onToggleAutoPilot,
   onToggleSafeSkip,
+  onToggleStepCapS4,
   onToggleVoice,
   onCopySignal,
   onRefresh,
@@ -708,8 +712,8 @@ export function SignalCard({
                 aria-pressed={safeSkipEnabled}
                 title={
                   safeSkipEnabled
-                    ? 'Sniper Mode ON: Bad/Caution & Step 3+ weak rounds pause with NO BET (0৳)'
-                    : 'Sniper Mode OFF: Direct Live Play — all rounds play live (click to enable Auto NO BET pause)'
+                    ? 'Bad Market Guard ON: BAD MARKET pauses with NO BET (0৳) · GOOD & CAUTION play live'
+                    : 'Bad Market Guard OFF: Direct Live Play — all rounds play live'
                 }
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   safeSkipEnabled
@@ -718,7 +722,26 @@ export function SignalCard({
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{safeSkipEnabled ? 'Sniper Mode: On' : 'Sniper Mode: Off'}</span>
+                <span>{safeSkipEnabled ? 'Bad Guard: On' : 'Bad Guard: Off'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleStepCapS4}
+                aria-pressed={stepCapS4Enabled}
+                title={
+                  stepCapS4Enabled
+                    ? 'S4 Safe Cap ON: Max 4 steps (auto-resets to S1 after S4 — blocks S5/S6 wipeouts)'
+                    : 'S4 Safe Cap OFF: Full step ladder active (including S5/S6)'
+                }
+                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  stepCapS4Enabled
+                    ? 'border-sky-500/60 bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300'
+                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{stepCapS4Enabled ? 'S4 Cap: On' : 'S4 Cap: Off'}</span>
               </button>
             </div>
 

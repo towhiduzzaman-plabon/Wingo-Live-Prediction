@@ -941,32 +941,34 @@ function generatePredictionCore(
     weight: weights[s.engine],
   }));
 
+  // Fix 1: Pure 2/3 Majority Consensus (S1 + S2 + S3) — ZERO 1/3 Minority Hijack:
+  // Every Auto-Pilot signal requires at least 2 of the 3 independent engines to agree.
+  // No single engine's trailing weight can ever override the other two engines.
+  const bigVoteCount =
+    (effectiveSideMap.S1 === 'BIG' ? 1 : 0) +
+    (effectiveSideMap.S2 === 'BIG' ? 1 : 0) +
+    (effectiveSideMap.S3 === 'BIG' ? 1 : 0);
+  const smallVoteCount = 3 - bigVoteCount;
+  const majoritySide: SizeSide = bigVoteCount >= 2 ? 'BIG' : 'SMALL';
+
+  // Compute transparent score & margin aligned with the 2/3 or 3/3 majority
   let bigScore = 0;
   let smallScore = 0;
-  const castVote = (side: SizeSide, weight: number) => {
-    if (side === 'BIG') bigScore += weight;
-    else smallScore += weight;
+  const castConsensusVote = (eng: ServerEngine) => {
+    // Base vote 1.0 guarantees 2/3 always beats 1/3; subtle recency tiebreak (+0.00..+0.25) refines confidence margin only
+    const v = 1.0 + Math.max(0, Math.min(0.25, (alignedAcc[eng] - 40) / 240));
+    if (effectiveSideMap[eng] === 'BIG') bigScore += v;
+    else smallScore += v;
   };
-
-  castVote(effectiveSideMap.S1, weights.S1);
-  castVote(effectiveSideMap.S2, weights.S2);
-  castVote(effectiveSideMap.S3, weights.S3);
+  castConsensusVote('S1');
+  castConsensusVote('S2');
+  castConsensusVote('S3');
 
   const totalFusion = bigScore + smallScore;
   const fusionMargin = totalFusion > 0 ? Math.abs(bigScore - smallScore) / totalFusion : 0;
   const marginPct = Math.round(fusionMargin * 100);
-  const topRecencyEngine = (['S1', 'S2', 'S3'] as ServerEngine[]).sort(
-    (a, b) =>
-      last5HitsMap[b].hits - last5HitsMap[a].hits ||
-      alignedAcc[b] - alignedAcc[a] ||
-      rawRecencyMap[b] - rawRecencyMap[a]
-  )[0];
-  const fusedSide: SizeSide =
-    bigScore === smallScore
-      ? effectiveSideMap[topRecencyEngine]
-      : bigScore > smallScore
-        ? 'BIG'
-        : 'SMALL';
+  const fusedSide: SizeSide = majoritySide;
+  void smallVoteCount;
 
   // Measure live table streak before finalizing AutoPilot side
   const topSideLive: SizeSide = isBigNum(nums[0] ?? 5) ? 'BIG' : 'SMALL';
@@ -982,41 +984,17 @@ function generatePredictionCore(
   if (isAutoPilot) {
     predBS = fusedSide;
     const rankedEngines = (['S1', 'S2', 'S3'] as ServerEngine[]).sort(
-      (a, b) => weights[b] - weights[a] || last5HitsMap[b].hits - last5HitsMap[a].hits || alignedAcc[b] - alignedAcc[a]
+      (a, b) =>
+        last5HitsMap[b].hits - last5HitsMap[a].hits ||
+        alignedAcc[b] - alignedAcc[a] ||
+        weights[b] - weights[a]
     );
     activeEngine =
       rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? rankedEngines[0];
 
-    // Clean Cold-Leader Handoff (Zero Blind Flipping):
-    // If we have 2+ live losses and the current lead engine is actively cold,
-    // hand leadership cleanly to a hot engine (3+/5 & 0 consecutive misses) without ever blindly inverting consensus.
-    const recentLiveRounds = panelRecords
-      .filter((r) => r.status !== 'WAIT' && r.status !== 'SKIP' && r.drawBS !== null)
-      .slice(0, 2);
-    const hasTwoStraightLosses =
-      effectiveRealLosses >= 2 ||
-      (recentLiveRounds.length >= 2 &&
-        recentLiveRounds[0].drawBS !== recentLiveRounds[0].bs &&
-        recentLiveRounds[1].drawBS !== recentLiveRounds[1].bs);
-
-    if (
-      hasTwoStraightLosses &&
-      (last5HitsMap[activeEngine].consecutiveMisses >= 2 || last5HitsMap[activeEngine].hits <= 1)
-    ) {
-      const hotterEngine = rankedEngines.find(
-        (eng) =>
-          last5HitsMap[eng].hits >= 3 &&
-          last5HitsMap[eng].consecutiveMisses === 0 &&
-          alignedAcc[eng] >= 55
-      );
-      if (hotterEngine) {
-        predBS = effectiveSideMap[hotterEngine];
-        activeEngine = hotterEngine;
-      }
-    }
-
-    // SUPREME Dragon Flow Priority (Runs ABSOLUTELY LAST — nothing can ever flip against a 3–6 Dragon)
-    if (currentStreak >= 3 && currentStreak <= 6 && predBS !== topSideLive) {
+    // Dragon Flow Assist ONLY on confirmed 4–6 streaks (never overrides 2/3 break consensus at streak 3,
+    // where S2 already casts its own Dragon vote naturally).
+    if (currentStreak >= 4 && currentStreak <= 6 && predBS !== topSideLive) {
       predBS = topSideLive;
       activeEngine =
         rankedEngines.find((eng) => effectiveSideMap[eng] === topSideLive) ?? 'S2';

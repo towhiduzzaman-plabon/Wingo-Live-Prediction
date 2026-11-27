@@ -59,6 +59,7 @@ interface GamePortalViewProps {
   selectedEngine: ServerEngine;
   isAutoPilot: boolean;
   safeSkipEnabled: boolean;
+  stepCapS4Enabled: boolean;
   voiceEnabled: boolean;
   otherMarket: MarketCompareSummary | null;
   apiState: ApiConnectionState;
@@ -81,6 +82,7 @@ interface GamePortalViewProps {
   onSelectEngine: (eng: ServerEngine) => void;
   onToggleAutoPilot: () => void;
   onToggleSafeSkip: () => void;
+  onToggleStepCapS4: () => void;
   onToggleVoice: () => void;
   onCopySignal: () => void;
   onRecalculate: () => void;
@@ -160,6 +162,7 @@ export function GamePortalView({
   selectedEngine,
   isAutoPilot,
   safeSkipEnabled,
+  stepCapS4Enabled,
   voiceEnabled,
   otherMarket,
   apiState,
@@ -182,6 +185,7 @@ export function GamePortalView({
   onSelectEngine,
   onToggleAutoPilot,
   onToggleSafeSkip,
+  onToggleStepCapS4,
   onToggleVoice,
   onCopySignal,
   onRecalculate,
@@ -1157,8 +1161,8 @@ export function GamePortalView({
                     aria-pressed={safeSkipEnabled}
                     title={
                       safeSkipEnabled
-                        ? 'Bad & Caution Markets pause with NO BET · Good Market plays live'
-                        : 'Bad & Caution Markets pause with NO BET · Good Market plays live'
+                        ? 'Bad Market Guard ON · BAD MARKET pauses with NO BET (0৳)'
+                        : 'Bad Market Guard OFF · Direct Live Play (all rounds play live)'
                     }
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
                       safeSkipEnabled
@@ -1167,7 +1171,25 @@ export function GamePortalView({
                     }`}
                   >
                     <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span>Sniper</span>
+                    <span>Guard</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleStepCapS4}
+                    aria-pressed={stepCapS4Enabled}
+                    title={
+                      stepCapS4Enabled
+                        ? 'S4 Safe Cap ON · Max 4 steps (blocks S5/S6 wipeouts)'
+                        : 'S4 Safe Cap OFF · Full step ladder active'
+                    }
+                    className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
+                      stepCapS4Enabled
+                        ? 'border-sky-500/60 bg-sky-500/12 text-sky-800 dark:text-sky-300'
+                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    <span>S4</span>
                   </button>
 
                   <div

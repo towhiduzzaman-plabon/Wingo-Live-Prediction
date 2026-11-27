@@ -101,21 +101,45 @@ const DEFAULT_RISK_CONFIG: RiskConfig = {
 };
 
 const RISK_STORAGE_KEY = 'tz_plabon_risk_config_v1';
-const SNIPER_MODE_STORAGE_KEY = 'tz_plabon_sniper_mode_v2';
+const SNIPER_MODE_STORAGE_KEY = 'tz_plabon_bad_guard_v3';
+const STEP_CAP_S4_STORAGE_KEY = 'tz_plabon_step_cap_s4_v1';
 
 function loadSavedSafeSkip(): boolean {
   try {
     const raw = localStorage.getItem(SNIPER_MODE_STORAGE_KEY);
+    if (raw === null) return true; // Default ON: protect balance on BAD MARKET chop
     return raw === '1' || raw === 'true';
   } catch {
-    return false;
+    return true;
   }
 }
 
+function loadSavedStepCapS4(): boolean {
+  try {
+    const raw = localStorage.getItem(STEP_CAP_S4_STORAGE_KEY);
+    if (raw === null) return true; // Default ON: cap ladder at S4 (blocks S5/S6 wipeouts)
+    return raw === '1' || raw === 'true';
+  } catch {
+    return true;
+  }
+}
+
+function applySafeStepCap(cfg: RiskConfig, s4CapEnabled: boolean): RiskConfig {
+  if (!s4CapEnabled) return cfg;
+  const fullSteps = cfg.stepPlan?.length || cfg.maxStreak;
+  const cappedSteps = Math.max(1, Math.min(4, fullSteps));
+  return {
+    ...cfg,
+    maxStreak: cappedSteps,
+    stepPlan: cfg.stepPlan ? cfg.stepPlan.slice(0, cappedSteps) : undefined,
+  };
+}
+
 /**
- * Real Working Sniper Mode Toggle (Pure UI/Session Filter layered on top of untouched BIG/SMALL & Jackpot formulas):
- * - Sniper OFF (Default — Direct Live Play): Every round plays live with zero missed Wins/Jackpots; Market Health stays visible as a live advisory badge.
- * - Sniper ON: BAD & CAUTION Markets + Step 3+ weak split signals pause with NO BET (0৳) and record actual draw results cleanly in History.
+ * Smart Bad Market Guard Toggle (Fix 2):
+ * - Bad Guard ON (Default): Pauses strictly on BAD MARKET with NO BET (0৳) so choppy waves never drain the ladder,
+ *   while GOOD & normal CAUTION markets continue playing live cleanly with Pure 2/3 Majority.
+ * - Bad Guard OFF: Direct Live Play — every round plays live.
  */
 function applySniperModeFilter(
   rawPred: ActivePrediction,
@@ -124,70 +148,23 @@ function applySniperModeFilter(
   realLossStreak: number = 0
 ): ActivePrediction {
   void waitingForGoodMarket;
+  void realLossStreak;
 
   if (!sniperEnabled) {
     return rawPred;
   }
 
-  const isBadMarket = rawPred.marketHealth.status === 'BAD';
-  const isCautionMarket = rawPred.marketHealth.status === 'CAUTION';
-
-  if (isBadMarket || isCautionMarket) {
-    const reason = isBadMarket
-      ? 'Bad Market · NO BET (0৳)'
-      : 'Caution Market · NO BET (0৳)';
-
+  if (rawPred.marketHealth.status === 'BAD') {
     return {
       ...rawPred,
       shouldSkip: true,
-      skipReason: reason,
+      skipReason: 'Bad Market Guard · NO BET (0৳)',
       isStrongSignal: false,
       numberPlayAdvice: {
         action: 'SKIP',
         label: 'SKIP NUMBERS',
-        reason: isBadMarket ? 'Bad Market · Save 30৳' : 'Caution Market · Save 30৳',
+        reason: 'Bad Market · Save 30৳',
       },
-    };
-  }
-
-  // Option 1 — Deep-Step Sniper Guard (Step 3+ Protection):
-  // After 2+ consecutive real losses, never risk large Martingale steps on weak 2-vs-1 split signals.
-  // Hold NO BET (Caution · Recovery Wait) until a clean 3/3 Engine Lock / Strong Signal appears.
-  if (realLossStreak >= 2) {
-    const isStep5Plus = realLossStreak >= 4;
-    const hasHighConvictionLock = isStep5Plus
-      ? rawPred.isStrongSignal ||
-        (rawPred.agreementCount === 3 &&
-          rawPred.confidence >= 78 &&
-          rawPred.marketHealth.score >= 76)
-      : rawPred.isStrongSignal ||
-        (rawPred.agreementCount === 3 && rawPred.confidence >= 74) ||
-        (rawPred.marketHealth.score >= 78 && rawPred.confidence >= 76);
-
-    if (!hasHighConvictionLock) {
-      const nextStepLabel = realLossStreak + 1;
-      return {
-        ...rawPred,
-        shouldSkip: true,
-        skipReason: `Step ${nextStepLabel} Sniper Guard · Waiting 3/3 Lock (0৳)`,
-        isStrongSignal: false,
-        numberPlayAdvice: {
-          action: 'SKIP',
-          label: 'SKIP NUMBERS',
-          reason: `Step ${nextStepLabel} Guard · Save 30৳`,
-        },
-        marketHealth: {
-          ...rawPred.marketHealth,
-          status: 'CAUTION',
-          label: `Step ${nextStepLabel} Guard · Wait`,
-          reason: `Holding Step ${nextStepLabel} recovery until 3/3 strong engine lock (${rawPred.agreementCount}/3 · ${rawPred.confidence}%)`,
-        },
-      };
-    }
-
-    return {
-      ...rawPred,
-      isRecoveryShot: true,
     };
   }
 
@@ -421,6 +398,7 @@ export function Homepage({
   const [selectedEngine, setSelectedEngine] = useState<ServerEngine>('S1');
   const [isAutoPilot, setIsAutoPilot] = useState<boolean>(true);
   const [safeSkipEnabled, setSafeSkipEnabled] = useState<boolean>(loadSavedSafeSkip);
+  const [stepCapS4Enabled, setStepCapS4Enabled] = useState<boolean>(loadSavedStepCapS4);
   const [site, setSite] = useState<SiteKey>('hgnice');
 
   const [apiState, setApiState] = useState<ApiConnectionState>('loading');
@@ -433,6 +411,10 @@ export function Homepage({
   const [stats, setStats] = useState<SessionStats>(initial30s.stats);
 
   const [riskConfig, setRiskConfig] = useState<RiskConfig>(loadSavedRiskConfig);
+  const effectiveRiskConfig = useMemo(
+    () => applySafeStepCap(riskConfig, stepCapS4Enabled),
+    [riskConfig, stepCapS4Enabled]
+  );
   const [sessionPnL, setSessionPnL] = useState<number>(initial30s.sessionPnL);
   const [consecutiveLosses, setConsecutiveLosses] = useState<number>(initial30s.consecutiveLosses);
   const [lockReason, setLockReason] = useState<'profit' | 'loss' | 'streak' | null>(
@@ -455,7 +437,8 @@ export function Homepage({
   const recentDrawsRef = useRef<LotteryDrawItem[]>(initial30s.recentDraws);
   const recordsRef = useRef<PredictionRecord[]>(initial30s.records);
   const statsRef = useRef<SessionStats>(initial30s.stats);
-  const riskConfigRef = useRef<RiskConfig>(riskConfig);
+  const riskConfigRef = useRef<RiskConfig>(effectiveRiskConfig);
+  const stepCapS4Ref = useRef<boolean>(stepCapS4Enabled);
   const sessionPnLRef = useRef<number>(initial30s.sessionPnL);
   const consecutiveLossesRef = useRef<number>(initial30s.consecutiveLosses);
   const lockReasonRef = useRef<'profit' | 'loss' | 'streak' | null>(initial30s.lockReason);
@@ -578,8 +561,12 @@ export function Homepage({
   }, []);
 
   useEffect(() => {
-    riskConfigRef.current = riskConfig;
-  }, [riskConfig]);
+    riskConfigRef.current = effectiveRiskConfig;
+  }, [effectiveRiskConfig]);
+
+  useEffect(() => {
+    stepCapS4Ref.current = stepCapS4Enabled;
+  }, [stepCapS4Enabled]);
 
   useEffect(() => {
     timeframeRef.current = timeframe;
@@ -640,11 +627,11 @@ export function Homepage({
   }, []);
 
   const nextBet = useMemo(
-    () => computeStepBet(consecutiveLosses, riskConfig),
-    [computeStepBet, consecutiveLosses, riskConfig]
+    () => computeStepBet(consecutiveLosses, effectiveRiskConfig),
+    [computeStepBet, consecutiveLosses, effectiveRiskConfig]
   );
 
-  const totalPlanSteps = riskConfig.stepPlan?.length || riskConfig.maxStreak;
+  const totalPlanSteps = effectiveRiskConfig.stepPlan?.length || effectiveRiskConfig.maxStreak;
   const currentStepNumber = Math.min(
     Math.max(1, consecutiveLosses + 1),
     Math.max(1, totalPlanSteps)
@@ -1956,12 +1943,38 @@ export function Homepage({
     }
     showToast(
       next
-        ? 'Sniper Mode ON · Bad/Caution & Step 3+ weak rounds pause with NO BET (0৳)'
-        : 'Sniper Mode OFF · Direct Live Play active (all rounds play live)'
+        ? 'Bad Market Guard ON · BAD Market pauses with NO BET (0৳)'
+        : 'Bad Market Guard OFF · Direct Live Play active (all rounds play live)'
     );
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
     }
+  };
+
+  const handleToggleStepCapS4 = () => {
+    playSound('click', isMuted);
+    const next = !stepCapS4Enabled;
+    const nextEffCfg = applySafeStepCap(riskConfig, next);
+    setStepCapS4Enabled(next);
+    stepCapS4Ref.current = next;
+    riskConfigRef.current = nextEffCfg;
+    try {
+      localStorage.setItem(STEP_CAP_S4_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Ignore storage quota errors
+    }
+    const maxSteps = nextEffCfg.stepPlan?.length || nextEffCfg.maxStreak;
+    const clampedLoss = consecutiveLossesRef.current >= maxSteps ? 0 : consecutiveLossesRef.current;
+    consecutiveLossesRef.current = clampedLoss;
+    setConsecutiveLosses(clampedLoss);
+    const updatedBet = computeStepBet(clampedLoss, nextEffCfg);
+    syncPendingBetAmt(updatedBet, clampedLoss + 1);
+    persistCurrentSession();
+    showToast(
+      next
+        ? `S4 Safe Cap ON · Max ${maxSteps} steps (resets to S1 after S4 · blocks S5/S6)`
+        : `S4 Safe Cap OFF · Full ${maxSteps}-step ladder active`
+    );
   };
 
   const handleRecalculate = () => {
@@ -2000,17 +2013,18 @@ export function Homepage({
 
   const handleSaveRiskConfig = (nextCfg: RiskConfig) => {
     playSound('click', isMuted);
+    const nextEffCfg = applySafeStepCap(nextCfg, stepCapS4Ref.current);
     setRiskConfig(nextCfg);
-    riskConfigRef.current = nextCfg;
+    riskConfigRef.current = nextEffCfg;
     try {
       localStorage.setItem(RISK_STORAGE_KEY, JSON.stringify(nextCfg));
     } catch {
       // Ignore storage quota issues
     }
     handleUnlockSession();
-    syncPendingBetAmt(computeStepBet(0, nextCfg), 1);
+    syncPendingBetAmt(computeStepBet(0, nextEffCfg), 1);
     persistCurrentSession();
-    showToast(`Risk Guard saved (Step 1: ${computeStepBet(0, nextCfg)}৳)`);
+    showToast(`Risk Guard saved (Step 1: ${computeStepBet(0, nextEffCfg)}৳)`);
   };
 
   const handleApplyStepPlan = ({
@@ -2024,20 +2038,22 @@ export function Homepage({
 
     const sanitizedBets = stepBets.slice(0, 15).map((b) => Math.max(1, Math.round(b)));
     const nextCfg: RiskConfig = {
-      ...riskConfigRef.current,
+      ...riskConfig,
       baseBet: sanitizedBets[0],
       maxStreak: sanitizedBets.length,
       multiplier,
-      takeProfit: riskConfigRef.current.takeProfit,
-      stopLoss: riskConfigRef.current.stopLoss,
+      takeProfit: riskConfig.takeProfit,
+      stopLoss: riskConfig.stopLoss,
       stepPlan: sanitizedBets,
     };
+    const nextEffCfg = applySafeStepCap(nextCfg, stepCapS4Ref.current);
+    const effSteps = nextEffCfg.stepPlan?.length || nextEffCfg.maxStreak;
 
-    const clampedStepIdx = Math.min(Math.max(0, startStepIndex), sanitizedBets.length - 1);
-    const activeBet = computeStepBet(clampedStepIdx, nextCfg);
+    const clampedStepIdx = Math.min(Math.max(0, startStepIndex), effSteps - 1);
+    const activeBet = computeStepBet(clampedStepIdx, nextEffCfg);
 
     setRiskConfig(nextCfg);
-    riskConfigRef.current = nextCfg;
+    riskConfigRef.current = nextEffCfg;
     consecutiveLossesRef.current = clampedStepIdx;
     lockReasonRef.current = null;
     setConsecutiveLosses(clampedStepIdx);
@@ -2255,7 +2271,7 @@ export function Homepage({
         type === 'WIN' || type === 'WIN_JACK'
           ? Math.round(nextBet * 0.96 * 100) / 100
           : -nextBet,
-      nextBet: computeStepBet(consecutiveLosses + 1, riskConfig),
+      nextBet: computeStepBet(consecutiveLosses + 1, effectiveRiskConfig),
     });
   };
 
@@ -2712,7 +2728,7 @@ export function Homepage({
                   {stats.loss}
                 </span>
                 <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
-                  Streak {lossStreak}/{riskConfig.maxStreak}
+                  Streak {lossStreak}/{effectiveRiskConfig.maxStreak}
                 </span>
               </div>
             </div>
@@ -2762,6 +2778,7 @@ export function Homepage({
                 selectedEngine={selectedEngine}
                 isAutoPilot={isAutoPilot}
                 safeSkipEnabled={safeSkipEnabled}
+                stepCapS4Enabled={stepCapS4Enabled}
                 voiceEnabled={voiceEnabled}
                 otherMarket={otherMarket}
                 apiState={apiState}
@@ -2776,6 +2793,7 @@ export function Homepage({
                 onSelectEngine={handleSelectEngine}
                 onToggleAutoPilot={handleToggleAutoPilot}
                 onToggleSafeSkip={handleToggleSafeSkip}
+                onToggleStepCapS4={handleToggleStepCapS4}
                 onToggleVoice={handleToggleVoice}
                 onCopySignal={handleCopySignal}
                 onRefresh={() => {
@@ -2894,6 +2912,7 @@ export function Homepage({
                 selectedEngine={selectedEngine}
                 isAutoPilot={isAutoPilot}
                 safeSkipEnabled={safeSkipEnabled}
+                stepCapS4Enabled={stepCapS4Enabled}
                 voiceEnabled={voiceEnabled}
                 otherMarket={otherMarket}
                 apiState={apiState}
@@ -2902,7 +2921,7 @@ export function Homepage({
                 records={records}
                 stats={stats}
                 consecutiveLosses={lossStreak}
-                maxStreak={riskConfig.maxStreak}
+                maxStreak={effectiveRiskConfig.maxStreak}
                 nextBet={nextBet}
                 currentStepNumber={currentStepNumber}
                 totalSteps={totalPlanSteps}
@@ -2916,6 +2935,7 @@ export function Homepage({
                 onSelectEngine={handleSelectEngine}
                 onToggleAutoPilot={handleToggleAutoPilot}
                 onToggleSafeSkip={handleToggleSafeSkip}
+                onToggleStepCapS4={handleToggleStepCapS4}
                 onToggleVoice={handleToggleVoice}
                 onCopySignal={handleCopySignal}
                 onRecalculate={handleRecalculate}
