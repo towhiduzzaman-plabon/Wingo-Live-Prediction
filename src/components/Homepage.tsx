@@ -323,23 +323,16 @@ function summarizePermanentRecords(
   const stats: SessionStats = { win: 0, jack: 0, loss: 0 };
   let pnl = 0;
   let losses = 0;
-  let consecutiveSkips = 0;
 
   for (const r of completedAsc) {
     if (pnlResetAfterPeriod && safeComparePeriodDesc(r.period, pnlResetAfterPeriod) >= 0) {
       continue;
     }
 
+    // Bad Market Guard NO BET rounds hold the active step cleanly (matching live settlement)
     if (r.status === 'SKIP') {
-      consecutiveSkips += 1;
-      const isShadowHit = r.drawBS !== null && r.drawBS === r.bs;
-      if (losses > 0 && (isShadowHit || consecutiveSkips >= 2)) {
-        losses = 0;
-      }
       continue;
     }
-
-    consecutiveSkips = 0;
     if (r.status === 'WIN_JACK') {
       stats.win += 1;
       stats.jack += 1;
@@ -415,8 +408,12 @@ export function Homepage({
     () => applySafeStepCap(riskConfig, stepCapS4Enabled),
     [riskConfig, stepCapS4Enabled]
   );
+  const initialSafeLosses =
+    initial30s.consecutiveLosses >= effectiveRiskConfig.maxStreak
+      ? 0
+      : Math.max(0, initial30s.consecutiveLosses);
   const [sessionPnL, setSessionPnL] = useState<number>(initial30s.sessionPnL);
-  const [consecutiveLosses, setConsecutiveLosses] = useState<number>(initial30s.consecutiveLosses);
+  const [consecutiveLosses, setConsecutiveLosses] = useState<number>(initialSafeLosses);
   const [lockReason, setLockReason] = useState<'profit' | 'loss' | 'streak' | null>(
     initial30s.lockReason
   );
@@ -440,7 +437,7 @@ export function Homepage({
   const riskConfigRef = useRef<RiskConfig>(effectiveRiskConfig);
   const stepCapS4Ref = useRef<boolean>(stepCapS4Enabled);
   const sessionPnLRef = useRef<number>(initial30s.sessionPnL);
-  const consecutiveLossesRef = useRef<number>(initial30s.consecutiveLosses);
+  const consecutiveLossesRef = useRef<number>(initialSafeLosses);
   const lockReasonRef = useRef<'profit' | 'loss' | 'streak' | null>(initial30s.lockReason);
   const pnlResetAfterPeriodRef = useRef<string | null>(initial30s.pnlResetAfterPeriod);
   const timeframeRef = useRef<Timeframe>(timeframe);
@@ -1886,14 +1883,18 @@ export function Homepage({
     recordsRef.current = saved.records;
     statsRef.current = saved.stats;
     sessionPnLRef.current = saved.sessionPnL;
-    consecutiveLossesRef.current = saved.consecutiveLosses;
+    const clampedSavedLosses =
+      saved.consecutiveLosses >= riskConfigRef.current.maxStreak
+        ? 0
+        : Math.max(0, saved.consecutiveLosses);
+    consecutiveLossesRef.current = clampedSavedLosses;
     lockReasonRef.current = saved.lockReason;
     pnlResetAfterPeriodRef.current = saved.pnlResetAfterPeriod;
     setRecentDraws(saved.recentDraws);
     setRecords(saved.records);
     setStats(saved.stats);
     setSessionPnL(saved.sessionPnL);
-    setConsecutiveLosses(saved.consecutiveLosses);
+    setConsecutiveLosses(clampedSavedLosses);
     setLockReason(saved.lockReason);
     setPnlResetAfterPeriod(saved.pnlResetAfterPeriod);
     olderCloudRecordsRef.current[tf].clear();
