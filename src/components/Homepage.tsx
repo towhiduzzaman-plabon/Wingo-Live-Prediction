@@ -509,9 +509,21 @@ export function Homepage({
     '1M': null,
   });
   const activePredictionRef = useRef<ActivePrediction | null>(null);
-  const runAnalysisRef = useRef<(periodStr: string, historyList: LotteryDrawItem[]) => void>(
-    () => {}
-  );
+  const serverCanonicalSignalRef = useRef<Record<Timeframe, ActivePrediction | null>>({
+    '30S': null,
+    '1M': null,
+  });
+  const serverSyncActiveRef = useRef<Record<Timeframe, boolean>>({
+    '30S': false,
+    '1M': false,
+  });
+  const runAnalysisRef = useRef<
+    (
+      periodStr: string,
+      historyList: LotteryDrawItem[],
+      canonicalServerPred?: ActivePrediction | null
+    ) => void
+  >(() => {});
 
   const refreshCloudTotalCount = useCallback((tf: Timeframe) => {
     const user = cloudUserRef.current;
@@ -668,6 +680,14 @@ export function Homepage({
       }
       publishedLivePeriodsRef.current[activeTf].add(shared.period);
 
+      // Central server (/api/live-signal) is the #1 authoritative source when active for this period
+      if (
+        serverSyncActiveRef.current[activeTf] &&
+        serverCanonicalSignalRef.current[activeTf]?.period === shared.period
+      ) {
+        return;
+      }
+
       // Only auto-adopt when Auto-Pilot is active and the shared period is truly upcoming (not already drawn)
       if (!isAutoPilotRef.current) return;
       const latestDrawn = recentDrawsRef.current[0]?.issueNumber;
@@ -795,41 +815,53 @@ export function Homepage({
   );
 
   const runAnalysis = useCallback(
-    (periodStr: string, historyList: LotteryDrawItem[]) => {
+    (
+      periodStr: string,
+      historyList: LotteryDrawItem[],
+      canonicalServerPred?: ActivePrediction | null
+    ) => {
       const tf = timeframeRef.current;
-      const localRawPred = generatePrediction(
-        periodStr,
-        historyList,
-        selectedEngineRef.current,
-        isAutoPilotRef.current,
-        lastUsedPairRef.current,
-        recordsRef.current,
-        safeSkipEnabledRef.current,
-        consecutiveLossesRef.current
-      );
-
       let effectivePeriod = periodStr;
-      let rawPred = localRawPred;
+      let rawPred: ActivePrediction;
 
-      // Cross-Device Canonical Live Signal Lock (Auto-Pilot + Cloud Sync):
-      // Ensures every connected device displays and settles the exact same live prediction.
-      if (isAutoPilotRef.current) {
-        lastLocalAutoPilotPredRef.current[tf] = localRawPred;
-        const shared = sharedLiveSignalRef.current[tf];
-        const latestDrawn = historyList[0]?.issueNumber;
-        const sharedIsUpcoming =
-          Boolean(shared) &&
-          (!latestDrawn || safeComparePeriodDesc(shared!.period, latestDrawn) < 0);
+      if (canonicalServerPred && canonicalServerPred.period === periodStr) {
+        rawPred = canonicalServerPred;
+        if (isAutoPilotRef.current) {
+          lastLocalAutoPilotPredRef.current[tf] = canonicalServerPred;
+          publishOrAdoptSharedLiveSignal(tf, canonicalServerPred);
+        }
+      } else {
+        const localRawPred = generatePrediction(
+          periodStr,
+          historyList,
+          selectedEngineRef.current,
+          isAutoPilotRef.current,
+          lastUsedPairRef.current,
+          recordsRef.current,
+          safeSkipEnabledRef.current,
+          consecutiveLossesRef.current
+        );
+        rawPred = localRawPred;
 
-        if (shared && sharedIsUpcoming && safeComparePeriodDesc(shared.period, periodStr) <= 0) {
-          effectivePeriod = shared.period;
-          currentPeriodRef.current = shared.period;
-          rawPred = applySharedLiveSignalToPrediction(shared, localRawPred);
-        } else if (
-          historyList.length >= 20 ||
-          (historyList.length >= 10 && cloudHistoryHydratedRef.current[tf])
-        ) {
-          publishOrAdoptSharedLiveSignal(tf, localRawPred);
+        // Cross-Device Canonical Live Signal Lock fallback (Auto-Pilot + Cloud Sync):
+        if (isAutoPilotRef.current) {
+          lastLocalAutoPilotPredRef.current[tf] = localRawPred;
+          const shared = sharedLiveSignalRef.current[tf];
+          const latestDrawn = historyList[0]?.issueNumber;
+          const sharedIsUpcoming =
+            Boolean(shared) &&
+            (!latestDrawn || safeComparePeriodDesc(shared!.period, latestDrawn) < 0);
+
+          if (shared && sharedIsUpcoming && safeComparePeriodDesc(shared.period, periodStr) <= 0) {
+            effectivePeriod = shared.period;
+            currentPeriodRef.current = shared.period;
+            rawPred = applySharedLiveSignalToPrediction(shared, localRawPred);
+          } else if (
+            historyList.length >= 20 ||
+            (historyList.length >= 10 && cloudHistoryHydratedRef.current[tf])
+          ) {
+            publishOrAdoptSharedLiveSignal(tf, localRawPred);
+          }
         }
       }
 
@@ -1569,6 +1601,126 @@ export function Homepage({
     setApiState((prev) => (prev === 'online' ? 'online' : 'loading'));
 
     const tf = timeframeRef.current;
+    const reqEngine = selectedEngineRef.current;
+    const reqAutoPilot = isAutoPilotRef.current;
+
+    // 1) Primary Single Source of Truth: Central Server-Side Prediction Engine (/api/live-signal)
+    // Guarantees 100% identical BIG/SMALL, Color, 3 Numbers, Violet, Confidence, and Market Health
+    // across every device regardless of Google login, browser cache, or refresh timing.
+    {
+      const serverController = new AbortController();
+      const serverTimeout = window.setTimeout(() => serverController.abort(), 5500);
+      try {
+        const params = new URLSearchParams({
+          tf,
+          engine: reqEngine,
+          autoPilot: reqAutoPilot ? '1' : '0',
+          _: String(Date.now()),
+        });
+        const serverRes = await fetch(`/api/live-signal?${params.toString()}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: serverController.signal,
+        });
+        window.clearTimeout(serverTimeout);
+
+        if (serverRes.ok) {
+          const payload = (await serverRes.json()) as {
+            ok?: boolean;
+            latestIssue?: string;
+            nextPeriod?: string;
+            draws?: LotteryDrawItem[];
+            prediction?: ActivePrediction;
+          };
+
+          if (timeframeRef.current !== tf) {
+            isFetchingRef.current = false;
+            return;
+          }
+
+          if (
+            payload?.ok &&
+            Array.isArray(payload.draws) &&
+            payload.draws.length > 0 &&
+            payload.nextPeriod &&
+            payload.prediction
+          ) {
+            const serverDraws = payload.draws;
+            const serverNextPeriod = payload.nextPeriod;
+            const serverPred = payload.prediction;
+
+            serverSyncActiveRef.current[tf] = true;
+            serverCanonicalSignalRef.current[tf] = serverPred;
+            setApiState('online');
+
+            const hadFutureRecords = recordsRef.current.some(
+              (r) => safeComparePeriodDesc(r.period, serverNextPeriod) < 0
+            );
+            if (hadFutureRecords) {
+              const cleanedRecords = recordsRef.current.filter(
+                (r) => safeComparePeriodDesc(r.period, serverNextPeriod) >= 0
+              );
+              recordsRef.current = cleanedRecords;
+              setRecords(cleanedRecords);
+            }
+
+            recentDrawsRef.current = serverDraws;
+            setRecentDraws(serverDraws);
+
+            let missedBeforeReturn = 0;
+            if (recordsRef.current.length > 0 && serverDraws.length > 0) {
+              let newestTracked = recordsRef.current[0].period;
+              for (const r of recordsRef.current) {
+                if (safeComparePeriodDesc(r.period, newestTracked) < 0) {
+                  newestTracked = r.period;
+                }
+              }
+              missedBeforeReturn = computePeriodGap(serverDraws[0].issueNumber, newestTracked);
+            }
+
+            const syncedInitial = syncInitial50Rounds(serverDraws);
+            if (syncedInitial === 0) {
+              evaluateCompleted(serverDraws, missedBeforeReturn >= 2);
+              catchupMissedRounds(serverDraws);
+            }
+
+            const curPred = activePredictionRef.current;
+            const signalChanged =
+              !curPred ||
+              curPred.period !== serverPred.period ||
+              curPred.bs !== serverPred.bs ||
+              curPred.color !== serverPred.color ||
+              curPred.mainNum !== serverPred.mainNum ||
+              curPred.oppNum !== serverPred.oppNum ||
+              curPred.thirdNum !== serverPred.thirdNum ||
+              curPred.violet !== serverPred.violet ||
+              curPred.engineUsed !== serverPred.engineUsed ||
+              curPred.confidence !== serverPred.confidence;
+
+            if (
+              currentPeriodRef.current !== serverNextPeriod ||
+              hadFutureRecords ||
+              syncedInitial > 0 ||
+              signalChanged
+            ) {
+              currentPeriodRef.current = serverNextPeriod;
+              runAnalysis(serverNextPeriod, serverDraws, serverPred);
+            } else {
+              persistCurrentSession();
+            }
+
+            isFetchingRef.current = false;
+            return;
+          }
+        }
+      } catch {
+        window.clearTimeout(serverTimeout);
+      }
+      serverSyncActiveRef.current[tf] = false;
+    }
+
+    // 2) Fallback: Direct upstream WinGo API fetch (only if backend /api/live-signal is unreachable)
     const sources = API_ENDPOINTS[tf];
     let loadedList: LotteryDrawItem[] | null = null;
     let usedOnlineSource: string | null = null;
@@ -1870,51 +2022,51 @@ export function Homepage({
 
         cloudHistoryHydratedRef.current[activeTf] = true;
 
-        // Hydrate recentDrawsRef from authoritative Cloud History so freshly opened devices
-        // immediately get the exact same 50-100 draw window as long-running devices
-        // (WinGo's GetHistoryIssuePage API only returns the newest 10 draws per call).
-        const liveTopIssue = recentDrawsRef.current[0]?.issueNumber ?? null;
-        const drawMap = new Map<string, LotteryDrawItem>();
-        for (const d of recentDrawsRef.current) {
-          if (d?.issueNumber) drawMap.set(d.issueNumber, d);
-        }
-        let addedCloudDraws = 0;
-        for (const cr of cloudRecords) {
-          if (
-            cr.status !== 'WAIT' &&
-            cr.drawNum !== null &&
-            cr.drawNum >= 0 &&
-            cr.drawNum <= 9 &&
-            !drawMap.has(cr.period) &&
-            (!liveTopIssue || safeComparePeriodDesc(cr.period, liveTopIssue) >= 0)
-          ) {
-            drawMap.set(cr.period, {
-              issueNumber: cr.period,
-              number: String(cr.drawNum),
-            });
-            addedCloudDraws += 1;
+        // Only hydrate local recentDraws from Cloud History when central server sync is offline
+        if (!serverSyncActiveRef.current[activeTf]) {
+          const liveTopIssue = recentDrawsRef.current[0]?.issueNumber ?? null;
+          const drawMap = new Map<string, LotteryDrawItem>();
+          for (const d of recentDrawsRef.current) {
+            if (d?.issueNumber) drawMap.set(d.issueNumber, d);
           }
-        }
-        if (addedCloudDraws > 0) {
-          const prevLen = recentDrawsRef.current.length;
-          const hydratedDraws = Array.from(drawMap.values())
-            .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber))
-            .slice(0, 100);
-          recentDrawsRef.current = hydratedDraws;
-          setRecentDraws(hydratedDraws);
+          let addedCloudDraws = 0;
+          for (const cr of cloudRecords) {
+            if (
+              cr.status !== 'WAIT' &&
+              cr.drawNum !== null &&
+              cr.drawNum >= 0 &&
+              cr.drawNum <= 9 &&
+              !drawMap.has(cr.period) &&
+              (!liveTopIssue || safeComparePeriodDesc(cr.period, liveTopIssue) >= 0)
+            ) {
+              drawMap.set(cr.period, {
+                issueNumber: cr.period,
+                number: String(cr.drawNum),
+              });
+              addedCloudDraws += 1;
+            }
+          }
+          if (addedCloudDraws > 0) {
+            const prevLen = recentDrawsRef.current.length;
+            const hydratedDraws = Array.from(drawMap.values())
+              .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber))
+              .slice(0, 100);
+            recentDrawsRef.current = hydratedDraws;
+            setRecentDraws(hydratedDraws);
 
-          if (
-            prevLen < 50 &&
-            hydratedDraws.length > prevLen &&
-            currentPeriodRef.current !== '0'
-          ) {
-            const activeShared = sharedLiveSignalRef.current[activeTf];
-            const alreadyLockedByShared =
-              isAutoPilotRef.current &&
-              Boolean(activeShared) &&
-              activeShared!.period === currentPeriodRef.current;
-            if (!alreadyLockedByShared) {
-              runAnalysisRef.current(currentPeriodRef.current, hydratedDraws);
+            if (
+              prevLen < 50 &&
+              hydratedDraws.length > prevLen &&
+              currentPeriodRef.current !== '0'
+            ) {
+              const activeShared = sharedLiveSignalRef.current[activeTf];
+              const alreadyLockedByShared =
+                isAutoPilotRef.current &&
+                Boolean(activeShared) &&
+                activeShared!.period === currentPeriodRef.current;
+              if (!alreadyLockedByShared) {
+                runAnalysisRef.current(currentPeriodRef.current, hydratedDraws);
+              }
             }
           }
         }
@@ -2139,6 +2291,33 @@ export function Homepage({
 
     const checkOtherMarket = async () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+      // Primary: canonical server-side comparator so 30s/1m badges match 100% across all devices
+      const srvController = new AbortController();
+      const srvTimeout = window.setTimeout(() => srvController.abort(), 4500);
+      try {
+        const srvRes = await fetch(`/api/market-compare?_=${Date.now()}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: srvController.signal,
+        });
+        window.clearTimeout(srvTimeout);
+        if (srvRes.ok) {
+          const srvJson = (await srvRes.json()) as {
+            ok?: boolean;
+            markets?: Record<Timeframe, MarketCompareSummary | null>;
+          };
+          const otherSummary = srvJson?.ok ? srvJson.markets?.[otherTf] : null;
+          if (otherSummary && !cancelled) {
+            setOtherMarket(otherSummary);
+            return;
+          }
+        }
+      } catch {
+        window.clearTimeout(srvTimeout);
+      }
+
       const sources = API_ENDPOINTS[otherTf];
       for (let i = 0; i < sources.length; i++) {
         const controller = new AbortController();
@@ -2259,6 +2438,7 @@ export function Homepage({
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
     }
+    void fetchLotteryFeed();
   };
 
   const handleToggleAutoPilot = () => {
@@ -2270,6 +2450,7 @@ export function Homepage({
     if (currentPeriodRef.current !== '0') {
       runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
     }
+    void fetchLotteryFeed();
   };
 
   const handleToggleSafeSkip = () => {
@@ -2288,7 +2469,12 @@ export function Homepage({
         : 'Bad Market Guard OFF · Direct Live Play active (all rounds play live)'
     );
     if (currentPeriodRef.current !== '0') {
-      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
+      const tf = timeframeRef.current;
+      runAnalysis(
+        currentPeriodRef.current,
+        recentDrawsRef.current,
+        serverSyncActiveRef.current[tf] ? serverCanonicalSignalRef.current[tf] : null
+      );
     }
   };
 
@@ -2320,10 +2506,8 @@ export function Homepage({
 
   const handleRecalculate = () => {
     playSound('click', isMuted);
-    if (currentPeriodRef.current !== '0') {
-      runAnalysis(currentPeriodRef.current, recentDrawsRef.current);
-      showToast('Signal recalculated');
-    }
+    void fetchLotteryFeed();
+    showToast('Signal synced with central server');
   };
 
   const handleUnlockSession = () => {
