@@ -2691,117 +2691,123 @@ export function Homepage({
                 : 'max-w-6xl px-4 sm:px-6 py-6 space-y-6'
           }`}
         >
-          {/* Full-Width 4-Column Session KPI Strip (Shown on dashboard views; Game Portal integrates compact stats in its top dock) */}
-          {activeTab !== 'portal' && (
-          <section
-            aria-label="Session performance summary"
-            className={`${activeTab === 'signals' || activeTab === 'history' ? 'rounded-xl' : 'rounded-2xl'} border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 sm:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden`}
-          >
-            <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
-              <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Wins</p>
-              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-emerald-700 dark:text-emerald-400 tabular-nums`}>
-                  {stats.win}
-                </span>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
-                  {totalEvaluated > 0 ? `${winRate}%` : '0%'} · Streak {winStreak}
-                </span>
-              </div>
-            </div>
+          {/* Full-Width 4-Column Session KPI Strip (Moved below Active Signal on Signals tab; kept top on other dashboard tabs) */}
+          {(() => {
+            const sessionKpiSection = (
+              <section
+                aria-label="Session performance summary"
+                className={`${activeTab === 'signals' || activeTab === 'history' ? 'rounded-xl' : 'rounded-2xl'} border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 sm:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden`}
+              >
+                <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
+                  <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Wins</p>
+                  <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
+                    <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-emerald-700 dark:text-emerald-400 tabular-nums`}>
+                      {stats.win}
+                    </span>
+                    <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
+                      {totalEvaluated > 0 ? `${winRate}%` : '0%'} · Streak {winStreak}
+                    </span>
+                  </div>
+                </div>
 
-            <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
-              <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Jackpot Hits</p>
-              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-amber-700 dark:text-amber-400 tabular-nums`}>
-                  {stats.jack}
-                </span>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
-                  Streak {jackpotStreak}
-                </span>
-              </div>
-            </div>
+                <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
+                  <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Jackpot Hits</p>
+                  <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
+                    <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-amber-700 dark:text-amber-400 tabular-nums`}>
+                      {stats.jack}
+                    </span>
+                    <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap`}>
+                      Streak {jackpotStreak}
+                    </span>
+                  </div>
+                </div>
 
-            <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
-              <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Losses</p>
-              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-rose-700 dark:text-rose-400 tabular-nums`}>
-                  {stats.loss}
-                </span>
-                <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
-                  Streak {lossStreak}/{effectiveRiskConfig.maxStreak}
-                </span>
-              </div>
-            </div>
+                <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
+                  <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Losses</p>
+                  <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2`}>
+                    <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-rose-700 dark:text-rose-400 tabular-nums`}>
+                      {stats.loss}
+                    </span>
+                    <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} text-slate-500 dark:text-slate-400 tabular-nums`}>
+                      Streak {lossStreak}/{effectiveRiskConfig.maxStreak}
+                    </span>
+                  </div>
+                </div>
 
-            <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
-              <div className="flex items-center justify-between gap-1.5">
-                <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400 truncate`}>
-                  Session P&amp;L
-                </p>
-                <button
-                  type="button"
-                  onClick={handleUnlockSession}
-                  aria-label="Reset Session P&L and Next Bet"
-                  title="Reset Session P&L & Next Bet to Step 1"
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer shrink-0"
-                >
-                  <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-                  <span>Reset</span>
-                </button>
-              </div>
-              <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 font-mono tabular-nums flex-wrap`}>
-                <span
-                  className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold ${
-                    sessionPnL >= 0
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  {sessionPnL >= 0 ? '+' : ''}
-                  {formatBdt(sessionPnL)}৳
-                </span>
-                <span className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap`}>
-                  S{currentStepNumber} · {nextBet}৳
-                </span>
-              </div>
-            </div>
-          </section>
-          )}
+                <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400 truncate`}>
+                      Session P&amp;L
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleUnlockSession}
+                      aria-label="Reset Session P&L and Next Bet"
+                      title="Reset Session P&L & Next Bet to Step 1"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer shrink-0"
+                    >
+                      <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                      <span>Reset</span>
+                    </button>
+                  </div>
+                  <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 font-mono tabular-nums flex-wrap`}>
+                    <span
+                      className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold ${
+                        sessionPnL >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {sessionPnL >= 0 ? '+' : ''}
+                      {formatBdt(sessionPnL)}৳
+                    </span>
+                    <span className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap`}>
+                      S{currentStepNumber} · {nextBet}৳
+                    </span>
+                  </div>
+                </div>
+              </section>
+            );
 
-          {/* Active Workspace View */}
-          {activeTab === 'signals' && (
-            <div className="space-y-3">
-              <SignalCard
-                prediction={activePrediction}
-                remainingSeconds={remainingSeconds}
-                timeframe={timeframe}
-                selectedEngine={selectedEngine}
-                isAutoPilot={isAutoPilot}
-                safeSkipEnabled={safeSkipEnabled}
-                stepCapS4Enabled={stepCapS4Enabled}
-                voiceEnabled={voiceEnabled}
-                otherMarket={otherMarket}
-                apiState={apiState}
-                isNetworkOnline={isNetworkOnline}
-                recentDraws={recentDraws}
-                latestResult={latestEvaluated}
-                isSessionLocked={lockReason !== null}
-                lockReason={lockReason}
-                sessionPnL={sessionPnL}
-                onUnlockSession={handleUnlockSession}
-                onChangeTimeframe={handleTimeframeChange}
-                onSelectEngine={handleSelectEngine}
-                onToggleAutoPilot={handleToggleAutoPilot}
-                onToggleSafeSkip={handleToggleSafeSkip}
-                onToggleStepCapS4={handleToggleStepCapS4}
-                onToggleVoice={handleToggleVoice}
-                onCopySignal={handleCopySignal}
-                onRefresh={() => {
-                  playSound('click', isMuted);
-                  void fetchLotteryFeed();
-                }}
-                onRecalculate={handleRecalculate}
-              />
+            return (
+              <>
+                {activeTab !== 'portal' && activeTab !== 'signals' && sessionKpiSection}
+
+                {/* Active Workspace View */}
+                {activeTab === 'signals' && (
+                  <div className="space-y-3">
+                    <SignalCard
+                      prediction={activePrediction}
+                      remainingSeconds={remainingSeconds}
+                      timeframe={timeframe}
+                      selectedEngine={selectedEngine}
+                      isAutoPilot={isAutoPilot}
+                      safeSkipEnabled={safeSkipEnabled}
+                      stepCapS4Enabled={stepCapS4Enabled}
+                      voiceEnabled={voiceEnabled}
+                      otherMarket={otherMarket}
+                      apiState={apiState}
+                      isNetworkOnline={isNetworkOnline}
+                      recentDraws={recentDraws}
+                      latestResult={latestEvaluated}
+                      isSessionLocked={lockReason !== null}
+                      lockReason={lockReason}
+                      sessionPnL={sessionPnL}
+                      kpiSlot={sessionKpiSection}
+                      onUnlockSession={handleUnlockSession}
+                      onChangeTimeframe={handleTimeframeChange}
+                      onSelectEngine={handleSelectEngine}
+                      onToggleAutoPilot={handleToggleAutoPilot}
+                      onToggleSafeSkip={handleToggleSafeSkip}
+                      onToggleStepCapS4={handleToggleStepCapS4}
+                      onToggleVoice={handleToggleVoice}
+                      onCopySignal={handleCopySignal}
+                      onRefresh={() => {
+                        playSound('click', isMuted);
+                        void fetchLotteryFeed();
+                      }}
+                      onRecalculate={handleRecalculate}
+                    />
 
               <HistoryTable
                 records={records}
@@ -2826,6 +2832,9 @@ export function Homepage({
               />
             </div>
           )}
+              </>
+            );
+          })()}
 
           {activeTab === 'history' && (
             <HistoryTable

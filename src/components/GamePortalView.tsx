@@ -606,6 +606,19 @@ export function GamePortalView({
                       </div>
                     </div>
                   )}
+                  {prediction?.violetSniper.active && (
+                    <div
+                      title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
+                      className="flex flex-col items-center shrink-0 pl-1 border-l border-violet-500/35"
+                    >
+                      <span className="font-mono text-[8px] font-extrabold uppercase leading-none mb-[2px] tracking-tight text-violet-600 dark:text-violet-300">
+                        {prediction.violetSniper.tier === 'LOCK' ? '◆ V-LOCK' : '◆ VIOLET'}
+                      </span>
+                      <span className="rounded-full ring-2 ring-violet-500/80 shadow-[0_0_8px_rgba(139,92,246,0.5)] [&>span]:!h-[26px] [&>span]:!w-[26px]">
+                        <NumberBall num={prediction.violetSniper.targetDigit} size="sm" />
+                      </span>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -900,30 +913,51 @@ export function GamePortalView({
               {/* BIG/SMALL + Color + Primary/Hedge Numbers */}
               <div className="flex items-center justify-between gap-2.5 py-0.5" aria-live="polite">
                 <div className="min-w-0">
-                  <div className="flex items-baseline gap-2">
-                    <span
-                      className={`font-display text-3xl xl:text-4xl font-extrabold tracking-tight leading-none ${
-                        lockReason || prediction?.shouldSkip
-                          ? 'text-slate-400 dark:text-slate-500 line-through'
-                          : prediction?.bs === 'SMALL'
-                            ? 'text-sky-600 dark:text-sky-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      {prediction ? prediction.bs : '---'}
-                    </span>
-                    {lockReason ? (
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 uppercase">
-                        LOCKED
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-baseline gap-2">
+                      <span
+                        className={`font-display text-3xl xl:text-4xl font-extrabold tracking-tight leading-none ${
+                          lockReason || prediction?.shouldSkip
+                            ? 'text-slate-400 dark:text-slate-500 line-through'
+                            : prediction?.bs === 'SMALL'
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {prediction ? prediction.bs : '---'}
                       </span>
-                    ) : prediction?.shouldSkip ? (
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 uppercase">
-                        NO BET
-                      </span>
-                    ) : (
-                      <span className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
-                        {prediction ? `${prediction.confidence}%` : '--%'}
-                      </span>
+                      {lockReason ? (
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 uppercase">
+                          LOCKED
+                        </span>
+                      ) : prediction?.shouldSkip ? (
+                        <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 uppercase">
+                          NO BET
+                        </span>
+                      ) : (
+                        <span className="font-mono text-xs font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                          {prediction ? `${prediction.confidence}%` : '--%'}
+                        </span>
+                      )}
+                    </div>
+
+                    {!lockReason && prediction?.violetSniper.active && (
+                      <div
+                        title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
+                        className="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-lg border border-violet-500/55 bg-violet-600/15 shadow-[0_0_12px_rgba(139,92,246,0.28)] shrink-0"
+                      >
+                        <span className="rounded-full ring-2 ring-violet-400/90">
+                          <NumberBall num={prediction.violetSniper.targetDigit} size="md" />
+                        </span>
+                        <div className="leading-none font-mono">
+                          <p className="text-[9px] font-extrabold uppercase text-violet-700 dark:text-violet-200">
+                            {prediction.violetSniper.tier === 'LOCK' ? 'V-LOCK' : 'VIOLET'}
+                          </p>
+                          <p className="text-[10.5px] font-extrabold text-slate-900 dark:text-white mt-0.5 tabular-nums">
+                            {prediction.violetSniper.score}%
+                          </p>
+                        </div>
+                      </div>
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 mt-1.5 min-w-0">

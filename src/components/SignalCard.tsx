@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowRightLeft,
   Check,
@@ -61,6 +61,7 @@ interface SignalCardProps {
   onCopySignal: () => void;
   onRefresh: () => void;
   onRecalculate: () => void;
+  kpiSlot?: ReactNode;
 }
 
 const MATRIX_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
@@ -92,6 +93,7 @@ export function SignalCard({
   onCopySignal,
   onRefresh,
   onRecalculate,
+  kpiSlot,
 }: SignalCardProps) {
   const [showMatrix, setShowMatrix] = useState(false);
   const [copiedJustNow, setCopiedJustNow] = useState(false);
@@ -132,10 +134,12 @@ export function SignalCard({
         : 'Net Issue';
 
   return (
-    <section
-      aria-labelledby="live-signal-heading"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
-    >
+    <div className="space-y-3">
+      {/* TOP BOX: Clean Active Signal Only (Zero Clutter) */}
+      <section
+        aria-labelledby="live-signal-heading"
+        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+      >
       {/* Top Toolbar: Period, Countdown & Actions */}
       <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -351,60 +355,80 @@ export function SignalCard({
           </button>
         </div>
       ) : (
-        <div className="px-4 py-3 space-y-3" aria-live="polite">
-          {/* Primary 3-Zone Signal Readout (Separated by clean hairline dividers, no card-in-card) */}
+        <div className="px-4 py-4" aria-live="polite">
+          {/* Clean 2-Column Primary Signal Callout */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            {/* Primary Size & Color Call */}
-            <div className="md:col-span-5 space-y-1 md:pr-4 md:border-r border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                {prediction?.shouldSkip
-                  ? prediction.skipReason || 'Market Paused · NO BET (0৳)'
-                  : prediction?.isRecoveryShot
-                    ? 'Recovery Shot · Filtered Signal'
-                    : safeSkipEnabled
-                      ? 'Good Market · PLAY'
-                      : 'Primary Prediction'}
-              </p>
-              <div className="flex items-baseline gap-2.5 flex-wrap">
-                <span
-                  className={`font-display text-5xl sm:text-6xl font-extrabold tracking-tight leading-none ${
-                    prediction?.shouldSkip
-                      ? 'text-slate-400 dark:text-slate-500 line-through decoration-2'
-                      : prediction?.bs === 'SMALL'
-                        ? 'text-sky-600 dark:text-sky-400'
-                        : 'text-amber-600 dark:text-amber-400'
-                  }`}
-                >
-                  {prediction ? prediction.bs : '---'}
-                </span>
-                {prediction?.shouldSkip ? (
-                  <span className="px-2 py-0.5 rounded-md border border-rose-500/40 bg-rose-500/10 font-mono text-xs font-bold text-rose-700 dark:text-rose-300 uppercase">
-                    NO BET · 0৳
+            {/* Left: BIG/SMALL + Pop-up 3D Violet Ball (only when Violet time) + Color */}
+            <div className="md:col-span-5 space-y-2 md:pr-4 md:border-r border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-baseline gap-2.5 flex-wrap">
+                  <span
+                    className={`font-display text-5xl sm:text-6xl font-extrabold tracking-tight leading-none ${
+                      prediction?.shouldSkip
+                        ? 'text-slate-400 dark:text-slate-500 line-through decoration-2'
+                        : prediction?.bs === 'SMALL'
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                    }`}
+                  >
+                    {prediction ? prediction.bs : '---'}
                   </span>
-                ) : (
-                  <span className="font-mono text-sm font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                    {prediction ? `${prediction.confidence}%` : '--%'}
-                  </span>
+                  {prediction?.shouldSkip ? (
+                    <span className="px-2 py-0.5 rounded-md border border-rose-500/40 bg-rose-500/10 font-mono text-xs font-bold text-rose-700 dark:text-rose-300 uppercase">
+                      NO BET · 0৳
+                    </span>
+                  ) : (
+                    <span className="font-mono text-sm font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                      {prediction ? `${prediction.confidence}%` : '--%'}
+                    </span>
+                  )}
+                </div>
+
+                {prediction?.violetSniper.active && (
+                  <div
+                    title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · Play Violet / #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.reasons.join(', ')}`}
+                    className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl border shrink-0 ${
+                      prediction.violetSniper.tier === 'LOCK'
+                        ? 'border-violet-500/70 bg-violet-600/20 shadow-[0_0_18px_rgba(139,92,246,0.32)]'
+                        : 'border-violet-500/45 bg-violet-500/12 shadow-[0_0_12px_rgba(139,92,246,0.2)]'
+                    }`}
+                  >
+                    <span className="rounded-full ring-2 ring-violet-400/90 shadow-[0_0_12px_rgba(168,85,247,0.55)]">
+                      <NumberBall num={prediction.violetSniper.targetDigit} size="lg" />
+                    </span>
+                    <div className="leading-tight font-mono">
+                      <p className="text-[11px] font-extrabold uppercase tracking-wide text-violet-700 dark:text-violet-200">
+                        {prediction.violetSniper.tier === 'LOCK' ? 'VIOLET LOCK' : 'PLAY VIOLET'}
+                      </p>
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                        #{prediction.violetSniper.targetDigit} · {prediction.violetSniper.score}%
+                      </p>
+                      <p className="text-[9.5px] font-semibold text-violet-700/90 dark:text-violet-300/90">
+                        {prediction.violetSniper.targetDigit === 0 ? 'Red+Violet' : 'Green+Violet'}
+                      </p>
+                    </div>
+                  </div>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-1">
-                <span className="inline-flex items-center gap-1.5">
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className={`h-4 w-4 rounded-full shrink-0 ${
+                    prediction?.color === 'GREEN'
+                      ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]'
+                      : prediction?.color === 'RED'
+                        ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.55)]'
+                        : prediction?.color === 'VIOLET+GREEN'
+                          ? 'bg-emerald-500 ring-2 ring-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.55)]'
+                          : prediction?.color === 'VIOLET+RED'
+                            ? 'bg-rose-500 ring-2 ring-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.55)]'
+                            : colorIndicatorClass
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="flex items-baseline gap-2 flex-wrap">
                   <span
-                    className={`h-3.5 w-3.5 rounded-full shrink-0 ${
-                      prediction?.color === 'GREEN'
-                        ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.55)]'
-                        : prediction?.color === 'RED'
-                          ? 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.55)]'
-                          : prediction?.color === 'VIOLET+GREEN'
-                            ? 'bg-emerald-500 ring-2 ring-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.55)]'
-                            : prediction?.color === 'VIOLET+RED'
-                              ? 'bg-rose-500 ring-2 ring-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.55)]'
-                              : colorIndicatorClass
-                    }`}
-                    aria-hidden="true"
-                  />
-                  <span
-                    className={`font-display text-lg sm:text-xl font-extrabold tracking-tight uppercase leading-none ${
+                    className={`font-display text-xl sm:text-2xl font-extrabold tracking-tight uppercase leading-none ${
                       prediction?.shouldSkip
                         ? 'text-slate-400 dark:text-slate-500'
                         : colorTextClass
@@ -412,76 +436,34 @@ export function SignalCard({
                   >
                     {prediction ? prediction.colorLabel : 'WAITING'}
                   </span>
-                </span>
-                {prediction && (
-                  <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                    {prediction.colorEngine.confidence}% · {prediction.colorEngine.patternLabel} (12D{' '}
-                    {prediction.colorEngine.recentAccuracy}%)
-                  </span>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-0.5">
-                {prediction?.violetSniper.active ? (
-                  <div
-                    title={`Independent Violet Sniper (${prediction.violetSniper.score}%) · Dual backup: #${prediction.violetSniper.targetDigit}/#${prediction.violetSniper.altDigit} · ${prediction.violetSniper.reasons.join(', ')}`}
-                    className={`inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded-md border font-mono text-[11px] leading-tight ${
-                      prediction.violetSniper.tier === 'LOCK'
-                        ? 'bg-violet-600/15 border-violet-500/45 text-violet-700 dark:text-violet-200'
-                        : 'bg-violet-500/10 border-violet-500/30 text-violet-700 dark:text-violet-300'
+                  <span
+                    className={`font-mono text-sm font-semibold tabular-nums ${
+                      prediction?.shouldSkip
+                        ? 'text-slate-400 dark:text-slate-500'
+                        : 'text-slate-600 dark:text-slate-300'
                     }`}
                   >
-                    <span className="font-extrabold tracking-tight uppercase">
-                      ◆ {prediction.violetSniper.tier === 'LOCK' ? 'VIOLET LOCK' : 'VIOLET SNIPER'}
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white">
-                      <span
-                        className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-extrabold text-white ring-1 ring-violet-400 ${
-                          prediction.violetSniper.targetDigit === 0
-                            ? 'bg-rose-500'
-                            : 'bg-emerald-500'
-                        }`}
-                      >
-                        {prediction.violetSniper.targetDigit}
-                      </span>
-                      <span>
-                        #{prediction.violetSniper.targetDigit}
-                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                          {' '}
-                          ({prediction.violetSniper.targetDigit === 0 ? 'Red+V' : 'Grn+V'} · {prediction.violetSniper.score}%)
-                        </span>
-                      </span>
-                    </span>
-                    <span className="text-[10px] text-violet-700/90 dark:text-violet-300/90">
-                      {prediction.violetSniper.summary}
-                    </span>
-                  </div>
-                ) : prediction?.violetSniper.tier === 'WATCH' ? (
-                  <span
-                    title={`Violet Watch (${prediction.violetSniper.score}%) · Next lean: #${prediction.violetSniper.targetDigit}`}
-                    className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300"
-                  >
-                    Violet Watch · #{prediction.violetSniper.targetDigit} · {prediction.violetSniper.summary}
+                    {prediction ? `${prediction.colorEngine.confidence}%` : '--%'}
                   </span>
-                ) : prediction?.violetRadar.active ? (
-                  <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300">
-                    {prediction.violetRadar.label}
-                  </span>
-                ) : null}
-                {prediction?.jackpotFocus.active && !prediction.shouldSkip && (
+                </div>
+              </div>
+
+              {prediction?.jackpotFocus.active && !prediction.shouldSkip && (
+                <div className="pt-0.5">
                   <span
                     title={prediction.jackpotFocus.reason}
-                    className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md border border-amber-500/35 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                   >
                     ★ {prediction.jackpotFocus.label}
                   </span>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
-            {/* 3 Same-Side Jackpot Numbers + High-Zone Number Bet Filter */}
-            <div className="md:col-span-7 space-y-2">
+            {/* Right: 3 Same-Side 3D WinGo Number Balls */}
+            <div className="md:col-span-7 space-y-2.5">
               {prediction && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-slate-800/80">
+                <div className="flex items-center justify-between gap-2">
                   <span
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md font-mono text-[11px] font-bold tracking-tight ${
                       prediction.numberPlayAdvice.action === 'PLAY'
@@ -491,9 +473,6 @@ export function SignalCard({
                   >
                     <span>{prediction.numberPlayAdvice.label}</span>
                   </span>
-                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {prediction.numberPlayAdvice.reason}
-                  </span>
                 </div>
               )}
 
@@ -502,18 +481,18 @@ export function SignalCard({
                   prediction?.numberPlayAdvice.action === 'SKIP' ? 'opacity-60' : ''
                 }`}
               >
-                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5">
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5">
                   {prediction ? (
-                    <NumberBall num={prediction.mainNum} size="md" />
+                    <NumberBall num={prediction.mainNum} size="lg" />
                   ) : (
-                    <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                    <div className="h-14 w-14 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
                   )}
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                       Primary
                     </p>
-                    <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                      {prediction ? `${prediction.bs} · #${prediction.mainNum}` : 'Loading'}
+                    <p className="font-display text-sm font-extrabold text-slate-950 dark:text-white truncate">
+                      {prediction ? `#${prediction.mainNum}` : '--'}
                     </p>
                     <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                       {prediction ? getNumberColorMeta(prediction.mainNum).label : '--'}
@@ -521,18 +500,18 @@ export function SignalCard({
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
                   {prediction ? (
-                    <NumberBall num={prediction.oppNum} size="md" />
+                    <NumberBall num={prediction.oppNum} size="lg" />
                   ) : (
-                    <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                    <div className="h-14 w-14 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
                   )}
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                       2nd Number
                     </p>
-                    <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                      {prediction ? `${prediction.bs} · #${prediction.oppNum}` : 'Loading'}
+                    <p className="font-display text-sm font-extrabold text-slate-950 dark:text-white truncate">
+                      {prediction ? `#${prediction.oppNum}` : '--'}
                     </p>
                     <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                       {prediction ? getNumberColorMeta(prediction.oppNum).label : '--'}
@@ -540,18 +519,18 @@ export function SignalCard({
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
                   {prediction ? (
-                    <NumberBall num={prediction.thirdNum} size="md" />
+                    <NumberBall num={prediction.thirdNum} size="lg" />
                   ) : (
-                    <div className="h-11 w-11 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
+                    <div className="h-14 w-14 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
                   )}
                   <div className="min-w-0">
                     <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
                       3rd Number
                     </p>
-                    <p className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white truncate">
-                      {prediction ? `${prediction.bs} · #${prediction.thirdNum}` : 'Loading'}
+                    <p className="font-display text-sm font-extrabold text-slate-950 dark:text-white truncate">
+                      {prediction ? `#${prediction.thirdNum}` : '--'}
                     </p>
                     <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                       {prediction ? getNumberColorMeta(prediction.thirdNum).label : '--'}
@@ -561,14 +540,104 @@ export function SignalCard({
               </div>
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Transparent Logic Summary Line (Unboxed text with typographic separators) */}
-          {prediction && (
-            <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-600 dark:text-slate-400">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                  Khata {prediction.notebook.pairKey} = {prediction.notebook.exactSide}
+      {/* Recent Live Draws + Latest Evaluated Signal Strip (Directly Above Session KPI Box) */}
+      <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0C1019] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-2 overflow-x-auto">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
+            Last 10 Draws
+          </span>
+          <div className="flex items-center gap-1.5">
+            {recentDraws.slice(0, 10).map((item) => {
+              const n = parseInt(item.number, 10);
+              return <NumberBall key={item.issueNumber} num={Number.isNaN(n) ? 0 : n} size="sm" />;
+            })}
+          </div>
+        </div>
+
+        {latestResult && latestResult.drawNum !== null && (
+          <div className="flex items-center gap-2.5 text-xs whitespace-nowrap shrink-0">
+            <span className="text-slate-500 dark:text-slate-400">Previous:</span>
+            <span className="font-mono font-medium text-slate-700 dark:text-slate-300 tabular-nums">
+              {latestResult.shortP}
+            </span>
+            <NumberBall num={latestResult.drawNum} size="sm" />
+            <span
+              className={`font-semibold ${
+                latestResult.status === 'WIN_JACK'
+                  ? 'text-amber-600 dark:text-amber-400'
+                  : latestResult.status === 'WIN'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {latestResult.status === 'WIN_JACK'
+                ? 'Jackpot Win'
+                : latestResult.status === 'WIN'
+                  ? 'Win'
+                  : latestResult.status === 'LOSS_JACK'
+                    ? 'Jackpot Loss'
+                    : 'Loss'}
+            </span>
+          </div>
+        )}
+      </div>
+      </section>
+
+      {/* SEPARATE BOX: Signal Breakdown, Details, Engine Controls & Sentiment (Directly Above Session KPI Box) */}
+      <section
+        aria-label="Signal details and controls"
+        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+      >
+        {!isSessionLocked && (
+          <div className="px-4 py-3 space-y-2.5">
+            {/* Moved Signal Insights: Status, Color AI Pattern, Violet Info, Jackpot Focus & Number Reason */}
+            {prediction && (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[11.5px]">
+                <span className="font-medium text-slate-500 dark:text-slate-400">
+                  {prediction.shouldSkip
+                    ? prediction.skipReason || 'Market Paused · NO BET (0৳)'
+                    : prediction.isRecoveryShot
+                      ? 'Recovery Shot · Filtered Signal'
+                      : safeSkipEnabled
+                        ? 'Good Market · PLAY'
+                        : 'Primary Prediction'}
                 </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="font-mono text-[11px] font-semibold text-slate-700 dark:text-slate-300 tabular-nums">
+                  Color AI: {prediction.colorEngine.confidence}% · {prediction.colorEngine.patternLabel} (12D{' '}
+                  {prediction.colorEngine.recentAccuracy}%)
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  {prediction.numberPlayAdvice.reason}
+                </span>
+
+                {prediction.violetSniper.active ? (
+                  <span className="font-mono text-[10.5px] font-bold px-2 py-0.5 rounded border border-violet-500/35 bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                    ◆ {prediction.violetSniper.tier === 'LOCK' ? 'VIOLET LOCK' : 'VIOLET SNIPER'} #{prediction.violetSniper.targetDigit} ({prediction.violetSniper.targetDigit === 0 ? 'Red+V' : 'Grn+V'} · {prediction.violetSniper.score}%) · {prediction.violetSniper.summary}
+                  </span>
+                ) : prediction.violetSniper.tier === 'WATCH' ? (
+                  <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300">
+                    Violet Watch · #{prediction.violetSniper.targetDigit} · {prediction.violetSniper.summary}
+                  </span>
+                ) : prediction.violetRadar.active ? (
+                  <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300">
+                    {prediction.violetRadar.label}
+                  </span>
+                ) : null}
+              </div>
+            )}
+
+            {/* Transparent Logic Summary Line */}
+            {prediction && (
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-slate-600 dark:text-slate-400">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                    Khata {prediction.notebook.pairKey} = {prediction.notebook.exactSide}
+                  </span>
                 {prediction.notebook.isCircledAnchor && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -903,48 +972,10 @@ export function SignalCard({
           </div>
         </div>
       )}
+      </section>
 
-      {/* Footer Strip: Recent Live Draws + Latest Evaluated Signal */}
-      <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0C1019] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="flex items-center gap-2 overflow-x-auto">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
-            Last 10 Draws
-          </span>
-          <div className="flex items-center gap-1.5">
-            {recentDraws.slice(0, 10).map((item) => {
-              const n = parseInt(item.number, 10);
-              return <NumberBall key={item.issueNumber} num={Number.isNaN(n) ? 0 : n} size="sm" />;
-            })}
-          </div>
-        </div>
-
-        {latestResult && latestResult.drawNum !== null && (
-          <div className="flex items-center gap-2.5 text-xs whitespace-nowrap shrink-0">
-            <span className="text-slate-500 dark:text-slate-400">Previous:</span>
-            <span className="font-mono font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-              {latestResult.shortP}
-            </span>
-            <NumberBall num={latestResult.drawNum} size="sm" />
-            <span
-              className={`font-semibold ${
-                latestResult.status === 'WIN_JACK'
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : latestResult.status === 'WIN'
-                    ? 'text-emerald-600 dark:text-emerald-400'
-                    : 'text-rose-600 dark:text-rose-400'
-              }`}
-            >
-              {latestResult.status === 'WIN_JACK'
-                ? 'Jackpot Win'
-                : latestResult.status === 'WIN'
-                  ? 'Win'
-                  : latestResult.status === 'LOSS_JACK'
-                    ? 'Jackpot Loss'
-                    : 'Loss'}
-            </span>
-          </div>
-        )}
-      </div>
-    </section>
+      {/* SESSION KPI BOX (Win / Jackpot / Lose / P&L) */}
+      {kpiSlot}
+    </div>
   );
 }
