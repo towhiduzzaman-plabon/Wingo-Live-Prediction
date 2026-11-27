@@ -11,6 +11,7 @@ import type {
   ServerEngine,
   SizeSide,
   Timeframe,
+  VioletSniperInfo,
 } from '../types/signal';
 
 // ============================================================================
@@ -827,6 +828,134 @@ function evaluatePanelHistoryFeedback(panelRecords: PredictionRecord[]): {
 }
 
 /**
+ * Independent Dedicated Violet Sniper Engine (0 & 5).
+ * Decoupled from BIG/SMALL & Red/Green so valid Violet bursts (1-Gap Echo,
+ * Cluster Surge, Dry-Spell Due, Mod-5 Confluence, and 50D Precursor Markov)
+ * are never dropped or locked to a single side.
+ */
+function evaluateIndependentVioletSniper(nums: number[]): VioletSniperInfo {
+  const isV = (n: number): boolean => n === 0 || n === 5;
+  const n0 = nums[0];
+  const n1 = nums[1];
+  const n2 = nums[2];
+  const last5 = nums.slice(0, 5);
+  const last10 = nums.slice(0, 10);
+  const vCount5 = last5.filter(isV).length;
+  const vIdx = nums.findIndex(isV);
+  const violetGap = vIdx === -1 ? nums.length : vIdx;
+
+  let score = 0;
+  const reasons: string[] = [];
+
+  // 1. 1-Gap Echo (0-X-? or 5-X-?)
+  if (n1 !== undefined && isV(n1) && !isV(n0)) {
+    score += 34;
+    reasons.push(`1-Gap Echo (${n1}-${n0}-?)`);
+  }
+
+  // 2. Active Violet Cluster / Surge (2+ Violets in last 5 draws)
+  if (vCount5 >= 2) {
+    score += 30;
+    reasons.push(`Cluster (${vCount5}/5 V)`);
+  }
+
+  // 3. Direct Back-to-Back Repeat (stronger inside an active cluster)
+  if (isV(n0)) {
+    score += vCount5 >= 2 ? 22 : 12;
+    reasons.push(`Chain (${n0}->?)`);
+  }
+
+  // 4. Dry-Spell Due Pressure (gap >= 8 / >= 11)
+  if (violetGap >= 11) {
+    score += 34;
+    reasons.push(`High-Due (${violetGap}g)`);
+  } else if (violetGap >= 8) {
+    score += 24;
+    reasons.push(`Due (${violetGap}g)`);
+  }
+
+  // 5. Arithmetic Mod-5 Confluence ((a+b)%5===0 or |a-b|===5)
+  const mod5Hit =
+    n1 !== undefined && ((n0 + n1) % 5 === 0 || Math.abs(n0 - n1) === 5);
+  if (mod5Hit) {
+    score += 18;
+    reasons.push('Mod-5');
+  }
+
+  // 6. 50-Draw Violet Precursor Markov
+  const scanLimit = Math.min(nums.length - 1, 50);
+  let precTotal = 0;
+  let prec0 = 0;
+  let prec5 = 0;
+  for (let i = 1; i < scanLimit; i++) {
+    if (nums[i] === n0) {
+      precTotal++;
+      if (nums[i - 1] === 0) prec0++;
+      if (nums[i - 1] === 5) prec5++;
+    }
+  }
+  const precRate = precTotal >= 2 ? (prec0 + prec5) / precTotal : 0;
+  if (precRate >= 0.35) {
+    score += 20;
+    reasons.push(`Markov ${Math.round(precRate * 100)}%`);
+  } else if (precRate >= 0.25) {
+    score += 10;
+  }
+
+  const clampedScore = Math.min(99, score);
+
+  // Independent exact #0 vs #5 selector
+  let s0 = 0;
+  let s5 = 0;
+  if (n1 === 0) s0 += 3.5;
+  if (n1 === 5) s5 += 3.5;
+  if (n0 === 0) s0 += 2.0;
+  if (n0 === 5) s5 += 2.0;
+  if (n2 === 0) s0 += 1.2;
+  if (n2 === 5) s5 += 1.2;
+  s0 += last10.filter((x) => x === 0).length * 1.4 + prec0 * 2.0;
+  s5 += last10.filter((x) => x === 5).length * 1.4 + prec5 * 2.0;
+
+  const gap0 = nums.findIndex((x) => x === 0);
+  const gap5 = nums.findIndex((x) => x === 5);
+  if (violetGap >= 8) {
+    if ((gap0 === -1 ? 99 : gap0) > (gap5 === -1 ? 99 : gap5)) s0 += 1.8;
+    else s5 += 1.8;
+  }
+  if (mod5Hit && n1 !== undefined) {
+    const sumMod10 = (n0 + n1) % 10;
+    if (sumMod10 === 0) s0 += 1.5;
+    if (sumMod10 === 5) s5 += 1.5;
+  }
+
+  const targetDigit: 0 | 5 = s0 >= s5 ? 0 : 5;
+  const altDigit: 0 | 5 = targetDigit === 0 ? 5 : 0;
+  const targetColor: 'VIOLET+RED' | 'VIOLET+GREEN' =
+    targetDigit === 0 ? 'VIOLET+RED' : 'VIOLET+GREEN';
+
+  const tier: VioletSniperInfo['tier'] =
+    clampedScore >= 58
+      ? 'LOCK'
+      : clampedScore >= 42
+        ? 'SNIPER'
+        : clampedScore >= 30
+          ? 'WATCH'
+          : 'NONE';
+
+  return {
+    active: clampedScore >= 42,
+    tier,
+    score: clampedScore,
+    targetDigit,
+    altDigit,
+    targetColor,
+    reasons,
+    summary: reasons.slice(0, 2).join(' · ') || `Gap ${violetGap}`,
+    violetGap,
+  };
+}
+
+/**
  * Extracts a canonical, cross-device-identical sequence of the latest 50 live draws
  * directly from the shared WinGo API feed (ignoring device-local cached history/records).
  */
@@ -1255,12 +1384,6 @@ function generatePredictionCore(
   }
   const violetPrecursorRate =
     violetPrecursorTotal >= 2 ? violetPrecursorHits / violetPrecursorTotal : 0;
-  const sideVioletEcho =
-    nums[0] === sideVioletDigit || nums[1] === sideVioletDigit;
-  const isStrongVioletSetup =
-    shouldSurgeLock ||
-    (sideVioletEcho && (violetCount5 >= 2 || violetPrecursorRate >= 0.25)) ||
-    (sideVioletGap >= 14 && violetPrecursorRate >= 0.25);
 
   const scoreTwoSameSideNumbers = (
     pool: number[]
@@ -1327,19 +1450,17 @@ function generatePredictionCore(
     combinedHotHits20,
   } = scoreTwoSameSideNumbers(targetPool);
 
-  const hasZeroDigit = mainNum === 0 || secondNum === 0 || thirdNum === 0;
-  const hasFiveDigit = mainNum === 5 || secondNum === 5 || thirdNum === 5;
-  const smartVioletSignal =
-    isStrongVioletSetup ||
-    (mainNum === sideVioletDigit &&
-      (violetRadar.level === 'SURGE' || violetRadar.level === 'WATCH' || sideVioletGap >= 12));
+  const violetSniper = evaluateIndependentVioletSniper(nums);
+  const violetActive = violetSniper.active;
 
+  // Color-Swallow Fix: preserve 3-Engine Color AI side (GREEN/RED) while never
+  // dropping active Violet Sniper signals on BIG+RED or SMALL+GREEN.
   const resolvedColor: ColorPrediction =
     colorEngine.side === 'GREEN'
-      ? smartVioletSignal && hasFiveDigit
+      ? violetActive
         ? 'VIOLET+GREEN'
         : 'GREEN'
-      : smartVioletSignal && hasZeroDigit
+      : violetActive
         ? 'VIOLET+RED'
         : 'RED';
   const resolvedColorLabel =
@@ -1427,15 +1548,14 @@ function generatePredictionCore(
     isRecoveryShot,
     isStrongSignal,
     violetRadar,
+    violetSniper,
     marketHealth,
     jackpotFocus,
     numberPlayAdvice,
     colorEngine,
     color: resolvedColor,
     colorLabel: resolvedColorLabel,
-    violet:
-      smartVioletSignal &&
-      (hasZeroDigit || hasFiveDigit),
+    violet: violetActive,
     mainNum,
     oppNum: secondNum,
     thirdNum,

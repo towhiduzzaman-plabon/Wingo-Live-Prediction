@@ -88,6 +88,18 @@ export interface VioletRadarInfo {
   violetGap?: number;
 }
 
+export interface VioletSniperInfo {
+  active: boolean;
+  tier: 'NONE' | 'WATCH' | 'SNIPER' | 'LOCK';
+  score: number;
+  targetDigit: 0 | 5;
+  altDigit: 0 | 5;
+  targetColor: 'VIOLET+RED' | 'VIOLET+GREEN';
+  reasons: string[];
+  summary: string;
+  violetGap: number;
+}
+
 export type MarketHealthStatus = 'GOOD' | 'CAUTION' | 'BAD';
 
 export interface MarketHealthInfo {
@@ -120,6 +132,7 @@ export interface ActivePrediction {
   isRecoveryShot: boolean;
   isStrongSignal: boolean;
   violetRadar: VioletRadarInfo;
+  violetSniper: VioletSniperInfo;
   marketHealth: MarketHealthInfo;
   jackpotFocus: JackpotFocusInfo;
   numberPlayAdvice: NumberPlayAdvice;

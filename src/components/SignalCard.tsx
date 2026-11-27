@@ -420,18 +420,53 @@ export function SignalCard({
                   </span>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {prediction?.violetRadar.active && (
-                  <span
-                    className={`font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded ${
-                      prediction.violetRadar.level === 'SURGE'
-                        ? 'bg-violet-600/15 text-violet-700 dark:text-violet-300'
-                        : 'bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300'
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-0.5">
+                {prediction?.violetSniper.active ? (
+                  <div
+                    title={`Independent Violet Sniper (${prediction.violetSniper.score}%) · Dual backup: #${prediction.violetSniper.targetDigit}/#${prediction.violetSniper.altDigit} · ${prediction.violetSniper.reasons.join(', ')}`}
+                    className={`inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded-md border font-mono text-[11px] leading-tight ${
+                      prediction.violetSniper.tier === 'LOCK'
+                        ? 'bg-violet-600/15 border-violet-500/45 text-violet-700 dark:text-violet-200'
+                        : 'bg-violet-500/10 border-violet-500/30 text-violet-700 dark:text-violet-300'
                     }`}
                   >
+                    <span className="font-extrabold tracking-tight uppercase">
+                      ◆ {prediction.violetSniper.tier === 'LOCK' ? 'VIOLET LOCK' : 'VIOLET SNIPER'}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-bold text-slate-900 dark:text-white">
+                      <span
+                        className={`inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-extrabold text-white ring-1 ring-violet-400 ${
+                          prediction.violetSniper.targetDigit === 0
+                            ? 'bg-rose-500'
+                            : 'bg-emerald-500'
+                        }`}
+                      >
+                        {prediction.violetSniper.targetDigit}
+                      </span>
+                      <span>
+                        #{prediction.violetSniper.targetDigit}
+                        <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                          {' '}
+                          ({prediction.violetSniper.targetDigit === 0 ? 'Red+V' : 'Grn+V'} · {prediction.violetSniper.score}%)
+                        </span>
+                      </span>
+                    </span>
+                    <span className="text-[10px] text-violet-700/90 dark:text-violet-300/90">
+                      {prediction.violetSniper.summary}
+                    </span>
+                  </div>
+                ) : prediction?.violetSniper.tier === 'WATCH' ? (
+                  <span
+                    title={`Violet Watch (${prediction.violetSniper.score}%) · Next lean: #${prediction.violetSniper.targetDigit}`}
+                    className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300"
+                  >
+                    Violet Watch · #{prediction.violetSniper.targetDigit} · {prediction.violetSniper.summary}
+                  </span>
+                ) : prediction?.violetRadar.active ? (
+                  <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-violet-700 dark:text-violet-300">
                     {prediction.violetRadar.label}
                   </span>
-                )}
+                ) : null}
                 {prediction?.jackpotFocus.active && !prediction.shouldSkip && (
                   <span
                     title={prediction.jackpotFocus.reason}

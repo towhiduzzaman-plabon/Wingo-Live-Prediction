@@ -438,11 +438,22 @@ export function GamePortalView({
                     Recovery
                   </span>
                 )}
-                {prediction.violetRadar.active && (
+                {prediction.violetSniper.active ? (
+                  <span
+                    title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
+                    className="font-bold text-violet-600 dark:text-violet-300 whitespace-nowrap"
+                  >
+                    ◆ V-{prediction.violetSniper.tier} #{prediction.violetSniper.targetDigit} ({prediction.violetSniper.score}%)
+                  </span>
+                ) : prediction.violetSniper.tier === 'WATCH' ? (
+                  <span className="font-semibold text-violet-600/80 dark:text-violet-400/90 whitespace-nowrap">
+                    V-Watch #{prediction.violetSniper.targetDigit}
+                  </span>
+                ) : prediction.violetRadar.active ? (
                   <span className="font-semibold text-violet-600 dark:text-violet-400 whitespace-nowrap">
                     {prediction.violetRadar.label}
                   </span>
-                )}
+                ) : null}
                 {prediction.jackpotFocus.active && !prediction.shouldSkip && (
                   <span
                     title={prediction.jackpotFocus.reason}
@@ -958,11 +969,22 @@ export function GamePortalView({
                       ''
                     )}
                   </p>
-                  {prediction?.violetRadar.active && (
+                  {prediction?.violetSniper.active ? (
+                    <p
+                      title={`Dual backup: #${prediction.violetSniper.targetDigit}/#${prediction.violetSniper.altDigit} · ${prediction.violetSniper.reasons.join(', ')}`}
+                      className="font-mono text-[10.5px] font-bold leading-tight mt-0.5 text-violet-700 dark:text-violet-300 truncate"
+                    >
+                      ◆ V-{prediction.violetSniper.tier} #{prediction.violetSniper.targetDigit} ({prediction.violetSniper.score}%) · {prediction.violetSniper.summary}
+                    </p>
+                  ) : prediction?.violetSniper.tier === 'WATCH' ? (
+                    <p className="font-mono text-[10.5px] font-semibold leading-tight mt-0.5 text-violet-700/85 dark:text-violet-300/85 truncate">
+                      Violet Watch · #{prediction.violetSniper.targetDigit} · {prediction.violetSniper.summary}
+                    </p>
+                  ) : prediction?.violetRadar.active ? (
                     <p className="font-mono text-[10.5px] font-semibold leading-tight mt-0.5 text-violet-700 dark:text-violet-300 truncate">
                       {prediction.violetRadar.label}
                     </p>
-                  )}
+                  ) : null}
                   {prediction?.jackpotFocus.active && !prediction.shouldSkip && (
                     <p
                       title={prediction.jackpotFocus.reason}

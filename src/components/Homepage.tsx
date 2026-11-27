@@ -772,9 +772,11 @@ export function Homepage({
         const shouldFireFocus =
           pred.jackpotFocus.active && lastJackpotFocusAlertPeriodRef.current !== periodStr;
         const isVioletHighAlert =
-          pred.violetRadar.active &&
-          (pred.violetRadar.level === 'SURGE' ||
-            (pred.violetRadar.level === 'DUE' && (pred.violetRadar.violetGap ?? 0) >= 12));
+          pred.violetSniper.tier === 'LOCK' ||
+          (pred.violetRadar.active && pred.violetRadar.level === 'SURGE');
+        const violetAlertText = pred.violetSniper.active
+          ? `VIOLET ${pred.violetSniper.tier} #${pred.violetSniper.targetDigit} (${pred.violetSniper.targetDigit === 0 ? 'Red+V' : 'Green+V'} · ${pred.violetSniper.score}%) · ${pred.violetSniper.summary}`
+          : pred.violetRadar.label;
         const shouldFireViolet =
           isVioletHighAlert && lastVioletAlertPeriodRef.current !== periodStr;
 
@@ -787,7 +789,7 @@ export function Homepage({
           }
           if (!marketTransitionToasted) {
             showToast(
-              `★ ${pred.jackpotFocus.label} + ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
+              `★ ${pred.jackpotFocus.label} + ${violetAlertText} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
             );
           }
         } else if (shouldFireViolet) {
@@ -795,9 +797,7 @@ export function Homepage({
             playSound('violet_alert', isMutedRef.current);
           }
           if (!marketTransitionToasted) {
-            showToast(
-              `◆ ${pred.violetRadar.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
-            );
+            showToast(`◆ ${violetAlertText}`);
           }
         } else if (shouldFireFocus) {
           if (!strongAlertFired && !marketTransitionToasted) {
