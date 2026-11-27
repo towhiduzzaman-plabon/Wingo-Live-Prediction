@@ -399,11 +399,6 @@ export function SignalCard({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {prediction?.colorEngine.comboLock.active && !prediction.shouldSkip && (
-                  <span className="font-mono text-[10.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 tabular-nums">
-                    Combo: {prediction.colorEngine.comboLock.label} ({prediction.colorEngine.comboLock.targetDigits.map((d) => `#${d}`).join('/')})
-                  </span>
-                )}
                 {prediction?.violetRadar.active && (
                   <span
                     className={`font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded ${

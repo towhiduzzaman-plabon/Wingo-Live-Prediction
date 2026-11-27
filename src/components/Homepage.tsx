@@ -60,6 +60,7 @@ import {
 import { playSound } from '../lib/sound';
 import {
   announceLiveSignal,
+  announceOutcome,
   cancelVoiceSpeech,
   formatTelegramSignal,
   isSpeechSupported,
@@ -770,19 +771,23 @@ export function Homepage({
         }
       }
 
-      // Hands-free Auto Voice Signal Callout (once per new period when Voice is ON and not muted)
+      // Hands-free Auto Female Voice Signal Callout (queues cleanly after outcome callout)
       if (
         voiceEnabledRef.current &&
         !isMutedRef.current &&
         !lockReasonRef.current &&
         lastSpokenPeriodRef.current !== periodStr
       ) {
+        const shouldQueue =
+          typeof window !== 'undefined' &&
+          'speechSynthesis' in window &&
+          window.speechSynthesis.speaking;
         if (!pred.shouldSkip) {
           lastSpokenPeriodRef.current = periodStr;
-          announceLiveSignal(pred, nextBetAmt, timeframeRef.current);
+          announceLiveSignal(pred, nextBetAmt, timeframeRef.current, { queue: shouldQueue });
         } else if (marketTransitionToasted && pred.marketHealth.status === 'BAD') {
           lastSpokenPeriodRef.current = periodStr;
-          announceLiveSignal(pred, 0, timeframeRef.current);
+          announceLiveSignal(pred, 0, timeframeRef.current, { queue: shouldQueue });
         }
       }
     },
@@ -898,6 +903,10 @@ export function Homepage({
           pnlDelta,
           nextBet: computeStepBet(nextLosses, cfgNow),
         });
+      }
+
+      if (!silent && voiceEnabledRef.current && !isMutedRef.current) {
+        announceOutcome(status, rec.shortP, actualNum, pnlDelta);
       }
 
       nextRecords[idx] = {

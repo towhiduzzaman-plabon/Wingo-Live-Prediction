@@ -708,10 +708,10 @@ export function GamePortalView({
 
             <div className="p-2 space-y-1.5">
               {/* Period + Timer + Actions */}
-              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight">
-                    <span>WinGo {timeframe}</span>
+                  <div className="flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
+                    <span>{timeframe}</span>
                     <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                     <span
                       className={`inline-flex items-center gap-1 font-semibold ${
@@ -732,7 +732,7 @@ export function GamePortalView({
                               : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)] animate-pulse'
                         }`}
                       />
-                      <span>{feedStatusLabel}</span>
+                      <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
                     </span>
                   </div>
                   <p className="font-mono text-sm font-bold text-slate-950 dark:text-white tabular-nums truncate leading-tight">
@@ -742,22 +742,22 @@ export function GamePortalView({
 
                 <div className="flex items-center gap-1 shrink-0">
                   <span
-                    className={`inline-flex items-center gap-1 px-2 h-7 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-[11px] font-bold tabular-nums ${
+                    className={`inline-flex items-center gap-1 px-1.5 h-6 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-[10.5px] font-bold tabular-nums ${
                       remainingSeconds <= 5
                         ? 'text-rose-600 dark:text-rose-400'
                         : 'text-amber-700 dark:text-amber-400'
                     }`}
                   >
-                    <Clock className="h-3 w-3" aria-hidden="true" />
+                    <Clock className="h-2.5 w-2.5" aria-hidden="true" />
                     {formattedTimer}
                   </span>
                   <button
                     type="button"
                     onClick={onToggleVoice}
                     aria-pressed={voiceEnabled}
-                    aria-label={voiceEnabled ? 'Disable voice callout' : 'Enable voice callout'}
-                    title={voiceEnabled ? 'Voice Callout: ON' : 'Voice Callout: OFF'}
-                    className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors cursor-pointer ${
+                    aria-label={voiceEnabled ? 'Disable female voice callout' : 'Enable female voice callout'}
+                    title={voiceEnabled ? 'Female Voice Callout: ON' : 'Female Voice Callout: OFF'}
+                    className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors cursor-pointer ${
                       voiceEnabled
                         ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                         : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
@@ -771,7 +771,7 @@ export function GamePortalView({
                     disabled={!prediction}
                     aria-label="Copy Telegram signal"
                     title="Copy Telegram / WhatsApp signal"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer disabled:opacity-40"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer disabled:opacity-40"
                   >
                     {copiedJustNow ? (
                       <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
@@ -784,7 +784,7 @@ export function GamePortalView({
                     onClick={onRecalculate}
                     aria-label="Recalculate signal"
                     title="Recalculate signal"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
                   >
                     <Sparkles className="h-3 w-3" />
                   </button>
@@ -793,7 +793,7 @@ export function GamePortalView({
                     onClick={onRefresh}
                     aria-label="Refresh feed"
                     title="Refresh feed"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
                   >
                     <RefreshCw className="h-3 w-3" />
                   </button>
@@ -888,11 +888,6 @@ export function GamePortalView({
                       </span>
                     )}
                   </p>
-                  {prediction?.colorEngine.comboLock.active && !prediction.shouldSkip && (
-                    <p className="font-mono text-[10.5px] font-bold leading-tight mt-0.5 text-emerald-700 dark:text-emerald-400 truncate">
-                      Combo: {prediction.colorEngine.comboLock.label} ({prediction.colorEngine.comboLock.targetDigits.map((d) => `#${d}`).join('/')})
-                    </p>
-                  )}
                   {prediction?.violetRadar.active && (
                     <p className="font-mono text-[10.5px] font-semibold leading-tight mt-0.5 text-violet-700 dark:text-violet-300 truncate">
                       {prediction.violetRadar.label}
