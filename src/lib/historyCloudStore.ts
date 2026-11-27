@@ -13,6 +13,7 @@ import {
   where,
   writeBatch,
   type DocumentData,
+  type DocumentSnapshot,
   type Query,
   type QueryDocumentSnapshot,
   type QuerySnapshot,
@@ -657,11 +658,35 @@ function getLiveSignalSubcollectionName(
   return timeframe === '30S' ? 'live_signals_30s' : 'live_signals_1m';
 }
 
+const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+
+/**
+ * Truncates a string so its UTF-8 byte length never exceeds Firestore Rules `.size()` byte limits
+ * (symbols like ★, ·, →, ×, ৳ take 2-3 UTF-8 bytes per JS character).
+ */
+function truncateUtf8(value: string, maxBytes: number): string {
+  if (!value || maxBytes <= 0) return '';
+  if (!utf8Encoder) {
+    return value.slice(0, Math.floor(maxBytes / 3));
+  }
+  if (utf8Encoder.encode(value).length <= maxBytes) return value;
+  let out = '';
+  let usedBytes = 0;
+  for (const ch of value) {
+    const chBytes = utf8Encoder.encode(ch).length;
+    if (usedBytes + chBytes > maxBytes) break;
+    out += ch;
+    usedBytes += chBytes;
+  }
+  return out;
+}
+
 function parseDocToSharedLiveSignal(
-  docSnap: QueryDocumentSnapshot<DocumentData>
+  docSnap: QueryDocumentSnapshot<DocumentData> | DocumentSnapshot<DocumentData>
 ): SharedLiveSignal | null {
+  if (!docSnap.exists()) return null;
   const d = docSnap.data();
-  if (typeof d.period !== 'string' || !VALID_PERIOD_REGEX.test(d.period)) return null;
+  if (!d || typeof d.period !== 'string' || !VALID_PERIOD_REGEX.test(d.period)) return null;
 
   const tf: Timeframe = d.timeframe === '1M' ? '1M' : '30S';
   const bs: SizeSide = d.bs === 'BIG' ? 'BIG' : 'SMALL';
@@ -740,7 +765,7 @@ function buildSharedLiveSignalPayload(
   timeframe: Timeframe,
   pred: ActivePrediction
 ): Record<string, unknown> {
-  const shortP = (pred.shortP || `#${pred.period.slice(-5)}`).slice(0, 16);
+  const shortP = truncateUtf8(pred.shortP || `#${pred.period.slice(-5)}`, 16);
   const color: ColorPrediction =
     pred.color === 'GREEN' ||
     pred.color === 'RED' ||
@@ -778,13 +803,13 @@ function buildSharedLiveSignalPayload(
     color,
     colorSide,
     colorConfidence: clampInt(pred.colorEngine.confidence, 0, 100),
-    colorPatternLabel: (pred.colorEngine.patternLabel || 'Color AI').slice(0, 48),
+    colorPatternLabel: truncateUtf8(pred.colorEngine.patternLabel || 'Color AI', 48),
     colorRecentAcc: clampInt(pred.colorEngine.recentAccuracy, 0, 100),
     violet: Boolean(pred.violetSniper.active),
     violetTier,
     violetScore: clampInt(pred.violetSniper.score, 0, 100),
     violetDigit: pred.violetSniper.targetDigit === 5 ? 5 : 0,
-    violetSummary: (pred.violetSniper.summary || '').slice(0, 64),
+    violetSummary: truncateUtf8(pred.violetSniper.summary || '', 64),
     mainNum: clampInt(pred.mainNum, 0, 9),
     oppNum: clampInt(pred.oppNum, 0, 9),
     thirdNum: clampInt(pred.thirdNum, 0, 9),
@@ -796,35 +821,45 @@ function buildSharedLiveSignalPayload(
     isStrongSignal: Boolean(pred.isStrongSignal),
     marketStatus,
     marketScore: clampInt(pred.marketHealth.score, 0, 100),
-    marketLabel: (pred.marketHealth.label || 'Market').slice(0, 32),
-    marketReason: (pred.marketHealth.reason || '').slice(0, 80),
+    marketLabel: truncateUtf8(pred.marketHealth.label || 'Market', 32),
+    marketReason: truncateUtf8(pred.marketHealth.reason || '', 80),
     jackpotFocusActive: Boolean(pred.jackpotFocus.active),
-    jackpotFocusLabel: (pred.jackpotFocus.label || '').slice(0, 48),
-    jackpotFocusReason: (pred.jackpotFocus.reason || '').slice(0, 120),
-    khataPairKey: (pred.notebook.pairKey || '0/0').slice(0, 8),
+    jackpotFocusLabel: truncateUtf8(pred.jackpotFocus.label || '', 48),
+    jackpotFocusReason: truncateUtf8(pred.jackpotFocus.reason || '', 120),
+    khataPairKey: truncateUtf8(pred.notebook.pairKey || '0/0', 8),
     khataExactSide: pred.notebook.exactSide === 'BIG' ? 'BIG' : 'SMALL',
     khataCircled: Boolean(pred.notebook.isCircledAnchor),
-    patternCat: (pred.pattern.patCat || 'Pattern').slice(0, 32),
+    patternCat: truncateUtf8(pred.pattern.patCat || 'Pattern', 32),
     timestamp: Math.max(0, Math.floor(Date.now())),
     createdAt: serverTimestamp(),
   };
 }
 
+export interface PublishSharedLiveSignalResult {
+  published: boolean;
+  canonical: SharedLiveSignal | null;
+}
+
 /**
  * Publishes the canonical Auto-Pilot live prediction for a new period using first-writer-wins
- * immutable creation. If another device already locked this period, this is a safe no-op.
+ * immutable creation. If another device already locked this period, immediately returns that
+ * winning SharedLiveSignal so the caller converges in 0ms without waiting for collection polling.
  */
 export async function publishSharedLiveSignal(
   uid: string,
   timeframe: Timeframe,
   pred: ActivePrediction,
   publishedPeriods: Set<string>
-): Promise<boolean> {
-  if (!VALID_ID_REGEX.test(uid) || !VALID_PERIOD_REGEX.test(pred.period)) return false;
-  if (publishedPeriods.has(pred.period)) return false;
+): Promise<PublishSharedLiveSignalResult> {
+  if (!VALID_ID_REGEX.test(uid) || !VALID_PERIOD_REGEX.test(pred.period)) {
+    return { published: false, canonical: null };
+  }
+  if (publishedPeriods.has(pred.period)) {
+    return { published: false, canonical: null };
+  }
 
   const signalId = makePermanentRecordId(timeframe, pred.period);
-  if (!signalId) return false;
+  if (!signalId) return { published: false, canonical: null };
 
   const subCol = getLiveSignalSubcollectionName(timeframe);
   const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}/${signalId}`;
@@ -835,19 +870,19 @@ export async function publishSharedLiveSignal(
     const existingSnap = await getDoc(docRef);
     if (existingSnap.exists()) {
       publishedPeriods.add(pred.period);
-      return false;
+      return { published: false, canonical: parseDocToSharedLiveSignal(existingSnap) };
     }
 
     await setDoc(docRef, buildSharedLiveSignalPayload(uid, timeframe, pred));
     publishedPeriods.add(pred.period);
-    return true;
+    return { published: true, canonical: null };
   } catch (error) {
-    // Another device may have won the first-writer race milliseconds earlier — verify cleanly
+    // Another device may have won the first-writer race milliseconds earlier — fetch and return it immediately
     try {
       const recheck = await getDoc(docRef);
       if (recheck.exists()) {
         publishedPeriods.add(pred.period);
-        return false;
+        return { published: false, canonical: parseDocToSharedLiveSignal(recheck) };
       }
     } catch {
       // Fall through to structured error handler
@@ -857,9 +892,47 @@ export async function publishSharedLiveSignal(
 }
 
 /**
- * Real-time subscription to the single newest canonical live signal for a timeframe.
- * Reverse-chronological doc IDs guarantee limit(1) always returns the latest active period
- * with zero composite index and minimal read cost (1 doc per round).
+ * Direct real-time document listener for a specific active period's canonical live signal.
+ * Zero query/index overhead: fires immediately when the period doc exists or is created by any device.
+ */
+export function subscribeSharedLiveSignalForPeriod(
+  timeframe: Timeframe,
+  period: string,
+  onSignal: (signal: SharedLiveSignal | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const signalId = makePermanentRecordId(timeframe, period);
+  if (!signalId) {
+    onSignal(null);
+    return () => {};
+  }
+
+  const subCol = getLiveSignalSubcollectionName(timeframe);
+  const path = `shared_workspaces/${GLOBAL_WORKSPACE_ID}/${subCol}/${signalId}`;
+  const docRef = doc(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol, signalId);
+
+  return onSnapshot(
+    docRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onSignal(null);
+        return;
+      }
+      onSignal(parseDocToSharedLiveSignal(snap));
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      }
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+/**
+ * Real-time subscription to the newest canonical live signal for a timeframe.
+ * Reads up to 5 top reverse-chronological docs and selects the strict max period in JS
+ * so even staggered API devices receive newly published next-period signals instantaneously.
  */
 export function subscribeSharedLiveSignal(
   timeframe: Timeframe,
@@ -872,7 +945,7 @@ export function subscribeSharedLiveSignal(
   const q = query(
     collection(db, 'shared_workspaces', GLOBAL_WORKSPACE_ID, subCol),
     where('visibility', '==', SHARED_VISIBILITY),
-    limit(1)
+    limit(5)
   );
 
   return onSnapshot(
@@ -882,8 +955,17 @@ export function subscribeSharedLiveSignal(
         onSignal(null);
         return;
       }
-      const parsed = parseDocToSharedLiveSignal(snapshot.docs[0]);
-      onSignal(parsed);
+      const parsedList: SharedLiveSignal[] = [];
+      snapshot.forEach((docSnap) => {
+        const parsed = parseDocToSharedLiveSignal(docSnap);
+        if (parsed) parsedList.push(parsed);
+      });
+      if (parsedList.length === 0) {
+        onSignal(null);
+        return;
+      }
+      parsedList.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
+      onSignal(parsedList[0]);
     },
     (error) => {
       if (onError) {
@@ -912,44 +994,79 @@ export function applySharedLiveSignalToPrediction(
           ? 'Green'
           : 'Red';
 
-  const fallbackScores: ActivePrediction['engineScores'] = basePred?.engineScores ?? [
-    {
-      engine: 'S1',
-      name: 'Plabon S1',
-      hits: 0,
-      total: 0,
-      accuracy: 50,
-      recentAccuracy: 50,
-      alignedAccuracy: 50,
-      inverted: false,
-      effectiveSide: shared.s1Side,
-      weight: 1,
-    },
-    {
-      engine: 'S2',
-      name: 'Dragon S2',
-      hits: 0,
-      total: 0,
-      accuracy: 50,
-      recentAccuracy: 50,
-      alignedAccuracy: 50,
-      inverted: false,
-      effectiveSide: shared.s2Side,
-      weight: 1,
-    },
-    {
-      engine: 'S3',
-      name: 'Sniper S3',
-      hits: 0,
-      total: 0,
-      accuracy: 50,
-      recentAccuracy: 50,
-      alignedAccuracy: 50,
-      inverted: false,
-      effectiveSide: shared.s3Side,
-      weight: 1,
-    },
-  ];
+  const alignedEngineScores: ActivePrediction['engineScores'] = basePred?.engineScores
+    ? basePred.engineScores.map((s) => ({
+        ...s,
+        effectiveSide:
+          s.engine === 'S1'
+            ? shared.s1Side
+            : s.engine === 'S2'
+              ? shared.s2Side
+              : shared.s3Side,
+      }))
+    : [
+        {
+          engine: 'S1',
+          name: 'Plabon S1',
+          hits: 0,
+          total: 0,
+          accuracy: 50,
+          recentAccuracy: 50,
+          alignedAccuracy: 50,
+          inverted: false,
+          effectiveSide: shared.s1Side,
+          weight: 1,
+        },
+        {
+          engine: 'S2',
+          name: 'Dragon S2',
+          hits: 0,
+          total: 0,
+          accuracy: 50,
+          recentAccuracy: 50,
+          alignedAccuracy: 50,
+          inverted: false,
+          effectiveSide: shared.s2Side,
+          weight: 1,
+        },
+        {
+          engine: 'S3',
+          name: 'Sniper S3',
+          hits: 0,
+          total: 0,
+          accuracy: 50,
+          recentAccuracy: 50,
+          alignedAccuracy: 50,
+          inverted: false,
+          effectiveSide: shared.s3Side,
+          weight: 1,
+        },
+      ];
+
+  const syncedVioletRadar: ActivePrediction['violetRadar'] =
+    shared.violetTier === 'NONE'
+      ? {
+          active: false,
+          level: 'NONE',
+          targetDigit: null,
+          label: '',
+          lockedInSlot2: false,
+          violetGap: basePred?.violetRadar.violetGap ?? 0,
+        }
+      : {
+          active: true,
+          level: shared.violetTier === 'WATCH' ? 'WATCH' : 'SURGE',
+          targetDigit: shared.violetDigit,
+          label:
+            shared.violetTier === 'LOCK'
+              ? 'Violet Lock'
+              : shared.violetTier === 'SNIPER'
+                ? 'Violet Sniper'
+                : 'Violet Watch',
+          lockedInSlot2:
+            shared.oppNum === shared.violetDigit || shared.thirdNum === shared.violetDigit,
+          violetGap: basePred?.violetRadar.violetGap ?? 0,
+        };
 
   return {
     period: shared.period,
@@ -959,14 +1076,7 @@ export function applySharedLiveSignalToPrediction(
     skipReason: null,
     isRecoveryShot: basePred?.isRecoveryShot ?? false,
     isStrongSignal: shared.isStrongSignal,
-    violetRadar: basePred?.violetRadar ?? {
-      active: false,
-      level: 'NONE',
-      targetDigit: null,
-      label: '',
-      lockedInSlot2: false,
-      violetGap: 0,
-    },
+    violetRadar: syncedVioletRadar,
     violetSniper: {
       active: shared.violet,
       tier: shared.violetTier,
@@ -1033,7 +1143,7 @@ export function applySharedLiveSignalToPrediction(
       predBS: basePred?.pattern.predBS ?? shared.bs,
       voteRatio: basePred?.pattern.voteRatio ?? 0.65,
     },
-    engineScores: fallbackScores,
+    engineScores: alignedEngineScores,
     fusion: {
       mode: 'FUSION',
       khataSide: shared.khataExactSide,
