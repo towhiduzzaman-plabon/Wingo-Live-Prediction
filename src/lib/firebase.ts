@@ -99,24 +99,30 @@ function isTopLevelWindow(): boolean {
   }
 }
 
-export async function consumeGoogleRedirectResult(): Promise<User | null> {
-  try {
-    const result = await getRedirectResult(auth);
-    if (result?.user) {
-      if (result.user.email) {
-        try {
-          localStorage.setItem(CLOUD_LOGIN_HINT_KEY, result.user.email);
-        } catch {
-          // Ignore storage access errors
+let redirectResultPromise: Promise<User | null> | null = null;
+
+export function consumeGoogleRedirectResult(): Promise<User | null> {
+  if (redirectResultPromise) return redirectResultPromise;
+  redirectResultPromise = (async () => {
+    try {
+      const result = await getRedirectResult(auth);
+      if (result?.user) {
+        if (result.user.email) {
+          try {
+            localStorage.setItem(CLOUD_LOGIN_HINT_KEY, result.user.email);
+          } catch {
+            // Ignore storage access errors
+          }
         }
+        return result.user;
       }
-      return result.user;
+      return null;
+    } catch (err) {
+      console.error('[Cloud Sync] Redirect sign-in error:', err);
+      return null;
     }
-    return null;
-  } catch (err) {
-    console.error('[Cloud Sync] Redirect sign-in error:', err);
-    return null;
-  }
+  })();
+  return redirectResultPromise;
 }
 
 export async function signInWithGoogleForHistory(): Promise<User | null> {

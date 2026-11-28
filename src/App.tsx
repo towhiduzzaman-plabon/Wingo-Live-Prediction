@@ -2,12 +2,43 @@ import { useEffect, useState } from 'react';
 import { LoginScreen } from './components/LoginScreen';
 import { Homepage } from './components/Homepage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { consumeGoogleRedirectResult } from './lib/firebase';
 
 const THEME_STORAGE_KEY = 'tz_plabon_theme';
 const MUTE_STORAGE_KEY = 'tz_plabon_muted';
+const SESSION_UNLOCK_KEY = 'tz_plabon_vip_session';
 
 export default function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem(SESSION_UNLOCK_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    // Complete any pending Firebase redirect sign-in (e.g., on Vercel mobile/popup-blocked flows)
+    void consumeGoogleRedirectResult();
+  }, []);
+
+  const handleLoginSuccess = () => {
+    try {
+      sessionStorage.setItem(SESSION_UNLOCK_KEY, '1');
+    } catch {
+      // Ignore storage access errors
+    }
+    setIsAuthenticated(true);
+  };
+
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem(SESSION_UNLOCK_KEY);
+    } catch {
+      // Ignore storage access errors
+    }
+    setIsAuthenticated(false);
+  };
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -58,7 +89,7 @@ export default function App() {
     <ErrorBoundary>
       {!isAuthenticated ? (
         <LoginScreen
-          onSuccess={() => setIsAuthenticated(true)}
+          onSuccess={handleLoginSuccess}
           isDark={isDark}
           onToggleTheme={() => setIsDark((prev) => !prev)}
           isMuted={isMuted}
@@ -69,7 +100,7 @@ export default function App() {
           onToggleTheme={() => setIsDark((prev) => !prev)}
           isMuted={isMuted}
           onToggleMute={handleToggleMute}
-          onLogout={() => setIsAuthenticated(false)}
+          onLogout={handleLogout}
         />
       )}
     </ErrorBoundary>

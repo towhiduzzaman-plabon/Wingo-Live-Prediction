@@ -17,7 +17,7 @@ const MAX_SERVER_DRAWS = 180;
 const RESPONSE_DRAWS_LIMIT = 100;
 const MAX_LOCKED_PERIODS = 120;
 const MIN_REFRESH_GAP_MS = 1500;
-const UPSTREAM_TIMEOUT_MS = 5500;
+const UPSTREAM_TIMEOUT_MS = 8000;
 
 interface LockedSignalEntry {
   prediction: ActivePrediction;
@@ -177,7 +177,12 @@ export async function refreshTimeframeFromUpstream(
       try {
         const res = await fetch(`${sources[idx]}${Date.now()}`, {
           method: 'GET',
-          headers: { Accept: 'application/json' },
+          headers: {
+            Accept: 'application/json, text/plain, */*',
+            'Accept-Language': 'en-US,en;q=0.9',
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          },
           cache: 'no-store',
           signal: controller.signal,
         });
