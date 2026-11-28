@@ -106,10 +106,13 @@ const SITE_URLS: Record<SiteKey, { label: string; url: string }> = {
 type FrameHeightPreset = 'sm' | 'md' | 'lg' | 'full';
 
 const HEIGHT_PRESETS: Record<FrameHeightPreset, { label: string; cls: string }> = {
-  sm: { label: 'S', cls: 'h-[580px]' },
-  md: { label: 'M', cls: 'h-[700px]' },
-  lg: { label: 'L', cls: 'h-[820px]' },
-  full: { label: 'Full', cls: 'h-[calc(100vh-11rem)] min-h-[540px] lg:h-full lg:min-h-0' },
+  sm: { label: 'S', cls: 'h-[400px] sm:h-[500px] lg:h-[580px]' },
+  md: { label: 'M', cls: 'h-[460px] sm:h-[600px] lg:h-[700px]' },
+  lg: { label: 'L', cls: 'h-[520px] sm:h-[700px] lg:h-[820px]' },
+  full: {
+    label: 'Full',
+    cls: 'h-[calc(100dvh-11.25rem)] min-h-[360px] max-h-[540px] sm:h-[calc(100dvh-11rem)] sm:max-h-[640px] lg:h-full lg:min-h-0 lg:max-h-none',
+  },
 };
 
 const HISTORY_FILTERS: { id: HistoryFilter; label: string }[] = [
@@ -1579,7 +1582,7 @@ export function GamePortalView({
         <div className="order-1 lg:order-2 flex justify-center w-full lg:w-auto lg:h-full lg:min-h-0">
           <div
             style={{ width: `${frameWidthPx}px`, maxWidth: '100%' }}
-            className={`lg:shrink-0 lg:max-w-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 overflow-hidden shadow-sm ${
+            className={`w-full lg:w-auto lg:shrink-0 lg:max-w-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 overflow-hidden shadow-sm ${
               heightPreset === 'full' ? 'lg:h-full' : ''
             }`}
           >

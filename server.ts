@@ -8,12 +8,15 @@ import {
   safeComparePeriodDesc,
   safeNextPeriod,
 } from './src/lib/predictionEngine.ts';
+import { AdaptiveSignalMachine } from './src/lib/adaptiveMachine.ts';
 import type {
   ActivePrediction,
   LotteryDrawItem,
   ServerEngine,
   Timeframe,
 } from './src/types/signal.ts';
+
+const ENABLE_ADAPTIVE_MACHINE = true;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,6 +44,7 @@ interface TimeframeEngineState {
   inFlight: Promise<boolean> | null;
   lockedAutoPilot: Map<string, LockedSignalEntry>;
   lockedManual: Map<string, ActivePrediction>;
+  adaptiveMachine: AdaptiveSignalMachine;
 }
 
 function createInitialState(): TimeframeEngineState {
@@ -54,6 +58,7 @@ function createInitialState(): TimeframeEngineState {
     inFlight: null,
     lockedAutoPilot: new Map<string, LockedSignalEntry>(),
     lockedManual: new Map<string, ActivePrediction>(),
+    adaptiveMachine: new AdaptiveSignalMachine(),
   };
 }
 
@@ -102,7 +107,7 @@ function ensureLockedAutoPilotPrediction(
   const existing = st.lockedAutoPilot.get(nextPeriod);
   if (existing) return existing;
 
-  const pred = generatePrediction(
+  const basePred = generatePrediction(
     nextPeriod,
     draws.slice(0, RESPONSE_DRAWS_LIMIT),
     'S1',
@@ -112,6 +117,10 @@ function ensureLockedAutoPilotPrediction(
     false,
     0
   );
+
+  const pred = ENABLE_ADAPTIVE_MACHINE
+    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, draws)
+    : basePred;
 
   const entry: LockedSignalEntry = {
     prediction: pred,
@@ -223,6 +232,10 @@ async function refreshTimeframeFromUpstream(tf: Timeframe, force = false): Promi
     st.latestIssue = mergedDraws[0].issueNumber;
     st.nextPeriod = safeNextPeriod(st.latestIssue);
     st.lastSuccessAt = Date.now();
+
+    if (ENABLE_ADAPTIVE_MACHINE) {
+      st.adaptiveMachine.observeCompletedDraws(mergedDraws);
+    }
 
     ensureLockedAutoPilotPrediction(tf, st.nextPeriod, mergedDraws);
     return true;
@@ -357,10 +370,12 @@ async function startServer(): Promise<void> {
         '30S': {
           draws: states['30S'].draws.length,
           nextPeriod: states['30S'].nextPeriod,
+          adaptive: states['30S'].adaptiveMachine.getSummary(),
         },
         '1M': {
           draws: states['1M'].draws.length,
           nextPeriod: states['1M'].nextPeriod,
+          adaptive: states['1M'].adaptiveMachine.getSummary(),
         },
       },
     });
