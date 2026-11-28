@@ -321,346 +321,406 @@ export function GamePortalView({
       {/* Mobile & Tablet Sticky Ultra-Slim Live Signal Bar (< lg screens, pinned below h-11 navbar) */}
       <div
         ref={mobileStickyBarRef}
-        className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-1 pb-1.5 mb-0.5 bg-slate-50/95 dark:bg-[#090C12]/95 backdrop-blur-sm"
+        className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-0.5 pb-1 mb-0.5 bg-slate-50/95 dark:bg-[#090C12]/95 backdrop-blur-sm"
       >
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shadow-sm">
-        {/* TOP SECTION: Ultra-Slim Metrics & Engine Votes (Directly under navbar) */}
-        <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
-          {/* Metrics Strip: Khata | Trend | P&L | Next Bet | Loss */}
-          <div className="grid grid-cols-6 min-[480px]:flex min-[480px]:items-center min-[480px]:justify-between gap-x-1 gap-y-0.5 text-[9.5px] leading-tight font-mono tabular-nums">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shadow-sm">
+          {/* TOP SECTION: Micro Metrics & Engine Votes (Ultra-compact 2 aligned lines) */}
+          <div className="px-2 py-[2px] space-y-[2px]">
+            {/* Row 1: Khata | Trend | P&L | Next Bet | Loss */}
+            <div className="flex items-center justify-between gap-1 text-[8px] sm:text-[8.5px] leading-none font-mono tabular-nums whitespace-nowrap overflow-hidden">
+              {prediction && (
+                <span className="inline-flex items-center gap-0.5 min-w-0 shrink">
+                  <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Khata</span>
+                  <strong className="text-slate-800 dark:text-slate-200 truncate">
+                    {prediction.notebook.pairKey}=
+                    <span
+                      className={
+                        prediction.notebook.exactSide === 'SMALL'
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }
+                    >
+                      {prediction.notebook.exactSide}
+                    </span>
+                  </strong>
+                </span>
+              )}
+
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+                |
+              </span>
+
+              {prediction && (
+                <span className="inline-flex items-center gap-0.5 min-w-0 shrink">
+                  <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Trend</span>
+                  <strong className="font-sans font-semibold text-violet-700 dark:text-violet-400 truncate max-w-[68px] sm:max-w-[96px]">
+                    {prediction.pattern.patCat}
+                  </strong>
+                </span>
+              )}
+
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+                |
+              </span>
+
+              <span className="inline-flex items-center gap-0.5 shrink-0">
+                <span className="font-sans text-slate-500 dark:text-slate-400">P&amp;L</span>
+                <strong
+                  className={
+                    sessionPnL >= 0
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-rose-700 dark:text-rose-400'
+                  }
+                >
+                  {sessionPnL >= 0 ? '+' : ''}
+                  {formatBdt(sessionPnL)}৳
+                </strong>
+              </span>
+
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+                |
+              </span>
+
+              <span className="inline-flex items-center gap-0.5 shrink-0">
+                <Flame className="h-2 w-2 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                <span className="font-sans text-slate-500 dark:text-slate-400">
+                  S{currentStepNumber}
+                </span>
+                <strong className="text-amber-700 dark:text-amber-400">{nextBet}৳</strong>
+              </span>
+
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700 shrink-0">
+                |
+              </span>
+
+              <span className="inline-flex items-center gap-0.5 shrink-0">
+                <span className="font-sans text-slate-500 dark:text-slate-400">Loss</span>
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {consecutiveLosses}/{maxStreak}
+                </strong>
+              </span>
+            </div>
+
+            {/* Row 2: Engine Votes (Left) & Status / Radar / Market Health (Right) */}
             {prediction && (
-              <span className="col-span-3 min-[480px]:w-auto inline-flex items-center gap-1 min-w-0">
-                <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Khata</span>
-                <strong className="text-slate-800 dark:text-slate-200 truncate">
-                  {prediction.notebook.pairKey}=
+              <div className="flex items-center justify-between gap-1.5 text-[7.5px] sm:text-[8px] leading-none font-mono tabular-nums whitespace-nowrap overflow-hidden">
+                <div className="flex items-center gap-1 shrink-0">
+                  {(['S1', 'S2', 'S3'] as ServerEngine[]).map((eng, idx) => {
+                    const scoreObj = prediction.engineScores.find((e) => e.engine === eng);
+                    const vote =
+                      eng === 'S1'
+                        ? prediction.fusion.s1Side
+                        : eng === 'S2'
+                          ? prediction.fusion.s2Side
+                          : prediction.fusion.s3Side;
+                    const pct = scoreObj
+                      ? isAutoPilot
+                        ? scoreObj.alignedAccuracy
+                        : scoreObj.recentAccuracy
+                      : 50;
+                    const isLead = (isAutoPilot ? prediction.engineUsed : selectedEngine) === eng;
+                    return (
+                      <span key={eng} className="inline-flex items-center gap-1">
+                        {idx > 0 && (
+                          <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                            ·
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-0.5 ${
+                            isLead
+                              ? 'font-bold text-slate-950 dark:text-white'
+                              : 'text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          <span>
+                            {eng}
+                            {scoreObj?.inverted ? '↻' : ''}
+                          </span>
+                          <span
+                            className={
+                              vote === 'BIG'
+                                ? 'font-bold text-amber-600 dark:text-amber-400'
+                                : 'font-bold text-sky-600 dark:text-sky-400'
+                            }
+                          >
+                            {vote === 'BIG' ? 'B' : 'S'}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">{pct}%</span>
+                        </span>
+                      </span>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-end gap-1.5 font-sans min-w-0 truncate">
+                  {prediction.isStrongSignal && !prediction.shouldSkip && (
+                    <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                      ★Strong
+                    </span>
+                  )}
+                  {prediction.isRecoveryShot && (
+                    <span className="font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                      Recov
+                    </span>
+                  )}
+                  {prediction.violetSniper.active ? (
+                    <span
+                      title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
+                      className="font-bold text-violet-600 dark:text-violet-300 shrink-0"
+                    >
+                      ◆V-{prediction.violetSniper.tier} #{prediction.violetSniper.targetDigit}
+                    </span>
+                  ) : prediction.violetSniper.tier === 'WATCH' ? (
+                    <span className="font-semibold text-violet-600/80 dark:text-violet-400/90 shrink-0">
+                      V-Watch #{prediction.violetSniper.targetDigit}
+                    </span>
+                  ) : prediction.violetRadar.active ? (
+                    <span className="font-semibold text-violet-600 dark:text-violet-400 shrink-0">
+                      {prediction.violetRadar.label}
+                    </span>
+                  ) : null}
+                  {prediction.jackpotFocus.active && !prediction.shouldSkip && (
+                    <span
+                      title={prediction.jackpotFocus.reason}
+                      className="hidden sm:inline font-bold text-amber-600 dark:text-amber-400 truncate"
+                    >
+                      ★{prediction.jackpotFocus.label}
+                    </span>
+                  )}
                   <span
-                    className={
-                      prediction.notebook.exactSide === 'SMALL'
-                        ? 'text-sky-600 dark:text-sky-400'
-                        : 'text-amber-600 dark:text-amber-400'
-                    }
+                    title={prediction.marketHealth.reason}
+                    className={`inline-flex items-center gap-0.5 font-bold shrink-0 ${
+                      prediction.marketHealth.status === 'GOOD'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : prediction.marketHealth.status === 'CAUTION'
+                          ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-rose-600 dark:text-rose-400'
+                    }`}
                   >
-                    {prediction.notebook.exactSide}
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                        prediction.marketHealth.status === 'GOOD'
+                          ? 'bg-emerald-500'
+                          : prediction.marketHealth.status === 'CAUTION'
+                            ? 'bg-amber-500'
+                            : 'bg-rose-500 animate-pulse'
+                      }`}
+                    />
+                    {prediction.marketHealth.status === 'GOOD'
+                      ? `Mkt ${prediction.marketHealth.score}%`
+                      : prediction.marketHealth.status === 'CAUTION'
+                        ? 'Caution'
+                        : 'BAD MKT'}
                   </span>
-                </strong>
-              </span>
+                </div>
+              </div>
             )}
-
-            <span
-              aria-hidden="true"
-              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
-            >
-              |
-            </span>
-
-            {prediction && (
-              <span className="col-span-3 min-[480px]:w-auto inline-flex items-center justify-end min-[480px]:justify-start gap-1 min-w-0">
-                <span className="font-sans text-slate-500 dark:text-slate-400 shrink-0">Trend</span>
-                <strong className="font-sans font-semibold text-violet-700 dark:text-violet-400 truncate max-w-[92px]">
-                  {prediction.pattern.patCat}
-                </strong>
-              </span>
-            )}
-
-            <span
-              aria-hidden="true"
-              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
-            >
-              |
-            </span>
-
-            <span className="col-span-2 min-[480px]:w-auto inline-flex items-center gap-1 shrink-0">
-              <span className="font-sans text-slate-500 dark:text-slate-400">P&amp;L</span>
-              <strong
-                className={
-                  sessionPnL >= 0
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-rose-700 dark:text-rose-400'
-                }
-              >
-                {sessionPnL >= 0 ? '+' : ''}
-                {formatBdt(sessionPnL)}৳
-              </strong>
-            </span>
-
-            <span
-              aria-hidden="true"
-              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
-            >
-              |
-            </span>
-
-            <span className="col-span-2 min-[480px]:w-auto inline-flex items-center justify-center min-[480px]:justify-start gap-0.5 shrink-0">
-              <Flame className="h-2.5 w-2.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
-              <span className="font-sans text-slate-500 dark:text-slate-400">
-                S{currentStepNumber}
-              </span>
-              <strong className="text-amber-700 dark:text-amber-400">{nextBet}৳</strong>
-            </span>
-
-            <span
-              aria-hidden="true"
-              className="hidden min-[480px]:inline text-slate-300 dark:text-slate-700"
-            >
-              |
-            </span>
-
-            <span className="col-span-2 min-[480px]:w-auto inline-flex items-center justify-end min-[480px]:justify-start gap-1 shrink-0">
-              <span className="font-sans text-slate-500 dark:text-slate-400">Loss</span>
-              <strong className="text-slate-800 dark:text-slate-200">
-                {consecutiveLosses}/{maxStreak}
-              </strong>
-            </span>
           </div>
 
-          {/* Engine Votes (Left) & Status / Radar / Market Health (Right) */}
-          {prediction && (
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[9px] leading-tight font-mono tabular-nums">
-              <div className="flex items-center gap-1.5 shrink-0">
-                {(['S1', 'S2', 'S3'] as ServerEngine[]).map((eng, idx) => {
-                  const scoreObj = prediction.engineScores.find((e) => e.engine === eng);
-                  const vote =
-                    eng === 'S1'
-                      ? prediction.fusion.s1Side
-                      : eng === 'S2'
-                        ? prediction.fusion.s2Side
-                        : prediction.fusion.s3Side;
-                  const pct = scoreObj
-                    ? isAutoPilot
-                      ? scoreObj.alignedAccuracy
-                      : scoreObj.recentAccuracy
-                    : 50;
-                  const isLead = (isAutoPilot ? prediction.engineUsed : selectedEngine) === eng;
-                  return (
-                    <span key={eng} className="inline-flex items-center gap-1.5">
-                      {idx > 0 && (
-                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                          ·
-                        </span>
-                      )}
+          {/* Ultra-Slim Seconds Countdown Loading Bar separating Top Info & Bottom Primary Signal */}
+          <div
+            className="h-[2px] w-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden"
+            aria-hidden="true"
+          >
+            <div
+              className={`h-full w-full origin-left transition-transform duration-700 ease-linear ${
+                remainingSeconds <= 5 ? 'bg-rose-500' : 'bg-amber-500'
+              }`}
+              style={{ transform: `scaleX(${progressRatio})` }}
+            />
+          </div>
+
+          {/* BOTTOM SECTION: Prominent BIG/SMALL + Large Number Balls + Micro Sentiment & Live Timer */}
+          <div className="px-2 py-[3px] space-y-[2px]">
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-2 min-w-0">
+                {lockReason ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-col justify-center">
                       <span
-                        className={`inline-flex items-center gap-0.5 ${
-                          isLead
-                            ? 'font-bold text-slate-950 dark:text-white'
-                            : 'text-slate-600 dark:text-slate-400'
+                        className={`font-display text-[15px] font-extrabold tracking-tight leading-none ${
+                          lockReason === 'profit'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-rose-600 dark:text-rose-400'
                         }`}
                       >
-                        <span>
-                          {eng}
-                          {scoreObj?.inverted ? '↻' : ''}
-                        </span>
-                        <span
-                          className={
-                            vote === 'BIG'
-                              ? 'font-bold text-amber-600 dark:text-amber-400'
-                              : 'font-bold text-sky-600 dark:text-sky-400'
-                          }
-                        >
-                          {vote === 'BIG' ? 'B' : 'S'}
-                        </span>
-                        <span className="text-slate-500 dark:text-slate-400">{pct}%</span>
+                        {lockReason === 'profit' ? 'TP LOCKED' : 'SL LOCKED'}
                       </span>
-                    </span>
-                  );
-                })}
+                      <span className="mt-[1px] text-[8px] font-semibold leading-none text-slate-500 dark:text-slate-400">
+                        Signals paused
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onUnlockSession}
+                      className="h-5 px-2 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-[9px] font-bold cursor-pointer shrink-0"
+                    >
+                      New Session
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col justify-center shrink-0">
+                      <span
+                        className={`font-display text-[20px] sm:text-[22px] font-black tracking-tight leading-[0.95] ${
+                          prediction?.shouldSkip
+                            ? 'text-slate-400 dark:text-slate-500 line-through'
+                            : prediction?.bs === 'SMALL'
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                        }`}
+                      >
+                        {prediction ? prediction.bs : '---'}
+                      </span>
+                      <span
+                        className={`mt-[1px] inline-flex items-center gap-1 text-[8.5px] sm:text-[9px] font-bold uppercase tracking-tight leading-none truncate max-w-[92px] ${
+                          prediction?.shouldSkip
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : colorTextClass
+                        }`}
+                      >
+                        {!prediction?.shouldSkip && prediction && (
+                          <span
+                            aria-hidden="true"
+                            className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                              prediction.color === 'GREEN'
+                                ? 'bg-emerald-500'
+                                : prediction.color === 'RED'
+                                  ? 'bg-rose-500'
+                                  : prediction.color === 'VIOLET+GREEN'
+                                    ? 'bg-emerald-500 ring-1 ring-violet-500'
+                                    : 'bg-rose-500 ring-1 ring-violet-500'
+                            }`}
+                          />
+                        )}
+                        <span className="truncate">
+                          {prediction?.shouldSkip
+                            ? 'NO BET · 0৳'
+                            : prediction
+                              ? prediction.colorLabel
+                              : '--'}
+                        </span>
+                      </span>
+                    </div>
+
+                    {prediction && (
+                      <div
+                        className={`flex items-center gap-1 shrink-0 [&>span]:!h-[31px] [&>span]:!w-[31px] sm:[&>span]:!h-[34px] sm:[&>span]:!w-[34px] ${
+                          prediction.shouldSkip ? 'opacity-55' : ''
+                        }`}
+                      >
+                        <NumberBall num={prediction.mainNum} size="md" />
+                        <NumberBall num={prediction.oppNum} size="md" />
+                        <NumberBall num={prediction.thirdNum} size="md" />
+                      </div>
+                    )}
+                    {prediction?.violetSniper.active && (
+                      <div
+                        title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
+                        className="flex items-center gap-1 shrink-0 pl-1.5 border-l border-violet-500/35"
+                      >
+                        <span className="rounded-full ring-2 ring-violet-500/80 shadow-[0_0_8px_rgba(139,92,246,0.45)] [&>span]:!h-[29px] [&>span]:!w-[29px] sm:[&>span]:!h-[32px] sm:[&>span]:!w-[32px]">
+                          <NumberBall num={prediction.violetSniper.targetDigit} size="md" />
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-sans">
-                {prediction.isStrongSignal && !prediction.shouldSkip && (
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                    ★ Strong
-                  </span>
-                )}
-                {prediction.isRecoveryShot && (
-                  <span className="font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                    Recovery
-                  </span>
-                )}
-                {prediction.violetSniper.active ? (
+              {/* Center Micro Market Sentiment Bar (fills middle space on >= 440px screens) */}
+              {sentiment && (
+                <div
+                  aria-label="Market sentiment trend"
+                  title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
+                  className="hidden min-[440px]:flex flex-1 min-w-[78px] max-w-[136px] flex-col justify-center gap-[1.5px] px-0.5"
+                >
+                  <div className="flex items-center justify-between gap-1 font-mono text-[7.5px] font-bold leading-none tabular-nums">
+                    <span className="text-amber-600 dark:text-amber-400">
+                      B {sentiment.bigPct}%
+                    </span>
+                    <span className="text-sky-600 dark:text-sky-400">
+                      S {sentiment.smallPct}%
+                    </span>
+                  </div>
+                  <div className="w-full h-[2.5px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                    <div
+                      className="h-full bg-amber-500 transition-all duration-300"
+                      style={{ width: `${sentiment.bigPct}%` }}
+                    />
+                    <div
+                      className="h-full bg-sky-500 transition-all duration-300"
+                      style={{ width: `${sentiment.smallPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-1 font-mono text-[7.5px] font-bold leading-none tabular-nums">
+                    <span className="text-emerald-600 dark:text-emerald-400">
+                      G{sentiment.greenPct}%
+                    </span>
+                    <span className="text-rose-600 dark:text-rose-400">
+                      R{sentiment.redPct}%
+                    </span>
+                    <span className="text-violet-600 dark:text-violet-400">
+                      V{sentiment.violetPct}%
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Right: Compact Live status, Period & Countdown */}
+              <div className="flex flex-col min-[500px]:flex-row items-end min-[500px]:items-center justify-center gap-[2px] min-[500px]:gap-1 font-mono tabular-nums shrink-0">
+                <div className="flex items-center gap-1 text-[8px] sm:text-[8.5px] leading-none">
                   <span
-                    title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
-                    className="font-bold text-violet-600 dark:text-violet-300 whitespace-nowrap"
+                    title={feedStatusLabel}
+                    className={`inline-flex items-center gap-0.5 font-sans text-[8px] font-semibold ${
+                      isLiveConnected
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : isSyncing
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                    }`}
                   >
-                    ◆ V-{prediction.violetSniper.tier} #{prediction.violetSniper.targetDigit} ({prediction.violetSniper.score}%)
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                        isLiveConnected
+                          ? 'bg-emerald-500 shadow-[0_0_5px_rgba(16,185,129,0.85)]'
+                          : isSyncing
+                            ? 'bg-amber-400 animate-pulse'
+                            : 'bg-rose-500 shadow-[0_0_5px_rgba(244,63,94,0.85)] animate-pulse'
+                      }`}
+                    />
+                    <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
                   </span>
-                ) : prediction.violetSniper.tier === 'WATCH' ? (
-                  <span className="font-semibold text-violet-600/80 dark:text-violet-400/90 whitespace-nowrap">
-                    V-Watch #{prediction.violetSniper.targetDigit}
+                  <span className="font-semibold text-slate-500 dark:text-slate-400">
+                    {prediction ? prediction.shortP : '#-----'}
                   </span>
-                ) : prediction.violetRadar.active ? (
-                  <span className="font-semibold text-violet-600 dark:text-violet-400 whitespace-nowrap">
-                    {prediction.violetRadar.label}
-                  </span>
-                ) : null}
-                {prediction.jackpotFocus.active && !prediction.shouldSkip && (
-                  <span
-                    title={prediction.jackpotFocus.reason}
-                    className="font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap"
-                  >
-                    ★ {prediction.jackpotFocus.label}
-                  </span>
-                )}
+                </div>
                 <span
-                  title={prediction.marketHealth.reason}
-                  className={`inline-flex items-center gap-1 font-bold whitespace-nowrap ${
-                    prediction.marketHealth.status === 'GOOD'
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : prediction.marketHealth.status === 'CAUTION'
-                        ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-rose-600 dark:text-rose-400'
+                  className={`px-1.5 py-[2px] rounded bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[9px] sm:text-[9.5px] font-bold leading-none ${
+                    remainingSeconds <= 5
+                      ? 'text-rose-600 dark:text-rose-400'
+                      : 'text-amber-700 dark:text-amber-400'
                   }`}
                 >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      prediction.marketHealth.status === 'GOOD'
-                        ? 'bg-emerald-500'
-                        : prediction.marketHealth.status === 'CAUTION'
-                          ? 'bg-amber-500'
-                          : 'bg-rose-500 animate-pulse'
-                    }`}
-                  />
-                  {prediction.marketHealth.status === 'GOOD'
-                    ? `Mkt Good ${prediction.marketHealth.score}%`
-                    : prediction.marketHealth.status === 'CAUTION'
-                      ? 'Mkt Caution'
-                      : 'BAD MKT · PAUSE'}
+                  {formattedTimer}
                 </span>
               </div>
             </div>
-          )}
-        </div>
 
-        {/* Ultra-Slim Seconds Countdown Loading Bar separating Top Info & Bottom Primary Signal */}
-        <div
-          className="h-[2px] w-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden"
-          aria-hidden="true"
-        >
-          <div
-            className={`h-full w-full origin-left transition-transform duration-700 ease-linear ${
-              remainingSeconds <= 5 ? 'bg-rose-500' : 'bg-amber-500'
-            }`}
-            style={{ transform: `scaleX(${progressRatio})` }}
-          />
-        </div>
-
-        {/* BOTTOM SECTION: Compact BIG/SMALL + 30px Balls + Sentiment + Live Timer (Closest to Game Portal) */}
-        <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              {lockReason ? (
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <div className="flex flex-col justify-center">
-                    <span
-                      className={`font-display text-[14px] sm:text-[15px] font-extrabold tracking-tight leading-none ${
-                        lockReason === 'profit'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
-                    >
-                      {lockReason === 'profit' ? 'TP LOCKED' : 'SL LOCKED'}
-                    </span>
-                    <span className="mt-0.5 text-[9px] font-semibold leading-none text-slate-500 dark:text-slate-400">
-                      Signals paused
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onUnlockSession}
-                    className="h-6 px-2 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-display text-[10px] font-bold cursor-pointer shrink-0"
-                  >
-                    New Session
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="flex flex-col justify-center shrink-0">
-                    <span
-                      className={`font-display text-[17px] sm:text-lg font-extrabold tracking-tight leading-none ${
-                        prediction?.shouldSkip
-                          ? 'text-slate-400 dark:text-slate-500 line-through'
-                          : prediction?.bs === 'SMALL'
-                            ? 'text-sky-600 dark:text-sky-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                      }`}
-                    >
-                      {prediction ? prediction.bs : '---'}
-                    </span>
-                    <span
-                      className={`mt-0.5 inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-tight leading-none truncate max-w-[104px] ${
-                        prediction?.shouldSkip
-                          ? 'text-rose-600 dark:text-rose-400'
-                          : colorTextClass
-                      }`}
-                    >
-                      {!prediction?.shouldSkip && prediction && (
-                        <span
-                          aria-hidden="true"
-                          className={`h-2 w-2 rounded-full shrink-0 ${
-                            prediction.color === 'GREEN'
-                              ? 'bg-emerald-500'
-                              : prediction.color === 'RED'
-                                ? 'bg-rose-500'
-                                : prediction.color === 'VIOLET+GREEN'
-                                  ? 'bg-emerald-500 ring-1 ring-violet-500'
-                                  : 'bg-rose-500 ring-1 ring-violet-500'
-                          }`}
-                        />
-                      )}
-                      <span className="truncate">
-                        {prediction?.shouldSkip
-                          ? 'NO BET · 0৳'
-                          : prediction
-                            ? prediction.colorLabel
-                            : '--'}
-                      </span>
-                    </span>
-                  </div>
-
-                  {prediction && (
-                    <div
-                      className={`flex items-center gap-1 shrink-0 [&>span]:!h-[25px] [&>span]:!w-[25px] sm:[&>span]:!h-[27px] sm:[&>span]:!w-[27px] ${
-                        prediction.shouldSkip ? 'opacity-55' : ''
-                      }`}
-                    >
-                      <NumberBall num={prediction.mainNum} size="sm" />
-                      <NumberBall num={prediction.oppNum} size="sm" />
-                      <NumberBall num={prediction.thirdNum} size="sm" />
-                    </div>
-                  )}
-                  {prediction?.violetSniper.active && (
-                    <div
-                      title={`Violet ${prediction.violetSniper.tier} (${prediction.violetSniper.score}%) · #${prediction.violetSniper.targetDigit} · ${prediction.violetSniper.summary}`}
-                      className="flex flex-col items-center shrink-0 pl-1 border-l border-violet-500/35"
-                    >
-                      <span className="font-mono text-[8px] font-extrabold uppercase leading-none mb-[2px] tracking-tight text-violet-600 dark:text-violet-300">
-                        {prediction.violetSniper.tier === 'LOCK' ? '◆ V-LOCK' : '◆ VIOLET'}
-                      </span>
-                      <span className="rounded-full ring-2 ring-violet-500/80 shadow-[0_0_8px_rgba(139,92,246,0.5)] [&>span]:!h-[26px] [&>span]:!w-[26px]">
-                        <NumberBall num={prediction.violetSniper.targetDigit} size="sm" />
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Center Market Sentiment Bar (fills middle space on >= 440px screens without adding height) */}
+            {/* Narrow-Phone-Only Micro Single-Line Sentiment Strip (< 440px) */}
             {sentiment && (
               <div
                 aria-label="Market sentiment trend"
                 title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-                className="hidden min-[440px]:flex flex-1 min-w-[92px] max-w-[162px] flex-col justify-center gap-[2px] px-0.5"
+                className="min-[440px]:hidden pt-[2px] border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1 font-mono text-[7.5px] font-bold leading-none tabular-nums"
               >
-                <div className="flex items-center justify-between gap-1 font-mono text-[8.5px] font-bold leading-none tabular-nums">
-                  <span className="text-amber-600 dark:text-amber-400">
-                    B {sentiment.bigPct}%
-                  </span>
-                  <span className="text-sky-600 dark:text-sky-400">
-                    S {sentiment.smallPct}%
-                  </span>
-                </div>
-                <div className="w-full h-[3px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                <span className="text-amber-600 dark:text-amber-400 shrink-0">
+                  B {sentiment.bigPct}%
+                </span>
+                <div className="flex-1 h-[2px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[32px]">
                   <div
                     className="h-full bg-amber-500 transition-all duration-300"
                     style={{ width: `${sentiment.bigPct}%` }}
@@ -670,7 +730,13 @@ export function GamePortalView({
                     style={{ width: `${sentiment.smallPct}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between gap-1 font-mono text-[8.5px] font-bold leading-none tabular-nums">
+                <span className="text-sky-600 dark:text-sky-400 shrink-0">
+                  S {sentiment.smallPct}%
+                </span>
+                <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
+                  |
+                </span>
+                <span className="inline-flex items-center gap-1 shrink-0 text-[7.5px]">
                   <span className="text-emerald-600 dark:text-emerald-400">
                     G{sentiment.greenPct}%
                   </span>
@@ -680,91 +746,10 @@ export function GamePortalView({
                   <span className="text-violet-600 dark:text-violet-400">
                     V{sentiment.violetPct}%
                   </span>
-                </div>
+                </span>
               </div>
             )}
-
-            {/* Right: Live status, Period & Countdown */}
-            <div className="flex flex-col min-[500px]:flex-row items-end min-[500px]:items-center justify-center gap-0.5 min-[500px]:gap-1.5 font-mono tabular-nums shrink-0">
-              <div className="flex items-center gap-1 text-[10px] leading-none">
-                <span
-                  title={feedStatusLabel}
-                  className={`inline-flex items-center gap-1 font-sans text-[9.5px] font-semibold ${
-                    isLiveConnected
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : isSyncing
-                        ? 'text-amber-700 dark:text-amber-400'
-                        : 'text-rose-700 dark:text-rose-400'
-                  }`}
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                      isLiveConnected
-                        ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.85)]'
-                        : isSyncing
-                          ? 'bg-amber-400 animate-pulse'
-                          : 'bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.85)] animate-pulse'
-                    }`}
-                  />
-                  <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
-                </span>
-                <span className="font-semibold text-slate-500 dark:text-slate-400">
-                  {prediction ? prediction.shortP : '#-----'}
-                </span>
-              </div>
-              <span
-                className={`px-1.5 py-[2px] rounded bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[10.5px] font-bold leading-none ${
-                  remainingSeconds <= 5
-                    ? 'text-rose-600 dark:text-rose-400'
-                    : 'text-amber-700 dark:text-amber-400'
-                }`}
-              >
-                {formattedTimer}
-              </span>
-            </div>
           </div>
-
-          {/* Narrow-Phone-Only Single-Line Sentiment Strip (< 440px) */}
-          {sentiment && (
-            <div
-              aria-label="Market sentiment trend"
-              title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-              className="min-[440px]:hidden pt-0.5 border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1.5 font-mono text-[9px] font-bold leading-none tabular-nums"
-            >
-              <span className="text-amber-600 dark:text-amber-400 shrink-0">
-                B {sentiment.bigPct}%
-              </span>
-              <div className="flex-1 h-[3px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[36px]">
-                <div
-                  className="h-full bg-amber-500 transition-all duration-300"
-                  style={{ width: `${sentiment.bigPct}%` }}
-                />
-                <div
-                  className="h-full bg-sky-500 transition-all duration-300"
-                  style={{ width: `${sentiment.smallPct}%` }}
-                />
-              </div>
-              <span className="text-sky-600 dark:text-sky-400 shrink-0">
-                S {sentiment.smallPct}%
-              </span>
-              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">
-                |
-              </span>
-              <span className="inline-flex items-center gap-1 shrink-0 text-[8.5px]">
-                <span className="text-emerald-600 dark:text-emerald-400">
-                  G{sentiment.greenPct}%
-                </span>
-                <span className="text-rose-600 dark:text-rose-400">
-                  R{sentiment.redPct}%
-                </span>
-                <span className="text-violet-600 dark:text-violet-400">
-                  V{sentiment.violetPct}%
-                </span>
-              </span>
-            </div>
-          )}
-        </div>
         </div>
       </div>
 
