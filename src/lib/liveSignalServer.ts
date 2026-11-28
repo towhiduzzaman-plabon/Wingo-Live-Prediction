@@ -359,9 +359,11 @@ export async function getMarketComparePayload(): Promise<Record<string, unknown>
 }
 
 export function getHealthPayload(): Record<string, unknown> {
+  const proc = (globalThis as { process?: { uptime?: () => number } }).process;
+  const uptimeSec = typeof proc?.uptime === 'function' ? Math.floor(proc.uptime()) : 0;
   return {
     ok: true,
-    uptimeSec: Math.floor(process.uptime()),
+    uptimeSec,
     timeframes: {
       '30S': {
         draws: states['30S'].draws.length,

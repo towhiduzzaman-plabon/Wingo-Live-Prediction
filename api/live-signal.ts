@@ -1,4 +1,3 @@
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   getLiveSignalPayload,
   parseAutoPilotParam,
@@ -6,11 +5,19 @@ import {
   parseTimeframeParam,
 } from '../src/lib/liveSignalServer.ts';
 
-type VercelRequest = IncomingMessage & {
+interface ApiRequest {
+  method?: string;
+  url?: string;
   query?: Record<string, string | string[] | undefined>;
-};
+}
 
-function readQueryParam(req: VercelRequest, key: string): string | string[] | undefined {
+interface ApiResponse {
+  statusCode: number;
+  setHeader(name: string, value: string): void;
+  end(body?: string): void;
+}
+
+function readQueryParam(req: ApiRequest, key: string): string | string[] | undefined {
   if (req.query && key in req.query) {
     return req.query[key];
   }
@@ -22,7 +29,7 @@ function readQueryParam(req: VercelRequest, key: string): string | string[] | un
   }
 }
 
-function sendJson(res: ServerResponse, statusCode: number, body: Record<string, unknown>): void {
+function sendJson(res: ApiResponse, statusCode: number, body: Record<string, unknown>): void {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -30,7 +37,7 @@ function sendJson(res: ServerResponse, statusCode: number, body: Record<string, 
   res.end(JSON.stringify(body));
 }
 
-export default async function handler(req: VercelRequest, res: ServerResponse): Promise<void> {
+export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
   if (req.method && req.method !== 'GET' && req.method !== 'HEAD') {
     sendJson(res, 405, { ok: false, error: 'Method not allowed' });
     return;
