@@ -44,6 +44,7 @@ import {
 } from '../lib/predictionEngine';
 import {
   auth,
+  consumeGoogleRedirectResult,
   signInWithGoogleForHistory,
   signOutCloudHistory,
 } from '../lib/firebase';
@@ -1960,6 +1961,7 @@ export function Homepage({
 
   // Firebase Auth listener for Permanent Cloud History
   useEffect(() => {
+    void consumeGoogleRedirectResult();
     const unsub = onAuthStateChanged(auth, (user) => {
       cloudUserRef.current = user;
       setCloudUser(user);
@@ -2626,6 +2628,7 @@ export function Homepage({
     setCloudConnecting(true);
     try {
       const user = await signInWithGoogleForHistory();
+      if (!user) return;
       if (user.emailVerified) {
         showToast(`Permanent Cloud History synced (${user.email ?? 'Google'})`);
       } else {
@@ -2633,8 +2636,19 @@ export function Homepage({
       }
     } catch (err) {
       const code = (err as { code?: string })?.code ?? '';
+      console.error('[Cloud Sync] Sign-in failed:', code || err);
       if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
-        showToast('Could not connect Cloud History — please try again');
+        if (code === 'auth/unauthorized-domain') {
+          showToast(
+            `Cloud Sync blocked: add "${window.location.hostname}" in Firebase Authorized Domains`
+          );
+        } else if (code === 'auth/popup-blocked') {
+          showToast('Popup blocked — please allow popups for this site and try again');
+        } else if (code) {
+          showToast(`Cloud Sync error (${code}) — please try again`);
+        } else {
+          showToast('Could not connect Cloud History — please try again');
+        }
       }
     } finally {
       setCloudConnecting(false);

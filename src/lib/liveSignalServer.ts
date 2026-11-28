@@ -1,0 +1,352 @@
+import {
+  API_ENDPOINTS,
+  generatePrediction,
+  safeComparePeriodDesc,
+  safeNextPeriod,
+} from './predictionEngine.ts';
+import { AdaptiveSignalMachine } from './adaptiveMachine.ts';
+import type {
+  ActivePrediction,
+  LotteryDrawItem,
+  ServerEngine,
+  Timeframe,
+} from '../types/signal.ts';
+
+const ENABLE_ADAPTIVE_MACHINE = true;
+const MAX_SERVER_DRAWS = 180;
+const RESPONSE_DRAWS_LIMIT = 100;
+const MAX_LOCKED_PERIODS = 120;
+const MIN_REFRESH_GAP_MS = 1500;
+const UPSTREAM_TIMEOUT_MS = 5500;
+
+interface LockedSignalEntry {
+  prediction: ActivePrediction;
+  lockedAt: number;
+}
+
+interface TimeframeEngineState {
+  draws: LotteryDrawItem[];
+  latestIssue: string | null;
+  nextPeriod: string | null;
+  lastFetchAt: number;
+  lastSuccessAt: number;
+  apiIndex: number;
+  inFlight: Promise<boolean> | null;
+  lockedAutoPilot: Map<string, LockedSignalEntry>;
+  lockedManual: Map<string, ActivePrediction>;
+  adaptiveMachine: AdaptiveSignalMachine;
+}
+
+function createInitialState(): TimeframeEngineState {
+  return {
+    draws: [],
+    latestIssue: null,
+    nextPeriod: null,
+    lastFetchAt: 0,
+    lastSuccessAt: 0,
+    apiIndex: 0,
+    inFlight: null,
+    lockedAutoPilot: new Map<string, LockedSignalEntry>(),
+    lockedManual: new Map<string, ActivePrediction>(),
+    adaptiveMachine: new AdaptiveSignalMachine(),
+  };
+}
+
+const states: Record<Timeframe, TimeframeEngineState> = {
+  '30S': createInitialState(),
+  '1M': createInitialState(),
+};
+
+function pruneMapOldest<K, V>(map: Map<K, V>, maxSize: number): void {
+  while (map.size > maxSize) {
+    const firstKey = map.keys().next().value;
+    if (firstKey === undefined) break;
+    map.delete(firstKey);
+  }
+}
+
+function sanitizeDraws(rawList: unknown): LotteryDrawItem[] {
+  if (!Array.isArray(rawList)) return [];
+  const cleaned: LotteryDrawItem[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const issueNumber = typeof rec.issueNumber === 'string' ? rec.issueNumber.trim() : '';
+    const number = typeof rec.number === 'string' ? rec.number.trim() : String(rec.number ?? '');
+    if (!/^[0-9]{6,32}$/.test(issueNumber)) continue;
+    const parsedNum = Number.parseInt(number, 10);
+    if (Number.isNaN(parsedNum) || parsedNum < 0 || parsedNum > 9) continue;
+    cleaned.push({
+      issueNumber,
+      number: String(parsedNum),
+    });
+  }
+  return cleaned;
+}
+
+/**
+ * Ensures the canonical Auto-Pilot prediction for the active upcoming period is computed
+ * ONCE on the server and permanently locked so every connected device receives 100% identical output.
+ */
+function ensureLockedAutoPilotPrediction(
+  tf: Timeframe,
+  nextPeriod: string,
+  draws: LotteryDrawItem[]
+): LockedSignalEntry {
+  const st = states[tf];
+  const existing = st.lockedAutoPilot.get(nextPeriod);
+  if (existing) return existing;
+
+  const basePred = generatePrediction(
+    nextPeriod,
+    draws.slice(0, RESPONSE_DRAWS_LIMIT),
+    'S1',
+    true,
+    { main: -1, opp: -1 },
+    [],
+    false,
+    0
+  );
+
+  const pred = ENABLE_ADAPTIVE_MACHINE
+    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, draws)
+    : basePred;
+
+  const entry: LockedSignalEntry = {
+    prediction: pred,
+    lockedAt: Date.now(),
+  };
+  st.lockedAutoPilot.set(nextPeriod, entry);
+  pruneMapOldest(st.lockedAutoPilot, MAX_LOCKED_PERIODS);
+  return entry;
+}
+
+function getOrComputeManualPrediction(
+  tf: Timeframe,
+  nextPeriod: string,
+  engine: ServerEngine,
+  draws: LotteryDrawItem[]
+): ActivePrediction {
+  const st = states[tf];
+  const key = `${nextPeriod}|${engine}`;
+  const existing = st.lockedManual.get(key);
+  if (existing) return existing;
+
+  const pred = generatePrediction(
+    nextPeriod,
+    draws.slice(0, RESPONSE_DRAWS_LIMIT),
+    engine,
+    false,
+    { main: -1, opp: -1 },
+    [],
+    false,
+    0
+  );
+  st.lockedManual.set(key, pred);
+  pruneMapOldest(st.lockedManual, MAX_LOCKED_PERIODS * 3);
+  return pred;
+}
+
+/**
+ * Polls the allowlisted WinGo upstream endpoints once per timeframe, accumulates a single
+ * continuous server-side draw buffer (up to 180 draws), and locks the upcoming period signal.
+ */
+export async function refreshTimeframeFromUpstream(
+  tf: Timeframe,
+  force = false
+): Promise<boolean> {
+  const st = states[tf];
+  const now = Date.now();
+  if (!force && st.draws.length > 0 && now - st.lastFetchAt < MIN_REFRESH_GAP_MS) {
+    return true;
+  }
+  if (st.inFlight) {
+    return st.inFlight;
+  }
+
+  st.lastFetchAt = now;
+  const run = (async (): Promise<boolean> => {
+    const sources = API_ENDPOINTS[tf];
+    let loadedList: LotteryDrawItem[] = [];
+
+    for (let attempt = 0; attempt < sources.length; attempt++) {
+      const idx = (st.apiIndex + attempt) % sources.length;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+      try {
+        const res = await fetch(`${sources[idx]}${Date.now()}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+
+        const json = (await res.json()) as { data?: { list?: unknown } };
+        const sanitized = sanitizeDraws(json?.data?.list);
+        if (sanitized.length > 0) {
+          st.apiIndex = idx;
+          loadedList = sanitized;
+          break;
+        }
+      } catch {
+        clearTimeout(timer);
+      }
+    }
+
+    if (loadedList.length === 0) {
+      return st.draws.length > 0;
+    }
+
+    loadedList.sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber));
+    const liveLatestIssue = loadedList[0].issueNumber;
+
+    // Accumulate verified live draws <= liveLatestIssue into the single canonical server buffer
+    const mergedMap = new Map<string, LotteryDrawItem>();
+    for (const d of loadedList) {
+      mergedMap.set(d.issueNumber, d);
+    }
+    for (const prev of st.draws) {
+      if (
+        !mergedMap.has(prev.issueNumber) &&
+        safeComparePeriodDesc(prev.issueNumber, liveLatestIssue) >= 0
+      ) {
+        mergedMap.set(prev.issueNumber, prev);
+      }
+    }
+
+    const mergedDraws = Array.from(mergedMap.values())
+      .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber))
+      .slice(0, MAX_SERVER_DRAWS);
+
+    st.draws = mergedDraws;
+    st.latestIssue = mergedDraws[0].issueNumber;
+    st.nextPeriod = safeNextPeriod(st.latestIssue);
+    st.lastSuccessAt = Date.now();
+
+    if (ENABLE_ADAPTIVE_MACHINE) {
+      st.adaptiveMachine.observeCompletedDraws(mergedDraws);
+    }
+
+    ensureLockedAutoPilotPrediction(tf, st.nextPeriod, mergedDraws);
+    return true;
+  })();
+
+  st.inFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (st.inFlight === run) {
+      st.inFlight = null;
+    }
+  }
+}
+
+export function parseTimeframeParam(raw: unknown): Timeframe | null {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (val === '30S' || val === '1M') return val;
+  return null;
+}
+
+export function parseEngineParam(raw: unknown): ServerEngine {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (val === 'S1' || val === 'S2' || val === 'S3') return val;
+  return 'S1';
+}
+
+export function parseAutoPilotParam(raw: unknown): boolean {
+  const val = Array.isArray(raw) ? raw[0] : raw;
+  if (val === '0' || val === 'false') return false;
+  return true;
+}
+
+export async function getLiveSignalPayload(params: {
+  tf: Timeframe;
+  engine: ServerEngine;
+  autoPilot: boolean;
+}): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { tf, engine, autoPilot } = params;
+
+  await refreshTimeframeFromUpstream(tf);
+  const st = states[tf];
+
+  if (!st.latestIssue || !st.nextPeriod || st.draws.length === 0) {
+    return {
+      status: 503,
+      body: {
+        ok: false,
+        error: 'Live WinGo feed temporarily unavailable',
+      },
+    };
+  }
+
+  const lockedAuto = ensureLockedAutoPilotPrediction(tf, st.nextPeriod, st.draws);
+  const prediction = autoPilot
+    ? lockedAuto.prediction
+    : getOrComputeManualPrediction(tf, st.nextPeriod, engine, st.draws);
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      timeframe: tf,
+      serverTime: Date.now(),
+      latestIssue: st.latestIssue,
+      nextPeriod: st.nextPeriod,
+      drawCount: st.draws.length,
+      draws: st.draws.slice(0, RESPONSE_DRAWS_LIMIT),
+      prediction,
+      lockedAt: lockedAuto.lockedAt,
+    },
+  };
+}
+
+export async function getMarketComparePayload(): Promise<Record<string, unknown>> {
+  await Promise.all([
+    refreshTimeframeFromUpstream('30S'),
+    refreshTimeframeFromUpstream('1M'),
+  ]);
+
+  const buildSummary = (tf: Timeframe) => {
+    const st = states[tf];
+    if (!st.nextPeriod || st.draws.length === 0) return null;
+    const locked = ensureLockedAutoPilotPrediction(tf, st.nextPeriod, st.draws);
+    return {
+      tf,
+      status: locked.prediction.marketHealth.status,
+      score: locked.prediction.marketHealth.score,
+      label: locked.prediction.marketHealth.label,
+      updatedAt: st.lastSuccessAt || Date.now(),
+    };
+  };
+
+  return {
+    ok: true,
+    serverTime: Date.now(),
+    markets: {
+      '30S': buildSummary('30S'),
+      '1M': buildSummary('1M'),
+    },
+  };
+}
+
+export function getHealthPayload(): Record<string, unknown> {
+  return {
+    ok: true,
+    uptimeSec: Math.floor(process.uptime()),
+    timeframes: {
+      '30S': {
+        draws: states['30S'].draws.length,
+        nextPeriod: states['30S'].nextPeriod,
+        adaptive: states['30S'].adaptiveMachine.getSummary(),
+      },
+      '1M': {
+        draws: states['1M'].draws.length,
+        nextPeriod: states['1M'].nextPeriod,
+        adaptive: states['1M'].adaptiveMachine.getSummary(),
+      },
+    },
+  };
+}

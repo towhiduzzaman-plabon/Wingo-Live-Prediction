@@ -2,9 +2,11 @@ import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -89,7 +91,35 @@ async function testConnection(): Promise<void> {
 
 void testConnection();
 
-export async function signInWithGoogleForHistory(): Promise<User> {
+function isTopLevelWindow(): boolean {
+  try {
+    return window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
+export async function consumeGoogleRedirectResult(): Promise<User | null> {
+  try {
+    const result = await getRedirectResult(auth);
+    if (result?.user) {
+      if (result.user.email) {
+        try {
+          localStorage.setItem(CLOUD_LOGIN_HINT_KEY, result.user.email);
+        } catch {
+          // Ignore storage access errors
+        }
+      }
+      return result.user;
+    }
+    return null;
+  } catch (err) {
+    console.error('[Cloud Sync] Redirect sign-in error:', err);
+    return null;
+  }
+}
+
+export async function signInWithGoogleForHistory(): Promise<User | null> {
   if (auth.currentUser && auth.currentUser.emailVerified) {
     return auth.currentUser;
   }
@@ -113,15 +143,28 @@ export async function signInWithGoogleForHistory(): Promise<User> {
     // Ignore storage access errors
   }
 
-  const result = await signInWithPopup(auth, provider);
-  if (result.user.email) {
-    try {
-      localStorage.setItem(CLOUD_LOGIN_HINT_KEY, result.user.email);
-    } catch {
-      // Ignore storage access errors
+  try {
+    const result = await signInWithPopup(auth, provider);
+    if (result.user.email) {
+      try {
+        localStorage.setItem(CLOUD_LOGIN_HINT_KEY, result.user.email);
+      } catch {
+        // Ignore storage access errors
+      }
     }
+    return result.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    // On standalone domains (like Vercel) where browser blocks popups, fall back to redirect sign-in
+    if (
+      isTopLevelWindow() &&
+      (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment')
+    ) {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
+    throw err;
   }
-  return result.user;
 }
 
 export async function signOutCloudHistory(): Promise<void> {
