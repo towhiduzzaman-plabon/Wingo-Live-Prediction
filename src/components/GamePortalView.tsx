@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { type CSSProperties, memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRightLeft,
   Calculator,
@@ -111,7 +111,7 @@ const HEIGHT_PRESETS: Record<FrameHeightPreset, { label: string; cls: string }> 
   lg: { label: 'L', cls: 'h-[520px] sm:h-[700px] lg:h-[820px]' },
   full: {
     label: 'Full',
-    cls: 'h-[calc(100dvh-11.25rem)] min-h-[360px] max-h-[540px] sm:h-[calc(100dvh-11rem)] sm:max-h-[640px] lg:h-full lg:min-h-0 lg:max-h-none',
+    cls: 'h-[calc(100dvh-var(--portal-mobile-offset,198px))] min-h-[420px] lg:h-full lg:min-h-0',
   },
 };
 
@@ -204,6 +204,32 @@ export function GamePortalView({
   const [histFilter, setHistFilter] = useState<HistoryFilter>('ALL');
   const [histQuery, setHistQuery] = useState<string>('');
   const [copiedJustNow, setCopiedJustNow] = useState(false);
+  const mobileStickyBarRef = useRef<HTMLDivElement | null>(null);
+  const [mobileTopOffsetPx, setMobileTopOffsetPx] = useState<number>(198);
+
+  useEffect(() => {
+    const el = mobileStickyBarRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) {
+        // 44px sticky header (h-11) + sticky bar height + 2px mb-0.5 + 2px frame border + 6px clean bottom margin
+        setMobileTopOffsetPx(Math.ceil(h) + 54);
+      }
+    };
+
+    measure();
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', measure);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
 
   const handleCopyClick = () => {
     onCopySignal();
@@ -271,6 +297,12 @@ export function GamePortalView({
   return (
     <section
       aria-label="Game portal workspace with controls on the left and prediction history on the right"
+      style={
+        {
+          '--portal-mobile-offset': `${mobileTopOffsetPx}px`,
+          '--portal-frame-w': `${frameWidthPx}px`,
+        } as CSSProperties
+      }
       className="w-full lg:h-full lg:flex lg:flex-col"
     >
       {/* Desktop Slim Seconds Countdown Bar (directly under navbar across Game Portal) */}
@@ -287,7 +319,10 @@ export function GamePortalView({
       </div>
 
       {/* Mobile & Tablet Sticky Ultra-Slim Live Signal Bar (< lg screens, pinned below h-11 navbar) */}
-      <div className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-1 pb-1.5 mb-0.5 bg-slate-50/95 dark:bg-[#090C12]/95 backdrop-blur-sm">
+      <div
+        ref={mobileStickyBarRef}
+        className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-1 pb-1.5 mb-0.5 bg-slate-50/95 dark:bg-[#090C12]/95 backdrop-blur-sm"
+      >
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shadow-sm">
         {/* TOP SECTION: Ultra-Slim Metrics & Engine Votes (Directly under navbar) */}
         <div className="px-2 sm:px-2.5 py-[3px] space-y-0.5">
@@ -741,7 +776,7 @@ export function GamePortalView({
         {/* ================= LEFT SIDE PANEL ================= */}
         <aside
           aria-label="Live signal, session summary, outcome effects, and game controls"
-          className="order-2 lg:order-1 flex flex-col gap-1.5 min-w-0 lg:h-full lg:min-h-0 lg:overflow-y-auto"
+          className="order-2 lg:order-1 mt-3 lg:mt-0 flex flex-col gap-1.5 min-w-0 lg:h-full lg:min-h-0 lg:overflow-y-auto"
         >
           {/* 1. Active Signal + Quick Platform/Engine Card */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shrink-0">
@@ -1581,8 +1616,7 @@ export function GamePortalView({
         {/* ================= CENTER COLUMN: FULL-HEIGHT GAME PORTAL ================= */}
         <div className="order-1 lg:order-2 flex justify-center w-full lg:w-auto lg:h-full lg:min-h-0">
           <div
-            style={{ width: `${frameWidthPx}px`, maxWidth: '100%' }}
-            className={`w-full lg:w-auto lg:shrink-0 lg:max-w-none rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 overflow-hidden shadow-sm ${
+            className={`w-full lg:w-[var(--portal-frame-w)] lg:shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 overflow-hidden shadow-sm ${
               heightPreset === 'full' ? 'lg:h-full' : ''
             }`}
           >
