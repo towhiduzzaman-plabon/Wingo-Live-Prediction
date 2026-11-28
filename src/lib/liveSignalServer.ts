@@ -169,11 +169,12 @@ export async function refreshTimeframeFromUpstream(
     const sources = API_ENDPOINTS[tf];
     let loadedList: LotteryDrawItem[] = [];
 
-    for (let attempt = 0; attempt < sources.length; attempt++) {
-      const idx = (st.apiIndex + attempt) % sources.length;
+    const fetchFromIndex = async (
+      idx: number,
+      timeoutMs: number
+    ): Promise<{ idx: number; draws: LotteryDrawItem[] }> => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
-
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
         const res = await fetch(`${sources[idx]}${Date.now()}`, {
           method: 'GET',
@@ -187,17 +188,37 @@ export async function refreshTimeframeFromUpstream(
           signal: controller.signal,
         });
         clearTimeout(timer);
-        if (!res.ok) continue;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
         const json = (await res.json()) as { data?: { list?: unknown } };
         const sanitized = sanitizeDraws(json?.data?.list);
-        if (sanitized.length > 0) {
-          st.apiIndex = idx;
-          loadedList = sanitized;
-          break;
-        }
-      } catch {
+        if (sanitized.length === 0) throw new Error('Empty draw list');
+        return { idx, draws: sanitized };
+      } catch (err) {
         clearTimeout(timer);
+        throw err;
+      }
+    };
+
+    const primaryIdx = st.apiIndex % sources.length;
+    try {
+      const primary = await fetchFromIndex(primaryIdx, 3000);
+      st.apiIndex = primary.idx;
+      loadedList = primary.draws;
+    } catch {
+      const fallbackIndices = sources
+        .map((_, idx) => idx)
+        .filter((idx) => idx !== primaryIdx);
+      if (fallbackIndices.length > 0) {
+        try {
+          const winner = await Promise.any(
+            fallbackIndices.map((idx) => fetchFromIndex(idx, UPSTREAM_TIMEOUT_MS))
+          );
+          st.apiIndex = winner.idx;
+          loadedList = winner.draws;
+        } catch {
+          // All upstream mirrors failed for this tick
+        }
       }
     }
 
