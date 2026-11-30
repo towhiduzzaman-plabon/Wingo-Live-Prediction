@@ -1,28 +1,20 @@
-import { isBigNum, runSubEngine } from './predictionEngine.ts';
+import { isBigNum } from './predictionEngine.ts';
+import { QuantV21Core, type QuantModelOutput } from './quantModel.ts';
 import type {
   ActivePrediction,
+  ColorPrediction,
   LotteryDrawItem,
-  ServerEngine,
   SizeSide,
+  VioletSniperInfo,
 } from '../types/signal.ts';
 
-type ExpertKey = 's1' | 's2' | 's3' | 'trend' | 'zigzag' | 'pair22';
-
-const EXPERT_KEYS: readonly ExpertKey[] = ['s1', 's2', 's3', 'trend', 'zigzag', 'pair22'];
-const MAX_PROCESSED_ISSUES = 400;
+const MAX_PROCESSED_ISSUES = 450;
 const MAX_PENDING_SNAPS = 60;
-const MAX_MISTAKE_ENTRIES = 64;
+const MAX_HISTORY_ASC = 300;
 
 interface PendingSignalSnapshot {
   period: string;
-  ctx: string;
   finalSide: SizeSide;
-  expertVotes: Record<ExpertKey, SizeSide>;
-}
-
-interface MistakeStats {
-  wins: number;
-  losses: number;
 }
 
 export interface AdaptiveMachineSummary {
@@ -33,110 +25,24 @@ export interface AdaptiveMachineSummary {
   mistakePatternsTracked: number;
 }
 
-function flipSide(side: SizeSide): SizeSide {
-  return side === 'BIG' ? 'SMALL' : 'BIG';
-}
-
-function getContextKey(numsDesc: number[]): string {
-  return numsDesc
-    .slice(0, 3)
-    .map((n) => (isBigNum(n) ? 'B' : 'S'))
-    .join('');
-}
-
-function computeExpertVotes(numsDesc: number[]): Record<ExpertKey, SizeSide> {
-  const top: SizeSide = isBigNum(numsDesc[0] ?? 5) ? 'BIG' : 'SMALL';
-  const prev: SizeSide = isBigNum(numsDesc[1] ?? 5) ? 'BIG' : 'SMALL';
-  return {
-    s1: runSubEngine('S1', numsDesc),
-    s2: runSubEngine('S2', numsDesc),
-    s3: runSubEngine('S3', numsDesc),
-    trend: top,
-    zigzag: flipSide(top),
-    pair22: top === prev ? flipSide(top) : top,
-  };
-}
-
 /**
- * Selects top 3 digits strictly belonging to `targetSide` (BIG: 5-9, SMALL: 0-4)
- * using recent 20-draw frequency, fast-6 momentum, and Color AI / Violet alignment.
- */
-function pickAlignedSideNumbers(
-  targetSide: SizeSide,
-  numsDesc: number[],
-  colorSide: 'GREEN' | 'RED',
-  violetDigit: 0 | 5,
-  violetActive: boolean
-): { mainNum: number; oppNum: number; thirdNum: number } {
-  const pool = targetSide === 'BIG' ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4];
-  const last20 = numsDesc.slice(0, 20);
-  const last6 = numsDesc.slice(0, 6);
-  const topNum = numsDesc[0] ?? -1;
-  const wantsGreen = colorSide === 'GREEN';
-  const sideViolet: 0 | 5 = targetSide === 'BIG' ? 5 : 0;
-
-  const scored = pool
-    .map((n) => {
-      let score = 0;
-      const freq20 = last20.filter((d) => d === n).length;
-      const freq6 = last6.filter((d) => d === n).length;
-      score += freq20 * 3.0 + freq6 * 4.5;
-      if (n === topNum) score += 2.0;
-      if ((n % 2 === 1) === wantsGreen) score += 2.5;
-      if (violetActive && n === sideViolet && violetDigit === sideViolet) {
-        score += 6.0;
-      }
-      return { n, score };
-    })
-    .sort((a, b) => b.score - a.score || a.n - b.n);
-
-  const mainNum = scored[0]?.n ?? pool[0];
-  let oppNum = scored[1]?.n ?? pool[1];
-  if (violetActive && violetDigit === sideViolet && mainNum !== sideViolet) {
-    oppNum = sideViolet;
-  }
-  const thirdNum =
-    scored.find((s) => s.n !== mainNum && s.n !== oppNum)?.n ??
-    pool.find((n) => n !== mainNum && n !== oppNum) ??
-    pool[2];
-
-  return { mainNum, oppNum, thirdNum };
-}
-
-/**
- * Online Self-Learning Adaptive Machine (per timeframe):
- * 1) Live Trend Catcher: Multiplicative Weights Update over S1/S2/S3 + Trend/ZigZag/2-2 Pair
- *    with automatic Cold-Engine Mute on 3+ consecutive misses.
- * 2) Mistake Memory: Remembers per-context (last 3 draws + predicted side) win/loss history
- *    with recency decay so repeated traps are penalized automatically.
- * 3) Live Miss Tracker: Tracks real consecutive misses right from draw #1 so Market Health
- *    flags BAD Market immediately on 3+ misses without cold-start blind spots.
+ * Online Self-Learning Adaptive Machine (Quant V2.1 per timeframe):
+ * 1) Persistent QuantV21Core: Fixed-Share log-loss ensemble over Pooled Lag-1 Autocorrelation,
+ *    Run-Length (1/2/3+), Context-Local Decayed Bayesian VMM (k=1..3), and Neutral 0.50 Anchor.
+ * 2) Unified 10-Digit Posterior: keeps BIG/SMALL, 60/40 Parity Color, Top-3 Numbers, and
+ *    Precision-Gated Violet 100% mathematically consistent (zero cross-signal contradictions).
+ * 3) Live Miss Brake: tracks real locked live outcomes from draw #1 so Market Health flags
+ *    BAD Market immediately on 3+ straight live misses and suppresses Strong/Play-Numbers.
  */
 export class AdaptiveSignalMachine {
-  private weights: Record<ExpertKey, number> = {
-    s1: 1.25,
-    s2: 1.35,
-    s3: 1.25,
-    trend: 0.65,
-    zigzag: 0.65,
-    pair22: 0.65,
-  };
-
-  private expertMissStreak: Record<ExpertKey, number> = {
-    s1: 0,
-    s2: 0,
-    s3: 0,
-    trend: 0,
-    zigzag: 0,
-    pair22: 0,
-  };
-
-  private mistakeMemory = new Map<string, MistakeStats>();
+  private quantCore = new QuantV21Core();
+  private historyAsc: number[] = [];
   private pendingSnapshots = new Map<string, PendingSignalSnapshot>();
   private settledIssues = new Set<string>();
   private recentOutcomes: boolean[] = [];
   private trailingMisses = 0;
   private trailingHits = 0;
+  private lastQuantSummary: QuantModelOutput | null = null;
 
   private pruneBoundedStructures(): void {
     while (this.settledIssues.size > MAX_PROCESSED_ISSUES) {
@@ -149,23 +55,20 @@ export class AdaptiveSignalMachine {
       if (oldest === undefined) break;
       this.pendingSnapshots.delete(oldest);
     }
-    while (this.mistakeMemory.size > MAX_MISTAKE_ENTRIES) {
-      const oldest = this.mistakeMemory.keys().next().value;
-      if (oldest === undefined) break;
-      this.mistakeMemory.delete(oldest);
+    if (this.historyAsc.length > MAX_HISTORY_ASC) {
+      this.historyAsc.splice(0, this.historyAsc.length - MAX_HISTORY_ASC);
     }
   }
 
   /**
-   * Grades any newly completed draws against locked pending snapshots (and warms up expert
-   * weights on freshly discovered historical draws without ever double-counting an issue).
+   * Grades any newly completed draws chronologically against locked pending snapshots
+   * and feeds every newly observed draw into the persistent QuantV21Core without double-counting.
    */
   public observeCompletedDraws(drawsDesc: LotteryDrawItem[]): void {
-    if (drawsDesc.length < 2) return;
+    if (drawsDesc.length === 0) return;
 
-    // Walk chronologically (oldest -> newest) so learning order matches live table flow
     const asc = [...drawsDesc].reverse();
-    for (let i = 1; i < asc.length; i++) {
+    for (let i = 0; i < asc.length; i++) {
       const item = asc[i];
       if (!item?.issueNumber || this.settledIssues.has(item.issueNumber)) continue;
 
@@ -173,23 +76,27 @@ export class AdaptiveSignalMachine {
       if (Number.isNaN(actualNum) || actualNum < 0 || actualNum > 9) continue;
       const actualBS: SizeSide = isBigNum(actualNum) ? 'BIG' : 'SMALL';
 
+      // Feed into QuantV21Core strictly walk-forward (predict prior -> update with actual)
+      if (this.historyAsc.length >= 1) {
+        this.quantCore.predict(this.historyAsc);
+        this.quantCore.update(this.historyAsc, actualNum);
+      }
+      this.historyAsc.push(actualNum);
+
+      // Live Trailing Miss / Recovery Tracker (only for real locked live signals)
       const pending = this.pendingSnapshots.get(item.issueNumber);
       if (pending) {
-        this.applyLearningUpdate(pending.ctx, pending.finalSide, pending.expertVotes, actualBS, true);
-        this.pendingSnapshots.delete(item.issueNumber);
-      } else if (i >= 4) {
-        // Warm-up expert weights & context memory from prior draws (without affecting live miss brake)
-        const priorNumsDesc = asc
-          .slice(0, i)
-          .reverse()
-          .map((d) => Number.parseInt(d.number, 10))
-          .filter((n) => !Number.isNaN(n));
-        if (priorNumsDesc.length >= 4) {
-          const votes = computeExpertVotes(priorNumsDesc);
-          const ctx = getContextKey(priorNumsDesc);
-          const inferredSide = this.scoreConsensus(votes, ctx).side;
-          this.applyLearningUpdate(ctx, inferredSide, votes, actualBS, false);
+        const finalHit = pending.finalSide === actualBS;
+        this.recentOutcomes.unshift(finalHit);
+        if (this.recentOutcomes.length > 5) this.recentOutcomes.pop();
+        if (finalHit) {
+          this.trailingHits += 1;
+          this.trailingMisses = 0;
+        } else {
+          this.trailingMisses += 1;
+          this.trailingHits = 0;
         }
+        this.pendingSnapshots.delete(item.issueNumber);
       }
 
       this.settledIssues.add(item.issueNumber);
@@ -198,104 +105,10 @@ export class AdaptiveSignalMachine {
     this.pruneBoundedStructures();
   }
 
-  private applyLearningUpdate(
-    ctx: string,
-    predictedSide: SizeSide,
-    expertVotes: Record<ExpertKey, SizeSide>,
-    actualBS: SizeSide,
-    isLiveEvaluated: boolean
-  ): void {
-    // 1) Multiplicative Weights Update + mean reversion + cold streak tracking
-    for (const key of EXPERT_KEYS) {
-      const hit = expertVotes[key] === actualBS;
-      const anchor = key === 's2' ? 1.35 : key.startsWith('s') ? 1.25 : 0.65;
-      this.weights[key] = this.weights[key] * (hit ? 1.24 : 0.8);
-      this.weights[key] = this.weights[key] * 0.9 + anchor * 0.1;
-      this.weights[key] = Math.max(0.2, Math.min(3.6, this.weights[key]));
-      this.expertMissStreak[key] = hit ? 0 : this.expertMissStreak[key] + 1;
-    }
-
-    // 2) Mistake Memory update (exponentially decayed per-context accuracy)
-    const memKey = `${ctx}|${predictedSide}`;
-    const prev = this.mistakeMemory.get(memKey) ?? { wins: 0, losses: 0 };
-    const finalHit = predictedSide === actualBS;
-    this.mistakeMemory.set(memKey, {
-      wins: prev.wins * 0.88 + (finalHit ? 1 : 0),
-      losses: prev.losses * 0.88 + (finalHit ? 0 : 1),
-    });
-
-    // 3) Live Trailing Miss / Recovery Tracker (only for real locked live signals)
-    if (isLiveEvaluated) {
-      this.recentOutcomes.unshift(finalHit);
-      if (this.recentOutcomes.length > 5) this.recentOutcomes.pop();
-      if (finalHit) {
-        this.trailingHits += 1;
-        this.trailingMisses = 0;
-      } else {
-        this.trailingMisses += 1;
-        this.trailingHits = 0;
-      }
-    }
-  }
-
-  private scoreConsensus(
-    votes: Record<ExpertKey, SizeSide>,
-    ctx: string
-  ): {
-    side: SizeSide;
-    margin: number;
-    mistakeAvoided: boolean;
-    topEngine: ServerEngine;
-  } {
-    let scoreB = 0;
-    let scoreS = 0;
-
-    for (const key of EXPERT_KEYS) {
-      // Hard cold-engine dampener when an expert misses 3+ straight rounds
-      const coldMultiplier =
-        this.expertMissStreak[key] >= 3
-          ? 0.35
-          : this.expertMissStreak[key] === 2
-            ? 0.72
-            : 1.0;
-      const effWeight = this.weights[key] * coldMultiplier;
-      if (votes[key] === 'BIG') scoreB += effWeight;
-      else scoreS += effWeight;
-    }
-
-    // Apply Mistake Memory penalty when this exact 3-draw pattern has repeated recent losses
-    let mistakeAvoided = false;
-    const memB = this.mistakeMemory.get(`${ctx}|BIG`);
-    const memS = this.mistakeMemory.get(`${ctx}|SMALL`);
-    if (memB && memB.losses >= 2.0 && memB.losses > memB.wins + 0.8) {
-      scoreB *= 0.72;
-      mistakeAvoided = true;
-    }
-    if (memS && memS.losses >= 2.0 && memS.losses > memS.wins + 0.8) {
-      scoreS *= 0.72;
-      mistakeAvoided = true;
-    }
-
-    const total = Math.max(0.001, scoreB + scoreS);
-    const side: SizeSide = scoreB >= scoreS ? 'BIG' : 'SMALL';
-    const margin = Math.abs(scoreB - scoreS) / total;
-
-    const coreRanked = (['s1', 's2', 's3'] as const)
-      .map((k) => ({
-        eng: k.toUpperCase() as ServerEngine,
-        w: this.weights[k] * (this.expertMissStreak[k] >= 3 ? 0.35 : 1),
-        side: votes[k],
-      }))
-      .sort((a, b) => b.w - a.w);
-    const topEngine = coreRanked.find((e) => e.side === side)?.eng ?? coreRanked[0].eng;
-
-    return { side, margin, mistakeAvoided, topEngine };
-  }
-
   /**
-   * Refines the base Auto-Pilot ActivePrediction using live expert weights, Mistake Memory,
-   * and server-side live miss tracking, and snapshots the call so it is graded automatically
-   * as soon as the next draw settles.
+   * Refines the base Auto-Pilot ActivePrediction using persistent long-horizon QuantV21Core
+   * state and real live server miss tracking, keeping BIG/SMALL, Color, 3-Numbers, and Violet
+   * 100% unified and snapshot-locking the call for automatic live grading.
    */
   public refineAutoPilotPrediction(
     basePred: ActivePrediction,
@@ -309,27 +122,16 @@ export class AdaptiveSignalMachine {
       return basePred;
     }
 
-    const votes = computeExpertVotes(numsDesc);
-    const ctx = getContextKey(numsDesc);
-    const consensus = this.scoreConsensus(votes, ctx);
+    // Use persistent QuantV21Core only once it has accumulated deeper live history (>= 20 draws)
+    const useLongHorizonQuant =
+      this.quantCore.getObservedCount() >= 20 && this.historyAsc.length >= 20;
+    const quant: QuantModelOutput | null = useLongHorizonQuant
+      ? this.quantCore.predict(this.historyAsc)
+      : null;
 
-    // Override base BIG/SMALL only when adaptive consensus has clear margin (>= 8%) or base side is penalized
-    const baseMem = this.mistakeMemory.get(`${ctx}|${basePred.bs}`);
-    const baseSidePenalized =
-      Boolean(baseMem) && baseMem!.losses >= 2.0 && baseMem!.losses > baseMem!.wins + 0.8;
-    const shouldOverrideSide =
-      consensus.side !== basePred.bs && (consensus.margin >= 0.08 || baseSidePenalized);
-
-    const finalSide: SizeSide = shouldOverrideSide ? consensus.side : basePred.bs;
-
-    // Snapshot for automatic online learning once this period draws
-    this.pendingSnapshots.set(basePred.period, {
-      period: basePred.period,
-      ctx,
-      finalSide,
-      expertVotes: votes,
-    });
-    this.pruneBoundedStructures();
+    if (quant) {
+      this.lastQuantSummary = quant;
+    }
 
     // Update Market Health with real live server miss tracking (eliminates cold-start blind spots)
     let nextMarketHealth = basePred.marketHealth;
@@ -351,50 +153,199 @@ export class AdaptiveSignalMachine {
       };
     }
 
-    if (!shouldOverrideSide) {
-      return nextMarketHealth === basePred.marketHealth
-        ? basePred
-        : { ...basePred, marketHealth: nextMarketHealth };
+    const finalSide: SizeSide = quant ? quant.bs : basePred.bs;
+
+    // Snapshot for automatic online live grading once this period settles
+    this.pendingSnapshots.set(basePred.period, {
+      period: basePred.period,
+      finalSide,
+    });
+    this.pruneBoundedStructures();
+
+    if (!quant) {
+      if (nextMarketHealth === basePred.marketHealth) {
+        return basePred;
+      }
+      const suppressRisk = nextMarketHealth.status === 'BAD';
+      return {
+        ...basePred,
+        marketHealth: nextMarketHealth,
+        isStrongSignal: suppressRisk ? false : basePred.isStrongSignal,
+        numberPlayAdvice: suppressRisk
+          ? {
+              action: 'SKIP',
+              label: 'SKIP NUMBERS',
+              reason: 'Bad Market · Save 30৳',
+            }
+          : basePred.numberPlayAdvice,
+      };
     }
 
-    // Re-align the 3 predicted numbers cleanly to the refined BIG/SMALL side
-    const alignedNums = pickAlignedSideNumbers(
-      finalSide,
-      numsDesc,
-      basePred.colorEngine.side,
-      basePred.violetSniper.targetDigit,
-      basePred.violetSniper.active
-    );
+    const isStrongSignal =
+      !basePred.shouldSkip &&
+      nextMarketHealth.status === 'GOOD' &&
+      quant.isStrong;
 
-    const refinedConf = Math.max(
-      54,
-      Math.min(89, Math.round(56 + consensus.margin * 42))
-    );
+    const [mainNum, oppNum, thirdNum] = quant.top3;
+
+    const violetSniper: VioletSniperInfo = {
+      active: quant.violet.active,
+      tier: quant.violet.tier,
+      score: quant.violet.score,
+      targetDigit: quant.violet.targetDigit,
+      altDigit: quant.violet.altDigit,
+      targetColor: quant.violet.targetColor,
+      reasons: quant.violet.reasons,
+      summary: quant.violet.summary,
+      violetGap: quant.violet.violetGap,
+    };
+
+    const violetRadar: ActivePrediction['violetRadar'] =
+      violetSniper.tier === 'LOCK'
+        ? {
+            active: true,
+            level: 'SURGE',
+            targetDigit: violetSniper.targetDigit,
+            label: `Violet Lock · #${violetSniper.targetDigit} (${violetSniper.score}%)`,
+            lockedInSlot2: oppNum === violetSniper.targetDigit,
+            violetGap: violetSniper.violetGap,
+          }
+        : violetSniper.tier === 'SNIPER' || violetSniper.tier === 'WATCH'
+          ? {
+              active: true,
+              level: 'WATCH',
+              targetDigit: violetSniper.targetDigit,
+              label: `Violet Watch · #${violetSniper.targetDigit} (${violetSniper.score}%)`,
+              lockedInSlot2: false,
+              violetGap: violetSniper.violetGap,
+            }
+          : {
+              active: false,
+              level: 'NONE',
+              targetDigit: null,
+              label: '',
+              lockedInSlot2: false,
+              violetGap: violetSniper.violetGap,
+            };
+
+    const colorSide = quant.colorSide;
+    const violetMatchesColor =
+      violetSniper.active &&
+      ((colorSide === 'GREEN' && violetSniper.targetDigit === 5) ||
+        (colorSide === 'RED' && violetSniper.targetDigit === 0));
+
+    const resolvedColor: ColorPrediction =
+      colorSide === 'GREEN'
+        ? violetMatchesColor
+          ? 'VIOLET+GREEN'
+          : 'GREEN'
+        : violetMatchesColor
+          ? 'VIOLET+RED'
+          : 'RED';
+
+    const resolvedColorLabel =
+      resolvedColor === 'VIOLET+GREEN'
+        ? 'Green + Violet'
+        : resolvedColor === 'VIOLET+RED'
+          ? 'Red + Violet'
+          : resolvedColor === 'GREEN'
+            ? 'Green'
+            : 'Red';
+
+    const targetDigits =
+      finalSide === 'BIG'
+        ? colorSide === 'RED'
+          ? [6, 8]
+          : [5, 7, 9]
+        : colorSide === 'GREEN'
+          ? [1, 3]
+          : [0, 2, 4];
+
+    const comboActive =
+      nextMarketHealth.status === 'GOOD' &&
+      !basePred.shouldSkip &&
+      isStrongSignal &&
+      quant.colorConfidence >= 56;
+
+    const canPlayNumbers =
+      !basePred.shouldSkip &&
+      nextMarketHealth.status === 'GOOD' &&
+      (isStrongSignal || (quant.hasStatEdge && quant.confidence >= 56));
+
+    const numberPlayAdvice: ActivePrediction['numberPlayAdvice'] = canPlayNumbers
+      ? {
+          action: 'PLAY',
+          label: '★ PLAY NUMBERS',
+          reason: isStrongSignal
+            ? 'Good Market + Quant Strong Edge'
+            : 'Good Market + Verified Statistical Edge',
+        }
+      : {
+          action: 'SKIP',
+          label: 'SKIP NUMBERS',
+          reason:
+            nextMarketHealth.status === 'BAD'
+              ? 'Bad Market · Save 30৳'
+              : nextMarketHealth.status === 'CAUTION'
+                ? 'Caution Market · Save 30৳'
+                : !quant.hasStatEdge
+                  ? 'Random Noise Window · Save 30৳'
+                  : 'Low Edge · Save 30৳',
+        };
+
+    const bigScore = Math.round(quant.pBig * 3 * 100) / 100;
+    const smallScore = Math.round((1 - quant.pBig) * 3 * 100) / 100;
+    const marginPct = Math.round(Math.abs(quant.pBig - (1 - quant.pBig)) * 100);
 
     return {
       ...basePred,
       bs: finalSide,
-      mainNum: alignedNums.mainNum,
-      oppNum: alignedNums.oppNum,
-      thirdNum: alignedNums.thirdNum,
-      engineUsed: consensus.topEngine,
-      confidence: refinedConf,
+      mainNum,
+      oppNum,
+      thirdNum,
+      confidence: quant.confidence,
+      isStrongSignal,
       marketHealth: nextMarketHealth,
+      numberPlayAdvice,
+      colorEngine: {
+        ...basePred.colorEngine,
+        side: colorSide,
+        confidence: quant.colorConfidence,
+        patternLabel: quant.colorPatternLabel,
+        comboLock: {
+          active: comboActive,
+          label: `${finalSide} + ${colorSide} Lock`,
+          targetDigits,
+        },
+      },
+      color: resolvedColor,
+      colorLabel: resolvedColorLabel,
+      violet: violetSniper.active,
+      violetSniper,
+      violetRadar,
+      fusion: {
+        ...basePred.fusion,
+        bigScore,
+        smallScore,
+        marginPct,
+        analyzedDraws: Math.max(basePred.fusion.analyzedDraws, this.historyAsc.length),
+      },
     };
   }
 
   public getSummary(): AdaptiveMachineSummary {
     const recentCount = this.recentOutcomes.length;
     const recentHits = this.recentOutcomes.filter(Boolean).length;
-    const bestEntry = EXPERT_KEYS.map((k) => ({ k, w: this.weights[k] })).sort(
-      (a, b) => b.w - a.w
-    )[0];
     return {
       trailingMisses: this.trailingMisses,
       trailingHits: this.trailingHits,
-      recentHitRate: recentCount > 0 ? Math.round((recentHits / recentCount) * 100) : 50,
-      topExpert: bestEntry?.k ?? 's2',
-      mistakePatternsTracked: this.mistakeMemory.size,
+      recentHitRate:
+        recentCount > 0
+          ? Math.round((recentHits / recentCount) * 100)
+          : (this.lastQuantSummary?.recentHitRate ?? 50),
+      topExpert: this.lastQuantSummary?.topExpert ?? 'autocorr',
+      mistakePatternsTracked: this.quantCore.getObservedCount(),
     };
   }
 }
+

@@ -13,6 +13,7 @@ import type {
   Timeframe,
   VioletSniperInfo,
 } from '../types/signal';
+import { evaluateQuantV21, type QuantModelOutput } from './quantModel.ts';
 
 // ============================================================================
 // EXACT 100-CELL NOTEBOOK SHEET MATRIX (Top / Bottom = B or S)
@@ -827,133 +828,6 @@ function evaluatePanelHistoryFeedback(panelRecords: PredictionRecord[]): {
   return { engineLiveAcc, completedCount: completed.length };
 }
 
-/**
- * Independent Dedicated Violet Sniper Engine (0 & 5).
- * Decoupled from BIG/SMALL & Red/Green so valid Violet bursts (1-Gap Echo,
- * Cluster Surge, Dry-Spell Due, Mod-5 Confluence, and 50D Precursor Markov)
- * are never dropped or locked to a single side.
- */
-function evaluateIndependentVioletSniper(nums: number[]): VioletSniperInfo {
-  const isV = (n: number): boolean => n === 0 || n === 5;
-  const n0 = nums[0];
-  const n1 = nums[1];
-  const n2 = nums[2];
-  const last5 = nums.slice(0, 5);
-  const last10 = nums.slice(0, 10);
-  const vCount5 = last5.filter(isV).length;
-  const vIdx = nums.findIndex(isV);
-  const violetGap = vIdx === -1 ? nums.length : vIdx;
-
-  let score = 0;
-  const reasons: string[] = [];
-
-  // 1. 1-Gap Echo (0-X-? or 5-X-?)
-  if (n1 !== undefined && isV(n1) && !isV(n0)) {
-    score += 34;
-    reasons.push(`1-Gap Echo (${n1}-${n0}-?)`);
-  }
-
-  // 2. Active Violet Cluster / Surge (2+ Violets in last 5 draws)
-  if (vCount5 >= 2) {
-    score += 30;
-    reasons.push(`Cluster (${vCount5}/5 V)`);
-  }
-
-  // 3. Direct Back-to-Back Repeat (stronger inside an active cluster)
-  if (isV(n0)) {
-    score += vCount5 >= 2 ? 22 : 12;
-    reasons.push(`Chain (${n0}->?)`);
-  }
-
-  // 4. Dry-Spell Due Pressure (gap >= 8 / >= 11)
-  if (violetGap >= 11) {
-    score += 34;
-    reasons.push(`High-Due (${violetGap}g)`);
-  } else if (violetGap >= 8) {
-    score += 24;
-    reasons.push(`Due (${violetGap}g)`);
-  }
-
-  // 5. Arithmetic Mod-5 Confluence ((a+b)%5===0 or |a-b|===5)
-  const mod5Hit =
-    n1 !== undefined && ((n0 + n1) % 5 === 0 || Math.abs(n0 - n1) === 5);
-  if (mod5Hit) {
-    score += 18;
-    reasons.push('Mod-5');
-  }
-
-  // 6. 50-Draw Violet Precursor Markov
-  const scanLimit = Math.min(nums.length - 1, 50);
-  let precTotal = 0;
-  let prec0 = 0;
-  let prec5 = 0;
-  for (let i = 1; i < scanLimit; i++) {
-    if (nums[i] === n0) {
-      precTotal++;
-      if (nums[i - 1] === 0) prec0++;
-      if (nums[i - 1] === 5) prec5++;
-    }
-  }
-  const precRate = precTotal >= 2 ? (prec0 + prec5) / precTotal : 0;
-  if (precRate >= 0.35) {
-    score += 20;
-    reasons.push(`Markov ${Math.round(precRate * 100)}%`);
-  } else if (precRate >= 0.25) {
-    score += 10;
-  }
-
-  const clampedScore = Math.min(99, score);
-
-  // Independent exact #0 vs #5 selector
-  let s0 = 0;
-  let s5 = 0;
-  if (n1 === 0) s0 += 3.5;
-  if (n1 === 5) s5 += 3.5;
-  if (n0 === 0) s0 += 2.0;
-  if (n0 === 5) s5 += 2.0;
-  if (n2 === 0) s0 += 1.2;
-  if (n2 === 5) s5 += 1.2;
-  s0 += last10.filter((x) => x === 0).length * 1.4 + prec0 * 2.0;
-  s5 += last10.filter((x) => x === 5).length * 1.4 + prec5 * 2.0;
-
-  const gap0 = nums.findIndex((x) => x === 0);
-  const gap5 = nums.findIndex((x) => x === 5);
-  if (violetGap >= 8) {
-    if ((gap0 === -1 ? 99 : gap0) > (gap5 === -1 ? 99 : gap5)) s0 += 1.8;
-    else s5 += 1.8;
-  }
-  if (mod5Hit && n1 !== undefined) {
-    const sumMod10 = (n0 + n1) % 10;
-    if (sumMod10 === 0) s0 += 1.5;
-    if (sumMod10 === 5) s5 += 1.5;
-  }
-
-  const targetDigit: 0 | 5 = s0 >= s5 ? 0 : 5;
-  const altDigit: 0 | 5 = targetDigit === 0 ? 5 : 0;
-  const targetColor: 'VIOLET+RED' | 'VIOLET+GREEN' =
-    targetDigit === 0 ? 'VIOLET+RED' : 'VIOLET+GREEN';
-
-  const tier: VioletSniperInfo['tier'] =
-    clampedScore >= 58
-      ? 'LOCK'
-      : clampedScore >= 42
-        ? 'SNIPER'
-        : clampedScore >= 30
-          ? 'WATCH'
-          : 'NONE';
-
-  return {
-    active: clampedScore >= 42,
-    tier,
-    score: clampedScore,
-    targetDigit,
-    altDigit,
-    targetColor,
-    reasons,
-    summary: reasons.slice(0, 2).join(' · ') || `Gap ${violetGap}`,
-    violetGap,
-  };
-}
 
 /**
  * Extracts a canonical, cross-device-identical sequence of the latest 50 live draws
@@ -971,7 +845,7 @@ function buildCanonicalNumberSequence(history: LotteryDrawItem[]): number[] {
 
   const canonical = Array.from(byPeriod.entries())
     .sort((a, b) => safeComparePeriodDesc(a[0], b[0]))
-    .slice(0, 50)
+    .slice(0, 180)
     .map(([, n]) => n);
 
   if (canonical.length >= 10) return canonical;
@@ -989,8 +863,10 @@ function generatePredictionCore(
   currentLossStreak = 0
 ): ActivePrediction {
   void safeSkipEnabled;
-  const analyzedDraws = Math.min(20, nums.length);
+  void lastUsedPair;
+  const analyzedDraws = nums.length;
 
+  const quant = evaluateQuantV21(nums);
   const notebook = evaluateNotebookMatrix(nums);
   const pattern = match300PatternsOnLast20(nums);
   const rawEngineScores = backtestEngines(nums);
@@ -1011,10 +887,6 @@ function generatePredictionCore(
     S3: rawEngineScores.find((e) => e.engine === 'S3')?.recentAccuracy ?? 50,
   };
 
-  // Clean Fast 6-Draw Hot-Engine Dominance with Cold-Engine Mute (Zero Blind Flippers):
-  // - Never blindly mirror/invert cold engines (prevents cold engine from overruling 2/3 or 3/3 consensus).
-  // - Cold engines (3+ straight misses or 0/4) are cleanly muted to 0.05; 2 straight misses heavily dampened.
-  // - Hot engines (4/5 or strong fast recency) receive decisive lead authority.
   const alignedAcc: Record<ServerEngine, number> = { S1: 50, S2: 50, S3: 50 };
   const invertedMap: Record<ServerEngine, boolean> = { S1: false, S2: false, S3: false };
   const effectiveSideMap: Record<ServerEngine, SizeSide> = { ...rawSideMap };
@@ -1024,7 +896,6 @@ function generatePredictionCore(
     const recencyAcc = rawRecencyMap[eng];
     const liveAcc = engineLiveAcc[eng];
     const last5 = last5HitsMap[eng];
-    // Blend fast 6-8 draw recency backtest (82%) with fresh live panel performance (18%)
     const blendedRaw = liveAcc !== undefined ? Math.round(recencyAcc * 0.82 + liveAcc * 0.18) : recencyAcc;
 
     invertedMap[eng] = false;
@@ -1039,21 +910,17 @@ function generatePredictionCore(
 
     if (alignedAcc[eng] >= 52) {
       let w = Math.pow((alignedAcc[eng] - 44) / 17, 1.5);
-      // Hot-hand acceleration for engines hitting 4/5 or 5/5 right now
       if (last5.total >= 5 && last5.hits >= 4) {
         w *= 1.45;
       } else if (recencyAcc >= 60) {
         w *= 1.18;
       }
-      // Fast cold dampener on 2 straight misses or <= 1/5
       if (last5.consecutiveMisses === 2 || (last5.total >= 5 && last5.hits <= 1)) {
         w *= 0.25;
       }
-      // Khata Circled Anchor boost on S1 (only when S1 is not cold)
       if (eng === 'S1' && notebook.isCircledAnchor && last5.consecutiveMisses === 0) {
         w *= 1.2;
       }
-      // Clean long pattern boost on S3
       if (eng === 'S3' && pattern.matchLength >= 4 && pattern.voteRatio >= 0.64) {
         w *= 1.15;
       }
@@ -1072,107 +939,39 @@ function generatePredictionCore(
     weight: weights[s.engine],
   }));
 
-  // Fix 1: Pure 2/3 Majority Consensus (S1 + S2 + S3) — ZERO 1/3 Minority Hijack:
-  // Every Auto-Pilot signal requires at least 2 of the 3 independent engines to agree.
-  // No single engine's trailing weight can ever override the other two engines.
-  const bigVoteCount =
-    (effectiveSideMap.S1 === 'BIG' ? 1 : 0) +
-    (effectiveSideMap.S2 === 'BIG' ? 1 : 0) +
-    (effectiveSideMap.S3 === 'BIG' ? 1 : 0);
-  const smallVoteCount = 3 - bigVoteCount;
-  const majoritySide: SizeSide = bigVoteCount >= 2 ? 'BIG' : 'SMALL';
+  // Fixed Dead-Weight Fusion: actually use calculated performance weights (cold=0.05 mute, hot=1.45x boost)
+  let weightedBig = 0;
+  let weightedSmall = 0;
+  for (const eng of ['S1', 'S2', 'S3'] as ServerEngine[]) {
+    const w = Math.max(0.05, weights[eng]);
+    if (effectiveSideMap[eng] === 'BIG') weightedBig += w;
+    else weightedSmall += w;
+  }
+  const sWeightedSide: SizeSide = weightedBig >= weightedSmall ? 'BIG' : 'SMALL';
 
-  // Compute transparent score & margin aligned with the 2/3 or 3/3 majority
-  let bigScore = 0;
-  let smallScore = 0;
-  const castConsensusVote = (eng: ServerEngine) => {
-    // Base vote 1.0 guarantees 2/3 always beats 1/3; subtle recency tiebreak (+0.00..+0.25) refines confidence margin only
-    const v = 1.0 + Math.max(0, Math.min(0.25, (alignedAcc[eng] - 40) / 240));
-    if (effectiveSideMap[eng] === 'BIG') bigScore += v;
-    else smallScore += v;
-  };
-  castConsensusVote('S1');
-  castConsensusVote('S2');
-  castConsensusVote('S3');
-
+  // Quant V2.1 Probability Scores for transparent fusion breakdown
+  const bigScore = isAutoPilot ? quant.pBig * 3 : weightedBig;
+  const smallScore = isAutoPilot ? (1 - quant.pBig) * 3 : weightedSmall;
   const totalFusion = bigScore + smallScore;
   const fusionMargin = totalFusion > 0 ? Math.abs(bigScore - smallScore) / totalFusion : 0;
   const marginPct = Math.round(fusionMargin * 100);
-  const fusedSide: SizeSide = majoritySide;
-  void smallVoteCount;
-
-  // Measure live table streak before finalizing AutoPilot side
-  const topSideLive: SizeSide = isBigNum(nums[0] ?? 5) ? 'BIG' : 'SMALL';
-  let currentStreak = 1;
-  for (let i = 1; i < Math.min(nums.length, 12); i++) {
-    if ((isBigNum(nums[i]) ? 'BIG' : 'SMALL') === topSideLive) currentStreak++;
-    else break;
-  }
 
   let activeEngine: ServerEngine = selectedEngine;
   let predBS: SizeSide;
 
   if (isAutoPilot) {
-    predBS = fusedSide;
+    // Quant V2.1 Primary Decision (zero hardcoded blind trend overrides that hurt choppy markets)
+    const coldNearTie = nums.length < 16 && Math.abs(quant.pBig - 0.5) < 0.015;
+    predBS = coldNearTie ? sWeightedSide : quant.bs;
+
     const rankedEngines = (['S1', 'S2', 'S3'] as ServerEngine[]).sort(
       (a, b) =>
+        weights[b] - weights[a] ||
         last5HitsMap[b].hits - last5HitsMap[a].hits ||
-        alignedAcc[b] - alignedAcc[a] ||
-        weights[b] - weights[a]
+        alignedAcc[b] - alignedAcc[a]
     );
     activeEngine =
       rankedEngines.find((eng) => effectiveSideMap[eng] === predBS) ?? rankedEngines[0];
-
-    // 1. Dragon Flow Assist on confirmed 4–6 streaks
-    if (currentStreak >= 4 && currentStreak <= 6 && predBS !== topSideLive) {
-      predBS = topSideLive;
-      activeEngine =
-        rankedEngines.find((eng) => effectiveSideMap[eng] === topSideLive) ?? 'S2';
-    }
-
-    // 2. Smart Dragon-3 + Dominant One-Sided Flow Guard (5/6 or 6/7):
-    // Prevents static S1/S3 from fighting active one-sided waves (like 6 BIGs in 7 draws)
-    // while strictly staying out of 1-1 alternating zig-zags.
-    const flow6 = nums.slice(0, Math.min(6, nums.length));
-    const bigFlow6 = flow6.filter(isBigNum).length;
-    const smallFlow6 = flow6.length - bigFlow6;
-
-    if (currentStreak === 3 && predBS !== topSideLive) {
-      const topSideCount6 = topSideLive === 'BIG' ? bigFlow6 : smallFlow6;
-      if (topSideCount6 >= 4) {
-        predBS = topSideLive;
-        activeEngine =
-          rankedEngines.find((eng) => effectiveSideMap[eng] === topSideLive) ?? 'S2';
-      }
-    }
-
-    if (flow6.length === 6) {
-      const sides4 = nums.slice(0, 4).map((n) => (isBigNum(n) ? 'B' : 'S'));
-      const isAlternating4 =
-        sides4.length === 4 &&
-        sides4[0] !== sides4[1] &&
-        sides4[1] !== sides4[2] &&
-        sides4[2] !== sides4[3];
-
-      if (!isAlternating4) {
-        const flow7 = nums.slice(0, Math.min(7, nums.length));
-        const bigFlow7 = flow7.filter(isBigNum).length;
-        const smallFlow7 = flow7.length - bigFlow7;
-
-        let domSide: SizeSide | null = null;
-        if (bigFlow6 >= 5 || (flow7.length === 7 && bigFlow7 >= 6)) {
-          domSide = 'BIG';
-        } else if (smallFlow6 >= 5 || (flow7.length === 7 && smallFlow7 >= 6)) {
-          domSide = 'SMALL';
-        }
-
-        if (domSide !== null && predBS !== domSide) {
-          predBS = domSide;
-          activeEngine =
-            rankedEngines.find((eng) => effectiveSideMap[eng] === domSide) ?? 'S2';
-        }
-      }
-    }
   } else {
     activeEngine = selectedEngine;
     predBS = rawSideMap[selectedEngine];
@@ -1183,17 +982,6 @@ function generatePredictionCore(
   const s3Side = isAutoPilot ? effectiveSideMap.S3 : rawSideMap.S3;
   const agreementCount = [s1Side, s2Side, s3Side].filter((s) => s === predBS).length;
 
-  const naturalAgreeCount = (['S1', 'S2', 'S3'] as ServerEngine[]).filter(
-    (eng) => !invertedMap[eng] && rawSideMap[eng] === predBS
-  ).length;
-  const naturalHotAgreeCount = (['S1', 'S2', 'S3'] as ServerEngine[]).filter(
-    (eng) => !invertedMap[eng] && rawSideMap[eng] === predBS && rawRecencyMap[eng] >= 60
-  ).length;
-  const leadNaturallyHot = !invertedMap[activeEngine] && rawRecencyMap[activeEngine] >= 65;
-
-  // Direct Live Prediction Mode + Advisory Market Health Meter:
-  // - 100% direct live predictions every round (no Shadow / WAIT / SKIP blocking winning trend flips).
-  // - Market Health meter (Good / Caution / Bad) remains active purely as a real-time visual indicator.
   const marketHealth: ActivePrediction['marketHealth'] = evaluateMarketHealth(
     nums,
     last5HitsMap,
@@ -1206,64 +994,18 @@ function generatePredictionCore(
   const skipReason: string | null = null;
   const isRecoveryShot = effectiveRealLosses >= 2;
 
-  // Calibrated signal strength based on aligned engine accuracy + agreement + margin
-  const leadAcc = alignedAcc[activeEngine];
-  let confidence = Math.round(
-    50 +
-      (agreementCount === 3 ? 16 : agreementCount === 2 ? 7 : 0) +
-      fusionMargin * 18 +
-      Math.max(0, leadAcc - 50) * 0.45
-  );
-  if (notebook.isCircledAnchor && notebook.exactSide === predBS && !invertedMap.S1) {
-    confidence += 4;
-  }
-  confidence = Math.min(96, Math.max(48, confidence));
+  // Honest Calibrated Confidence (true probability grounded in Quant V2.1 Brier-gated posterior)
+  const manualSideProb = predBS === 'BIG' ? quant.pBig : 1 - quant.pBig;
+  const confidence = isAutoPilot
+    ? quant.confidence
+    : Math.max(50, Math.min(82, Math.round((manualSideProb * 0.7 + (alignedAcc[activeEngine] / 100) * 0.3) * 100)));
 
-  // Backtest-verified High-Conviction Strong Signal criteria:
-  // 1. Must be in GOOD market health (prevents false Strong badges during Caution/Bad choppy spells)
-  // 2. Leading engine must be naturally hot (>= 65%) with strong calibrated confidence (>= 74%)
-  // 3. Requires either full 3/3 natural engine lock (streak <= 6) OR confirmed Dragon Flow lock (4-6 streak)
+  // High-Conviction Strong Signal: requires Good Market + Quant V2.1 rolling OOS statistical edge + >=56.5% calibrated prob
   const isStrongSignal =
     !shouldSkip &&
     marketHealth.status === 'GOOD' &&
-    leadNaturallyHot &&
-    confidence >= 74 &&
-    ((naturalAgreeCount === 3 && currentStreak <= 6) ||
-      (currentStreak >= 4 && currentStreak <= 6 && predBS === topSideLive && agreementCount >= 2) ||
-      (notebook.isCircledAnchor &&
-        notebook.exactSide === predBS &&
-        !invertedMap.S1 &&
-        naturalHotAgreeCount >= 2 &&
-        currentStreak <= 3));
-
-  // -------------------------------------------------------------------------
-  // Smart Violet Radar + Strict Surge-Only Lock (100% Same-Side Safe, Zero Hijack)
-  // - Single Violet hit (0 or 5) -> Watch badge ONLY (zero interference with normal 2 numbers!)
-  // - Dry spell (8+ draws) -> Due badge ONLY (zero forced hijack of Slot #1 or Slot #2!)
-  // - Active chain/surge (2+ Violets in last 5 draws on matching side) -> locks matching Violet in Slot #2
-  // -------------------------------------------------------------------------
-  const isVioletDigit = (n: number): boolean => n === 0 || n === 5;
-  const sideVioletDigit: 0 | 5 = predBS === 'BIG' ? 5 : 0;
-
-  const last5 = nums.slice(0, 5);
-  const zeroCount5 = last5.filter((n) => n === 0).length;
-  const fiveCount5 = last5.filter((n) => n === 5).length;
-  const violetCount5 = zeroCount5 + fiveCount5;
-
-  const firstVioletIdx = nums.findIndex(isVioletDigit);
-  const violetGap = firstVioletIdx === -1 ? nums.length : firstVioletIdx;
-
-  const last0IsV = nums.length >= 1 && isVioletDigit(nums[0]);
-  const gap1IsV = nums.length >= 2 && isVioletDigit(nums[1]);
-  const gap2IsV = nums.length >= 3 && isVioletDigit(nums[2]);
-
-  const isMixedSurge = zeroCount5 >= 1 && fiveCount5 >= 1;
-  const isZeroChain = zeroCount5 >= 2;
-  const isFiveChain = fiveCount5 >= 2;
-
-  const shouldSurgeLock =
-    (predBS === 'SMALL' && (isZeroChain || isMixedSurge)) ||
-    (predBS === 'BIG' && (isFiveChain || isMixedSurge));
+    quant.isStrong &&
+    predBS === quant.bs;
 
   // Live Red vs Green balance across last 10 draws (odd = Green, even = Red)
   const last10 = nums.slice(0, 10);
@@ -1276,191 +1018,92 @@ function generatePredictionCore(
     greenPct10 >= 60 ? 'GREEN' : redPct10 >= 60 ? 'RED' : null;
   const dominancePct = Math.max(greenPct10, redPct10);
 
-  let violetRadar: ActivePrediction['violetRadar'] = {
-    active: false,
-    level: 'NONE',
-    targetDigit: null,
-    label: '',
-    lockedInSlot2: false,
-    violetGap,
-  };
-
-  if (shouldSurgeLock) {
-    const surgeKind = isMixedSurge ? '0/5 Surge' : isZeroChain ? '00 Chain' : '55 Chain';
-    violetRadar = {
-      active: true,
-      level: 'SURGE',
-      targetDigit: sideVioletDigit,
-      label: `Violet ${surgeKind} · #${sideVioletDigit} Lock`,
-      lockedInSlot2: true,
-      violetGap,
-    };
-  } else if (last0IsV || gap1IsV || gap2IsV || violetCount5 >= 1) {
-    const watchDigit: 0 | 5 =
-      isZeroChain ? 0 : isFiveChain ? 5 : last0IsV ? (nums[0] === 5 ? 5 : 0) : sideVioletDigit;
-    const echoTag = last0IsV
-      ? `${nums[0]}${nums[0]} Watch`
-      : gap1IsV
-        ? `${nums[1]}n${watchDigit} Echo`
-        : gap2IsV
-          ? `${nums[2]}nn${watchDigit} Echo`
-          : 'Violet Watch';
-    violetRadar = {
-      active: true,
-      level: 'WATCH',
-      targetDigit: watchDigit,
-      label: `Violet Radar · ${echoTag}`,
-      lockedInSlot2: false,
-      violetGap,
-    };
-  } else if (violetGap >= 8) {
-    violetRadar = {
-      active: true,
-      level: 'DUE',
-      targetDigit: sideVioletDigit,
-      label: violetGap >= 12 ? `Violet High-Due (${violetGap} gap)` : `Violet Due (${violetGap} gap)`,
-      lockedInSlot2: false,
-      violetGap,
-    };
-  }
-
-  // -------------------------------------------------------------------------
-  // Restored Original Proven 2-Digit Same-Side Jackpot Engine (Zero Change to BIG/SMALL)
-  // - Single unified Top-2 ranking on targetPool (5-9 for BIG, 0-4 for SMALL):
-  //   Hot Frequency (last 10 + last 20) + Exact 2-step/1-step Markov Followers +
-  //   Arithmetic (Sum/Diff) + Zig-Zag Echo + Anti-Repeat Rotation (-7)
-  // - Strict Surge-Only Violet Lock (2+ Violets in last 5 draws on matching side)
-  // -------------------------------------------------------------------------
-  const bigPool = [5, 6, 7, 8, 9];
-  const smallPool = [0, 1, 2, 3, 4];
-  const targetPool = predBS === 'BIG' ? bigPool : smallPool;
-
-  const topNum = nums[0];
-  const bottomNum = nums[1];
-  const last20 = nums.slice(0, 20);
-
-  // Normalized 50-60 draw exact 2-step & 1-step Markov transition counts (properly scaled & capped)
-  const pairFollowers = new Array<number>(10).fill(0);
-  const singleFollowers = new Array<number>(10).fill(0);
-  const scanLimit = Math.min(nums.length - 1, 60);
-  for (let i = 1; i < scanLimit; i++) {
-    const recencyWeight = i <= 20 ? 1.5 : 1.0;
-    if (nums[i] === topNum) {
-      singleFollowers[nums[i - 1]] += recencyWeight;
-      if (nums[i + 1] === bottomNum) {
-        pairFollowers[nums[i - 1]] += recencyWeight;
-      }
-    }
-  }
-
-  const sumDigit = (topNum + bottomNum) % 10;
-  const diffDigit = Math.abs(topNum - bottomNum);
-
-  // -------------------------------------------------------------------------
-  // Independent Dedicated Color Prediction Engine (Red vs Green)
-  // Evaluated before Slot #3 so 3-Number Hard Color Balance can align with Color AI
-  // without altering Main (#1) or 2nd (#2) Hot+Markov picks.
-  // -------------------------------------------------------------------------
+  // Coupled 60/40 Parity + Color VMM Engine
   const colorEngine = evaluateIndependentColorEngine(
     nums,
     predBS,
     confidence,
     marketHealth.status,
-    shouldSkip
+    shouldSkip,
+    quant
   );
 
-  const last6 = nums.slice(0, 6);
-
-  // Side-specific Violet gap (0 for SMALL, 5 for BIG) + 50-draw Violet Precursor Markov
-  const sideVioletIdx = nums.findIndex((n) => n === sideVioletDigit);
-  const sideVioletGap = sideVioletIdx === -1 ? nums.length : sideVioletIdx;
-  let violetPrecursorHits = 0;
-  let violetPrecursorTotal = 0;
-  for (let i = 1; i < scanLimit; i++) {
-    if (nums[i] === topNum) {
-      violetPrecursorTotal++;
-      if (nums[i - 1] === sideVioletDigit) violetPrecursorHits++;
-    }
+  // Unified 10-Digit Dirichlet-Multinomial Top-3 Numbers (zero triple-counting, zero stale noise)
+  let mainNum: number;
+  let secondNum: number;
+  let thirdNum: number;
+  if (predBS === quant.bs) {
+    [mainNum, secondNum, thirdNum] = quant.top3;
+  } else {
+    const manualPool = predBS === 'BIG' ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4];
+    const rankedManual = [...manualPool].sort(
+      (a, b) => quant.digitProbs[b] - quant.digitProbs[a] || a - b
+    );
+    mainNum = rankedManual[0];
+    secondNum = rankedManual[1];
+    thirdNum = rankedManual[2];
   }
-  const violetPrecursorRate =
-    violetPrecursorTotal >= 2 ? violetPrecursorHits / violetPrecursorTotal : 0;
 
-  const scoreTwoSameSideNumbers = (
-    pool: number[]
-  ): { primary: number; secondary: number; tertiary: number; combinedHotHits20: number } => {
-    const colorAiWantsGreen = colorEngine.side === 'GREEN';
+  const last20 = nums.slice(0, 20);
+  const combinedHotHits20 =
+    last20.filter((x) => x === mainNum).length + last20.filter((x) => x === secondNum).length;
 
-    // Balanced Hot + Repeat + Echo + Markov Top-3 with Miss-Only Stale Rotation (-11.0):
-    // Prevents identical pairs from freezing across 6-8 rounds while preserving immediate hot repeats.
-    const scored = pool
-      .map((n) => {
-        const freq6 = last6.filter((x) => x === n).length;
-        const freq10 = last10.filter((x) => x === n).length;
-        const freq20 = last20.filter((x) => x === n).length;
-
-        let score = 0;
-        score += freq6 * 9.0;
-        score += freq10 * 5.0;
-        score += freq20 * 2.5;
-        if (n === topNum) score += 8.5;
-        if (n === bottomNum) score += 9.5;
-        score += Math.min(20.0, pairFollowers[n] * 11.0);
-        score += Math.min(14.0, singleFollowers[n] * 4.5);
-        if (n === sumDigit || n === diffDigit) score += 5.0;
-        // Gentle Color AI tie-breaker (never forces cold digits over hot repeats)
-        if ((n % 2 === 1) === colorAiWantsGreen) score += 2.5;
-        // Violet Due + Precursor Markov boost
-        if (n === sideVioletDigit) {
-          if (violetGap >= 8 || sideVioletGap >= 10) score += 5.5;
-          if (violetPrecursorRate >= 0.3) score += 6.0;
-        }
-        // Smart miss-only rotation: rotates out stale misses cleanly without penalizing a digit that just hit
-        if ((n === lastUsedPair.main || n === lastUsedPair.opp) && n !== topNum) {
-          score -= 11.0;
-        }
-
-        return { n, freq20, score };
-      })
-      .sort((a, b) => b.score - a.score);
-
-    const primary = scored[0].n;
-    let secondary = scored[1]?.n ?? primary;
-
-    // ONLY during an active matching-side Violet Surge/Chain (2+ in last 5 draws), lock matching Violet into Slot #2
-    if (shouldSurgeLock && primary !== sideVioletDigit) {
-      secondary = sideVioletDigit;
-    }
-
-    // Slot #3: Top remaining Fast-6D Hot/Repeat/Markov digit (eliminates dead-cold overdue slot waste)
-    const tertiary =
-      scored.find((d) => d.n !== primary && d.n !== secondary)?.n ??
-      pool.find((n) => n !== primary && n !== secondary) ??
-      secondary;
-
-    const pHits = scored.find((d) => d.n === primary)?.freq20 ?? 0;
-    const sHits = scored.find((d) => d.n === secondary)?.freq20 ?? 0;
-
-    return { primary, secondary, tertiary, combinedHotHits20: pHits + sHits };
+  // Precision-Gated Beta-Binomial Violet Sniper (eliminates contradictory spam triggers)
+  const violetSniper: VioletSniperInfo = {
+    active: quant.violet.active,
+    tier: quant.violet.tier,
+    score: quant.violet.score,
+    targetDigit: quant.violet.targetDigit,
+    altDigit: quant.violet.altDigit,
+    targetColor: quant.violet.targetColor,
+    reasons: quant.violet.reasons,
+    summary: quant.violet.summary,
+    violetGap: quant.violet.violetGap,
   };
-
-  const {
-    primary: mainNum,
-    secondary: secondNum,
-    tertiary: thirdNum,
-    combinedHotHits20,
-  } = scoreTwoSameSideNumbers(targetPool);
-
-  const violetSniper = evaluateIndependentVioletSniper(nums);
   const violetActive = violetSniper.active;
 
-  // Color-Swallow Fix: preserve 3-Engine Color AI side (GREEN/RED) while never
-  // dropping active Violet Sniper signals on BIG+RED or SMALL+GREEN.
+  // Clean Non-Intrusive Violet Radar aligned with Quant V2.1 posterior
+  const violetRadar: ActivePrediction['violetRadar'] =
+    violetSniper.tier === 'LOCK'
+      ? {
+          active: true,
+          level: 'SURGE',
+          targetDigit: violetSniper.targetDigit,
+          label: `Violet Lock · #${violetSniper.targetDigit} (${violetSniper.score}%)`,
+          lockedInSlot2: secondNum === violetSniper.targetDigit,
+          violetGap: violetSniper.violetGap,
+        }
+      : violetSniper.tier === 'SNIPER' || violetSniper.tier === 'WATCH'
+        ? {
+            active: true,
+            level: 'WATCH',
+            targetDigit: violetSniper.targetDigit,
+            label: `Violet Watch · #${violetSniper.targetDigit} (${violetSniper.score}%)`,
+            lockedInSlot2: false,
+            violetGap: violetSniper.violetGap,
+          }
+        : {
+            active: false,
+            level: 'NONE',
+            targetDigit: null,
+            label: '',
+            lockedInSlot2: false,
+            violetGap: violetSniper.violetGap,
+          };
+
+  // Cross-Signal Contradiction Fix: attach VIOLET to main Color pill ONLY when targetDigit parity matches colorEngine.side
+  // (0 = RED+VIOLET, 5 = GREEN+VIOLET). Prevents SMALL + VIOLET+GREEN (#5 BIG) contradictions.
+  const violetMatchesColor =
+    violetActive &&
+    ((colorEngine.side === 'GREEN' && violetSniper.targetDigit === 5) ||
+      (colorEngine.side === 'RED' && violetSniper.targetDigit === 0));
+
   const resolvedColor: ColorPrediction =
     colorEngine.side === 'GREEN'
-      ? violetActive
+      ? violetMatchesColor
         ? 'VIOLET+GREEN'
         : 'GREEN'
-      : violetActive
+      : violetMatchesColor
         ? 'VIOLET+RED'
         : 'RED';
   const resolvedColorLabel =
@@ -1472,21 +1115,23 @@ function generatePredictionCore(
           ? 'Green'
           : 'Red';
 
-  // Clean Jackpot Focus indicator (read-only highlight on Good Market — zero interference with digit picks)
+  // Calibrated Jackpot Focus indicator (aligned to honest probability scale)
   const isColorDominantFocus =
-    marketHealth.status === 'GOOD' && !shouldSkip && strongColorDominance !== null;
+    marketHealth.status === 'GOOD' &&
+    !shouldSkip &&
+    strongColorDominance !== null &&
+    quant.hasStatEdge;
   const isHotClusterFocus =
     marketHealth.status === 'GOOD' &&
     !shouldSkip &&
-    confidence >= 80 &&
-    agreementCount === 3 &&
+    quant.isStrong &&
     combinedHotHits20 >= 5;
 
   const jackpotFocus: ActivePrediction['jackpotFocus'] = isColorDominantFocus
     ? {
         active: true,
         label: `Jackpot Focus · ${strongColorDominance === 'GREEN' ? 'Green' : 'Red'} ${dominancePct}%`,
-        reason: `Good Market with ${dominancePct}% ${strongColorDominance === 'GREEN' ? 'Green' : 'Red'} dominance.`,
+        reason: `Good Market with verified edge and ${dominancePct}% ${strongColorDominance === 'GREEN' ? 'Green' : 'Red'} dominance.`,
         dominantColor: strongColorDominance,
         dominancePct,
       }
@@ -1494,7 +1139,7 @@ function generatePredictionCore(
       ? {
           active: true,
           label: 'Jackpot Focus · Hot Pair',
-          reason: `Good Market + 3/3 engine lock with strong 20-draw concentration on #${mainNum}/#${secondNum}.`,
+          reason: `Good Market + Quant Strong Lock with strong 20-draw posterior on #${mainNum}/#${secondNum}.`,
           dominantColor: mildColorLean,
           dominancePct,
         }
@@ -1506,25 +1151,23 @@ function generatePredictionCore(
           dominancePct,
         };
 
-  // Read-only 3-Number Bet Filter (Fix 1: ★ PLAY NUMBERS vs SKIP NUMBERS)
-  // Zero changes to BIG/SMALL or 3-number selection — strictly highlights high-conviction rounds
-  // (Good Market + 3/3 Engine Lock / Strong Signal / Jackpot Focus) so users avoid burning 30৳ on weak 50-50 splits.
+  // Calibrated 3-Number Bet Filter (aligned to honest Brier-gated probabilities)
   const canPlayNumbers =
     !shouldSkip &&
     marketHealth.status === 'GOOD' &&
     (isStrongSignal ||
-      (agreementCount === 3 && confidence >= 72) ||
-      (jackpotFocus.active && confidence >= 74));
+      (quant.hasStatEdge && confidence >= 56) ||
+      (jackpotFocus.active && confidence >= 56));
 
   const numberPlayAdvice: ActivePrediction['numberPlayAdvice'] = canPlayNumbers
     ? {
         action: 'PLAY',
         label: '★ PLAY NUMBERS',
         reason: isStrongSignal
-          ? 'Good Market + 3/3 Strong Lock'
-          : agreementCount === 3
-            ? 'Good Market + 3/3 Engine Lock'
-            : 'Good Market + Jackpot Focus',
+          ? 'Good Market + Quant Strong Edge'
+          : jackpotFocus.active
+            ? 'Good Market + Jackpot Focus'
+            : 'Good Market + Verified Statistical Edge',
       }
     : {
         action: 'SKIP',
@@ -1534,9 +1177,9 @@ function generatePredictionCore(
             ? 'Bad Market · Save 30৳'
             : marketHealth.status === 'CAUTION'
               ? 'Caution Market · Save 30৳'
-              : agreementCount < 3
-                ? '2/3 Split Engine · Save 30৳'
-                : 'Low Confidence · Save 30৳',
+              : !quant.hasStatEdge
+                ? 'Random Noise Window · Save 30৳'
+                : 'Low Edge · Save 30৳',
       };
 
   return {
@@ -2056,11 +1699,12 @@ function evaluateIndependentColorEngine(
   predBS: SizeSide,
   bsConfidence: number,
   marketStatus: MarketHealthStatus,
-  shouldSkip: boolean
+  shouldSkip: boolean,
+  quant?: QuantModelOutput
 ): ColorEngineResult {
   const ensemble = runColorEnsembleVote(nums);
 
-  // Fast 8-draw recency-weighted walk-forward live backtest on the 3-Engine Color Ensemble
+  // Fast 8-draw recency-weighted walk-forward live check
   const testDepth = Math.min(8, Math.max(0, nums.length - 6));
   let weightedHits = 0;
   let weightedTotal = 0;
@@ -2073,27 +1717,22 @@ function evaluateIndependentColorEngine(
     weightedTotal += w;
   }
 
-  const recentAccuracy = weightedTotal > 0 ? Math.round((weightedHits / weightedTotal) * 100) : 58;
+  const recentAccuracy = weightedTotal > 0 ? Math.round((weightedHits / weightedTotal) * 100) : 52;
   const inverted = false;
-  const finalSide: 'GREEN' | 'RED' = ensemble.side;
-  const patternLabel =
-    ensemble.agree === 3 ? `${ensemble.wave.patternLabel} · 3/3 Lock` : ensemble.wave.patternLabel;
+  const finalSide: 'GREEN' | 'RED' = quant ? quant.colorSide : ensemble.side;
+  const confidence = quant ? quant.colorConfidence : Math.max(52, Math.min(82, Math.round(54 + ensemble.wave.margin * 14)));
+  const patternLabel = quant
+    ? quant.colorPatternLabel
+    : ensemble.agree === 3
+      ? `${ensemble.wave.patternLabel} · 3/3 Lock`
+      : ensemble.wave.patternLabel;
 
-  // Calibrated Color Confidence (55% - 92%) incorporating 3-Engine agreement
-  const confRaw =
-    55 +
-    (ensemble.agree === 3 ? 16 : 6) +
-    ensemble.wave.margin * 10 +
-    Math.max(0, recentAccuracy - 50) * 0.45;
-  const confidence = Math.max(55, Math.min(92, Math.round(confRaw)));
-
-  // Combo Lock: when BOTH BIG/SMALL and 3-Engine Color AI align strongly in Good Market
+  // Calibrated Combo Lock: requires Good Market + Quant Strong Edge + calibrated Color >= 56%
   const comboActive =
     marketStatus === 'GOOD' &&
     !shouldSkip &&
-    bsConfidence >= 74 &&
-    confidence >= 70 &&
-    ensemble.agree === 3;
+    (quant ? quant.isStrong : bsConfidence >= 58) &&
+    confidence >= 56;
 
   const targetDigits =
     predBS === 'BIG'
