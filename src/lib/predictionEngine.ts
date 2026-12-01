@@ -793,6 +793,116 @@ function evaluateMarketHealth(
 }
 
 /**
+ * Quant-Native Market Health (Auto-Pilot):
+ * Grades market health directly from Quant V3.3's own rolling walk-forward accuracy,
+ * Brier skill, and trailing streak (instead of legacy S1/S2/S3 formulas), plus live miss brakes.
+ */
+export function evaluateQuantMarketHealth(
+  quant: QuantModelOutput,
+  liveTrailingMisses = 0,
+  liveTrailingHits = 0,
+  liveRecentHits?: number,
+  liveRecentTotal?: number
+): ActivePrediction['marketHealth'] {
+  const effTrailMiss = Math.max(quant.trailingMisses, liveTrailingMisses);
+  const effTrailHit = liveTrailingMisses > 0 ? 0 : Math.max(quant.trailingHits, liveTrailingHits);
+
+  const l5Hits = quant.last5Hits;
+  const l5Total = quant.last5Total;
+  const liveCold =
+    liveRecentTotal !== undefined &&
+    liveRecentHits !== undefined &&
+    liveRecentTotal >= 5 &&
+    liveRecentHits <= 1 &&
+    liveTrailingHits < 2;
+
+  let score = 54;
+  if (l5Total >= 3) {
+    const rate5 = l5Hits / l5Total;
+    if (rate5 >= 0.8) score += 22;
+    else if (rate5 >= 0.6) score += 14;
+    else if (rate5 <= 0.2) score -= 24;
+    else if (rate5 <= 0.4) score -= 10;
+  }
+  if (quant.hasStatEdge) score += 14;
+  if (quant.brierSkill > 0.02) score += 8;
+  else if (quant.brierSkill < -0.025) score -= 18;
+  else if (quant.brierSkill < -0.01) score -= 8;
+
+  if (quant.recentHitRate >= 58) score += 8;
+  else if (quant.recentHitRate < 46) score -= 10;
+
+  if (effTrailMiss >= 3) score -= 20;
+  else if (effTrailMiss === 2) score -= 10;
+  else if (effTrailHit >= 2) score += 8;
+
+  score = Math.max(8, Math.min(98, Math.round(score)));
+
+  const recoveredClearly =
+    effTrailMiss === 0 &&
+    effTrailHit >= 2 &&
+    quant.brierSkill >= -0.015 &&
+    (l5Total < 5 || l5Hits >= 2);
+
+  const isBad =
+    !recoveredClearly &&
+    (effTrailMiss >= 3 ||
+      liveCold ||
+      (l5Total >= 5 && l5Hits <= 1 && effTrailHit < 2) ||
+      quant.brierSkill < -0.025 ||
+      score < 42);
+
+  if (isBad) {
+    const reason =
+      effTrailMiss >= 3
+        ? `${effTrailMiss} straight misses — Quant brake active`
+        : liveCold
+          ? `Low live sync (${liveRecentHits}/${liveRecentTotal}) — waiting recovery`
+          : quant.brierSkill < -0.025
+            ? 'Negative Quant Brier skill — choppy/anti-phase wave'
+            : `Low Quant sync (${l5Hits}/${l5Total} recent)`;
+    return {
+      status: 'BAD',
+      score: Math.min(score, 38),
+      label: 'Bad Market · Pause',
+      reason,
+    };
+  }
+
+  const isGood =
+    recoveredClearly ||
+    (effTrailMiss <= 1 &&
+      (quant.hasStatEdge ||
+        (l5Total >= 3 && l5Hits >= 3 && quant.recentHitRate >= 52) ||
+        (quant.sampleCount < 16 && l5Hits >= Math.ceil(l5Total * 0.6))));
+
+  if (isGood) {
+    const reason = recoveredClearly
+      ? `Quant synced (${effTrailHit} straight hits · ${quant.recentHitRate}% OOS)`
+      : quant.hasStatEdge
+        ? `Verified Quant edge (${l5Hits}/${l5Total} recent · ${quant.recentHitRate}% OOS)`
+        : `Active Quant sync (${l5Hits}/${l5Total} recent · ${quant.recentHitRate}% OOS)`;
+    return {
+      status: 'GOOD',
+      score: Math.max(score, 66),
+      label: 'Good Market · Play',
+      reason,
+    };
+  }
+
+  const reason =
+    effTrailMiss === 2
+      ? '2 recent misses — waiting clean Quant sync'
+      : `Mixed wave (${l5Hits}/${l5Total} recent · ${quant.recentHitRate}% OOS)`;
+  return {
+    status: 'CAUTION',
+    score: Math.max(42, Math.min(63, score)),
+    label: 'Caution · Low Bet',
+    reason,
+  };
+}
+
+/**
  * Reads our panel's own live Prediction History (all evaluated rounds including SKIP shadows)
  * so an engine's live accuracy NEVER freezes at 0% while recovering during skips.
  */
@@ -982,13 +1092,15 @@ function generatePredictionCore(
   const s3Side = isAutoPilot ? effectiveSideMap.S3 : rawSideMap.S3;
   const agreementCount = [s1Side, s2Side, s3Side].filter((s) => s === predBS).length;
 
-  const marketHealth: ActivePrediction['marketHealth'] = evaluateMarketHealth(
-    nums,
-    last5HitsMap,
-    rawRecencyMap,
-    panelRecords,
-    effectiveRealLosses
-  );
+  const marketHealth: ActivePrediction['marketHealth'] = isAutoPilot
+    ? evaluateQuantMarketHealth(quant, effectiveRealLosses, 0)
+    : evaluateMarketHealth(
+        nums,
+        last5HitsMap,
+        rawRecencyMap,
+        panelRecords,
+        effectiveRealLosses
+      );
 
   const shouldSkip = false;
   const skipReason: string | null = null;
@@ -1253,6 +1365,29 @@ export function generatePrediction(
   const cacheKey = `${periodStr}|${selectedEngine}|${isAutoPilot ? 1 : 0}|${safeSkipEnabled ? 1 : 0}|${nums.join(',')}`;
   const cached = predictionSyncCache.get(cacheKey);
   if (cached) return cached;
+
+  // Auto-Pilot uses Quant V3.3's single-pass deterministic walk-forward core directly
+  // (eliminates 16x redundant virtual replay overhead while keeping 100% cross-device determinism).
+  if (isAutoPilot) {
+    const finalPred = generatePredictionCore(
+      periodStr,
+      nums,
+      selectedEngine,
+      true,
+      { main: -1, opp: -1 },
+      [],
+      safeSkipEnabled,
+      0
+    );
+    if (predictionSyncCache.size >= 8) {
+      const oldestKey = predictionSyncCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        predictionSyncCache.delete(oldestKey);
+      }
+    }
+    predictionSyncCache.set(cacheKey, finalPred);
+    return finalPred;
+  }
 
   const replayDepth = Math.min(16, Math.max(0, nums.length - 16));
   const virtualRecords: PredictionRecord[] = [];
@@ -1702,9 +1837,52 @@ function evaluateIndependentColorEngine(
   shouldSkip: boolean,
   quant?: QuantModelOutput
 ): ColorEngineResult {
+  // Fast O(1) color streak calculation from newest-first nums
+  let streakLength = 0;
+  if (nums.length > 0) {
+    const topParity = nums[0] % 2;
+    streakLength = 1;
+    for (let i = 1; i < nums.length; i++) {
+      if (nums[i] % 2 === topParity) streakLength++;
+      else break;
+    }
+  }
+
+  if (quant) {
+    const finalSide = quant.colorSide;
+    const confidence = quant.colorConfidence;
+    const comboActive =
+      marketStatus === 'GOOD' &&
+      !shouldSkip &&
+      quant.isStrong &&
+      confidence >= 56;
+    const targetDigits =
+      predBS === 'BIG'
+        ? finalSide === 'RED'
+          ? [6, 8]
+          : [5, 7, 9]
+        : finalSide === 'GREEN'
+          ? [1, 3]
+          : [0, 2, 4];
+
+    return {
+      side: finalSide,
+      confidence,
+      patternLabel: quant.colorPatternLabel,
+      recentAccuracy: quant.colorRecentAccuracy,
+      inverted: false,
+      streakLength,
+      comboLock: {
+        active: comboActive,
+        label: `${predBS} + ${finalSide} Lock`,
+        targetDigits,
+      },
+    };
+  }
+
   const ensemble = runColorEnsembleVote(nums);
 
-  // Fast 8-draw recency-weighted walk-forward live check
+  // Fast 8-draw recency-weighted walk-forward live check (legacy fallback only)
   const testDepth = Math.min(8, Math.max(0, nums.length - 6));
   let weightedHits = 0;
   let weightedTotal = 0;
@@ -1718,20 +1896,17 @@ function evaluateIndependentColorEngine(
   }
 
   const recentAccuracy = weightedTotal > 0 ? Math.round((weightedHits / weightedTotal) * 100) : 52;
-  const inverted = false;
-  const finalSide: 'GREEN' | 'RED' = quant ? quant.colorSide : ensemble.side;
-  const confidence = quant ? quant.colorConfidence : Math.max(52, Math.min(82, Math.round(54 + ensemble.wave.margin * 14)));
-  const patternLabel = quant
-    ? quant.colorPatternLabel
-    : ensemble.agree === 3
+  const finalSide: 'GREEN' | 'RED' = ensemble.side;
+  const confidence = Math.max(52, Math.min(82, Math.round(54 + ensemble.wave.margin * 14)));
+  const patternLabel =
+    ensemble.agree === 3
       ? `${ensemble.wave.patternLabel} · 3/3 Lock`
       : ensemble.wave.patternLabel;
 
-  // Calibrated Combo Lock: requires Good Market + Quant Strong Edge + calibrated Color >= 56%
   const comboActive =
     marketStatus === 'GOOD' &&
     !shouldSkip &&
-    (quant ? quant.isStrong : bsConfidence >= 58) &&
+    bsConfidence >= 58 &&
     confidence >= 56;
 
   const targetDigits =
@@ -1748,7 +1923,7 @@ function evaluateIndependentColorEngine(
     confidence,
     patternLabel,
     recentAccuracy,
-    inverted,
+    inverted: false,
     streakLength: ensemble.wave.streakLength,
     comboLock: {
       active: comboActive,

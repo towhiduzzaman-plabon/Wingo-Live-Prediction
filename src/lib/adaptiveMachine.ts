@@ -1,4 +1,4 @@
-import { isBigNum } from './predictionEngine.ts';
+import { evaluateQuantMarketHealth, isBigNum } from './predictionEngine.ts';
 import { QuantV21Core, type QuantModelOutput } from './quantModel.ts';
 import type {
   ActivePrediction,
@@ -133,15 +133,24 @@ export class AdaptiveSignalMachine {
       this.lastQuantSummary = quant;
     }
 
-    // Update Market Health with real live server miss tracking (eliminates cold-start blind spots)
-    let nextMarketHealth = basePred.marketHealth;
+    // Update Market Health with Quant-native walk-forward health + real live server miss brake
     const recentCount = this.recentOutcomes.length;
     const recentHits = this.recentOutcomes.filter(Boolean).length;
+    let nextMarketHealth = quant
+      ? evaluateQuantMarketHealth(
+          quant,
+          this.trailingMisses,
+          this.trailingHits,
+          recentHits,
+          recentCount
+        )
+      : basePred.marketHealth;
+
     const severeLiveCold =
       (this.trailingMisses >= 3 || (recentCount >= 5 && recentHits <= 1)) &&
       this.trailingHits < 2;
 
-    if (severeLiveCold && basePred.marketHealth.status !== 'BAD') {
+    if (!quant && severeLiveCold && basePred.marketHealth.status !== 'BAD') {
       nextMarketHealth = {
         status: 'BAD',
         score: Math.min(basePred.marketHealth.score, 32),
@@ -312,6 +321,7 @@ export class AdaptiveSignalMachine {
         side: colorSide,
         confidence: quant.colorConfidence,
         patternLabel: quant.colorPatternLabel,
+        recentAccuracy: quant.colorRecentAccuracy,
         comboLock: {
           active: comboActive,
           label: `${finalSide} + ${colorSide} Lock`,
@@ -343,7 +353,7 @@ export class AdaptiveSignalMachine {
         recentCount > 0
           ? Math.round((recentHits / recentCount) * 100)
           : (this.lastQuantSummary?.recentHitRate ?? 50),
-      topExpert: this.lastQuantSummary?.topExpert ?? 'autocorr',
+      topExpert: this.lastQuantSummary?.topExpert ?? 'fastAuto',
       mistakePatternsTracked: this.quantCore.getObservedCount(),
     };
   }
