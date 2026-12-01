@@ -529,17 +529,33 @@ export class QuantV21Core {
       pVioletTrans = clampVioletP(pTrans0 + pTrans5);
     }
 
-    const pVioletBurst = clampVioletP(
-      (this.violetBurstHit + 1.4) / (this.violetBurstHit + this.violetBurstMiss + 7.0)
+    const pVioletBurstRaw = clampVioletP(
+      (this.violetBurstHit + 1.1) / (this.violetBurstHit + this.violetBurstMiss + 5.5)
     );
+    // Post-burst cooldown guard: once 2+ consecutive non-violets land, damp stale burst carryover immediately
+    const pVioletBurst =
+      violetGap >= 2 && pVioletBurstRaw > 0.2
+        ? 0.2 + (pVioletBurstRaw - 0.2) * (violetGap === 2 ? 0.35 : 0.15)
+        : pVioletBurstRaw;
 
     this.lastVioletProbs = [pVioletDigit, pVioletGap, pVioletTrans, pVioletBurst];
-    const pViolet = sigmoid(
+    let pViolet = sigmoid(
       this.violetWeights[0] * logitV(pVioletDigit) +
         this.violetWeights[1] * logitV(pVioletGap) +
         this.violetWeights[2] * logitV(pVioletTrans) +
         this.violetWeights[3] * logitV(pVioletBurst)
     );
+
+    // Active Echo Boost: only while inside a live Violet streak/echo (gap === 0 and >=2 Violets in last 3 draws)
+    let vLast3 = 0;
+    const echoStart = Math.max(0, historyAsc.length - 3);
+    for (let i = echoStart; i < historyAsc.length; i++) {
+      if (historyAsc[i] === 0 || historyAsc[i] === 5) vLast3++;
+    }
+    if (violetGap === 0 && vLast3 >= 2) {
+      const echoLift = vLast3 === 3 ? 0.045 : 0.028;
+      pViolet = Math.min(0.65, pViolet + echoLift);
+    }
 
     // Calibrated 0 vs 5 Exact Targeting (Digit Posterior + Trigger Transition + Fast 0/5 Share + Overdue Gap)
     const fast0Share = (this.violetFast0 + 0.6) / (this.violetFast0 + this.violetFast5 + 1.2);
@@ -908,11 +924,11 @@ export class QuantV21Core {
       dt.miss = dt.miss * 0.92 + (!actualIsViolet ? 1 : 0);
     }
 
-    this.violetBurstHit = this.violetBurstHit * 0.87 + (actualIsViolet ? 1 : 0);
-    this.violetBurstMiss = this.violetBurstMiss * 0.87 + (actualIsViolet ? 0 : 1);
-    this.violetFast0 = this.violetFast0 * 0.88 + (actualNum === 0 ? 1 : 0);
-    this.violetFast5 = this.violetFast5 * 0.88 + (actualNum === 5 ? 1 : 0);
-    this.violetFastNon = this.violetFastNon * 0.88 + (!actualIsViolet ? 1 : 0);
+    this.violetBurstHit = this.violetBurstHit * 0.78 + (actualIsViolet ? 1 : 0);
+    this.violetBurstMiss = this.violetBurstMiss * 0.78 + (actualIsViolet ? 0 : 1);
+    this.violetFast0 = this.violetFast0 * 0.84 + (actualNum === 0 ? 1 : 0);
+    this.violetFast5 = this.violetFast5 * 0.84 + (actualNum === 5 ? 1 : 0);
+    this.violetFastNon = this.violetFastNon * 0.84 + (!actualIsViolet ? 1 : 0);
   }
 
   public getObservedCount(): number {

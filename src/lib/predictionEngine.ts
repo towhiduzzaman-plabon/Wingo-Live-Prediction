@@ -1203,12 +1203,16 @@ function generatePredictionCore(
             violetGap: violetSniper.violetGap,
           };
 
-  // Cross-Signal Contradiction Fix: attach VIOLET to main Color pill ONLY when targetDigit parity matches colorEngine.side
-  // (0 = RED+VIOLET, 5 = GREEN+VIOLET). Prevents SMALL + VIOLET+GREEN (#5 BIG) contradictions.
+  // Cross-Signal Contradiction Fix: attach VIOLET to main Color pill when targetDigit parity matches colorEngine.side
+  // (0 = RED+VIOLET, 5 = GREEN+VIOLET), or during a dual 0/5 LOCK burst when the matching Violet digit is also hot.
   const violetMatchesColor =
     violetActive &&
-    ((colorEngine.side === 'GREEN' && violetSniper.targetDigit === 5) ||
-      (colorEngine.side === 'RED' && violetSniper.targetDigit === 0));
+    ((colorEngine.side === 'GREEN' &&
+      (violetSniper.targetDigit === 5 ||
+        (violetSniper.tier === 'LOCK' && quant.violet.pFive >= 0.11))) ||
+      (colorEngine.side === 'RED' &&
+        (violetSniper.targetDigit === 0 ||
+          (violetSniper.tier === 'LOCK' && quant.violet.pZero >= 0.11))));
 
   const resolvedColor: ColorPrediction =
     colorEngine.side === 'GREEN'

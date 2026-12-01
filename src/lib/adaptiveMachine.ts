@@ -282,8 +282,12 @@ export class AdaptiveSignalMachine {
     const colorSide = quant.colorSide;
     const violetMatchesColor =
       violetSniper.active &&
-      ((colorSide === 'GREEN' && violetSniper.targetDigit === 5) ||
-        (colorSide === 'RED' && violetSniper.targetDigit === 0));
+      ((colorSide === 'GREEN' &&
+        (violetSniper.targetDigit === 5 ||
+          (violetSniper.tier === 'LOCK' && quant.violet.pFive >= 0.11))) ||
+        (colorSide === 'RED' &&
+          (violetSniper.targetDigit === 0 ||
+            (violetSniper.tier === 'LOCK' && quant.violet.pZero >= 0.11))));
 
     const resolvedColor: ColorPrediction =
       colorSide === 'GREEN'
