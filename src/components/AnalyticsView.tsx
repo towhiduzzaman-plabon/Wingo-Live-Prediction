@@ -833,15 +833,38 @@ export function AnalyticsView({
                 </div>
               )}
               <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
-                <p className="text-[10px] text-slate-500 dark:text-slate-400">Bad Market Status</p>
-                {timeIntel.ongoingBadWave ? (
-                  <p className="font-bold text-rose-700 dark:text-rose-400">
-                    From {timeIntel.ongoingBadWave.startShortDate} ({timeIntel.ongoingBadWave.daysCount}d)
-                  </p>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">Bad Market Status (মিনিট)</p>
+                {timeIntel.badMarketMinutes.liveEpisode ? (
+                  <>
+                    <p className="font-bold text-rose-700 dark:text-rose-400">
+                      LIVE · {timeIntel.badMarketMinutes.liveElapsedMinutes} মি. চলছে
+                    </p>
+                    <p className="text-[10px] text-rose-600/90 dark:text-rose-400/90">
+                      আরও ~{timeIntel.badMarketMinutes.estimatedRemainingMinutes ?? 5} মি. সতর্ক থাকুন
+                    </p>
+                  </>
+                ) : timeIntel.ongoingBadWave ? (
+                  <>
+                    <p className="font-bold text-rose-700 dark:text-rose-400">
+                      From {timeIntel.ongoingBadWave.startShortDate} ({timeIntel.ongoingBadWave.daysCount}d)
+                    </p>
+                    {timeIntel.badMarketMinutes.episodeCount > 0 && (
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        গড় খারাপ ওয়েভ: {timeIntel.badMarketMinutes.avgDurationMinutes} মি.
+                      </p>
+                    )}
+                  </>
                 ) : timeIntel.goodStreakDays > 0 && timeIntel.goodStreakSince ? (
-                  <p className="font-bold text-emerald-700 dark:text-emerald-400">
-                    Clean since {timeIntel.goodStreakSince} ({timeIntel.goodStreakDays}d)
-                  </p>
+                  <>
+                    <p className="font-bold text-emerald-700 dark:text-emerald-400">
+                      Clean since {timeIntel.goodStreakSince} ({timeIntel.goodStreakDays}d)
+                    </p>
+                    {timeIntel.badMarketMinutes.episodeCount > 0 && (
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                        খারাপ ওয়েভ গড়ে {timeIntel.badMarketMinutes.avgDurationMinutes} মি.
+                      </p>
+                    )}
+                  </>
                 ) : (
                   <p className="font-bold text-slate-600 dark:text-slate-300">No Active Drop</p>
                 )}
@@ -918,7 +941,7 @@ export function AnalyticsView({
               {timeIntel.peakHalfHours.length > 0 && (
                 <div className="pt-1.5 border-t border-emerald-500/20 space-y-1">
                   <p className="text-[10.5px] font-bold text-emerald-800 dark:text-emerald-300">
-                    🎯 ৩০-মিনিট পিক স্নাইপার স্লট (Exact 30m Sweet Spots):
+                    ৩০-মিনিট পিক স্নাইপার স্লট (Exact 30m Sweet Spots):
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {timeIntel.peakHalfHours.map((slot) => (
@@ -927,6 +950,28 @@ export function AnalyticsView({
                         className="font-mono text-[10.5px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 tabular-nums"
                       >
                         {slot.rangeLabel} · {slot.winRate}% ({slot.total}r)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {timeIntel.peakQuarterHours.length > 0 && (
+                <div className="pt-1.5 border-t border-emerald-500/20 space-y-1">
+                  <p className="text-[10.5px] font-bold text-emerald-800 dark:text-emerald-300">
+                    ১৫-মিনিট প্রিসিশন পিক স্লট (Exact 15m Micro Windows):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {timeIntel.peakQuarterHours.map((slot) => (
+                      <span
+                        key={`q-peak-${slot.slotIndex}`}
+                        className={`font-mono text-[10.5px] font-bold px-2 py-0.5 rounded tabular-nums ${
+                          slot.isCurrentSlot
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-emerald-500/15 text-emerald-900 dark:text-emerald-200'
+                        }`}
+                      >
+                        {slot.rangeLabel} · 15মি. · {slot.winRate}% ({slot.total}r)
                       </span>
                     ))}
                   </div>
@@ -993,7 +1038,7 @@ export function AnalyticsView({
               {timeIntel.avoidHalfHours.length > 0 && (
                 <div className="pt-1.5 border-t border-rose-500/20 space-y-1">
                   <p className="text-[10.5px] font-bold text-rose-800 dark:text-rose-300">
-                    ⚠️ ৩০-মিনিট ডেঞ্জার স্লট (Avoid 30m Slots):
+                    ৩০-মিনিট ডেঞ্জার স্লট (Avoid 30m Slots):
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {timeIntel.avoidHalfHours.map((slot) => (
@@ -1007,7 +1052,164 @@ export function AnalyticsView({
                   </div>
                 </div>
               )}
+
+              {timeIntel.avoidQuarterHours.length > 0 && (
+                <div className="pt-1.5 border-t border-rose-500/20 space-y-1">
+                  <p className="text-[10.5px] font-bold text-rose-800 dark:text-rose-300">
+                    ১৫-মিনিট ডেঞ্জার স্লট (Exact 15m Bad Zones):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {timeIntel.avoidQuarterHours.map((slot) => (
+                      <span
+                        key={`q-avoid-${slot.slotIndex}`}
+                        className={`font-mono text-[10.5px] font-bold px-2 py-0.5 rounded tabular-nums ${
+                          slot.isCurrentSlot
+                            ? 'bg-rose-600 text-white'
+                            : 'bg-rose-500/15 text-rose-900 dark:text-rose-200'
+                        }`}
+                      >
+                        {slot.rangeLabel} · 15মি. · {slot.winRate}% ({slot.total}r)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
+          </div>
+
+          {/* Exact Minute-Level Bad Market Duration Tracker ("খারাপ মার্কেট কত মিনিট চলে?") */}
+          <div className="rounded-xl border border-rose-500/35 bg-rose-500/[0.04] dark:bg-rose-950/15 p-3.5 sm:p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                <div>
+                  <h3 className="font-display text-xs sm:text-sm font-extrabold text-slate-950 dark:text-white">
+                    খারাপ মার্কেট কত মিনিট চলে? (Exact Minute Bad Market Tracker)
+                  </h3>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    টানা ৩+ লস বা S4 বাস্ট শুরু থেকে মার্কেট রিকভার (২+ উইন) হওয়া পর্যন্ত আসল মিনিটের হিসাব
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`self-start sm:self-center font-mono text-[10.5px] font-extrabold px-2.5 py-1 rounded-lg tabular-nums ${
+                  timeIntel.badMarketMinutes.liveEpisode
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30'
+                }`}
+              >
+                {timeIntel.badMarketMinutes.liveEpisode
+                  ? `LIVE BAD · ${timeIntel.badMarketMinutes.liveElapsedMinutes} মিনিট চলছে`
+                  : 'NO LIVE BAD WAVE'}
+              </span>
+            </div>
+
+            {/* Live Duration Advisory Banner */}
+            <div
+              className={`rounded-lg border px-3 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
+                timeIntel.badMarketMinutes.liveEpisode
+                  ? 'border-rose-500/45 bg-rose-500/10 text-rose-900 dark:text-rose-200'
+                  : 'border-slate-200/80 dark:border-slate-800 bg-white/75 dark:bg-[#0B0F19]/75 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              {timeIntel.badMarketMinutes.liveEpisode ? (
+                <span>
+                  এখন <strong className="font-mono tabular-nums">{timeIntel.badMarketMinutes.liveElapsedMinutes} মিনিট</strong> ধরে খারাপ মার্কেট চলছে (শুরু: {timeIntel.badMarketMinutes.liveEpisode.startLabel} BD) · গড় ডাটা অনুযায়ী আরও{' '}
+                  <strong className="font-mono tabular-nums">
+                    ~{timeIntel.badMarketMinutes.estimatedRemainingMinutes ?? 5} মিনিট
+                  </strong>{' '}
+                  পর মার্কেট স্বাভাবিক হওয়ার সম্ভাবনা।
+                </span>
+              ) : (
+                <span>
+                  এই মুহূর্তে কোনো লাইভ খারাপ ওয়েভ চলছে না। অতীতের রিয়েল ডাটায় খারাপ মার্কেটের সাধারণ স্থায়িত্ব:{' '}
+                  <strong className="font-mono text-slate-950 dark:text-white">
+                    {timeIntel.badMarketMinutes.typicalRangeBn}
+                  </strong>
+                </span>
+              )}
+            </div>
+
+            {/* 3 Minute-Level KPI Cells */}
+            <div className="grid grid-cols-3 gap-2.5 font-mono tabular-nums">
+              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F19]/75 p-2.5">
+                <p className="text-[10px] font-sans text-slate-500 dark:text-slate-400">
+                  গড় স্থায়িত্ব (Avg Duration)
+                </p>
+                <p className="text-base sm:text-lg font-extrabold text-rose-700 dark:text-rose-400 mt-0.5">
+                  {timeIntel.badMarketMinutes.episodeCount > 0
+                    ? `${timeIntel.badMarketMinutes.avgDurationMinutes} মি.`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F19]/75 p-2.5">
+                <p className="text-[10px] font-sans text-slate-500 dark:text-slate-400">
+                  সাধারণ রেঞ্জ (Min – Max)
+                </p>
+                <p className="text-base sm:text-lg font-extrabold text-slate-950 dark:text-white mt-0.5">
+                  {timeIntel.badMarketMinutes.episodeCount > 0
+                    ? `${timeIntel.badMarketMinutes.minDurationMinutes}–${timeIntel.badMarketMinutes.maxDurationMinutes} মি.`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F19]/75 p-2.5">
+                <p className="text-[10px] font-sans text-slate-500 dark:text-slate-400">
+                  মোট খারাপ ওয়েভ (Episodes)
+                </p>
+                <p className="text-base sm:text-lg font-extrabold text-amber-700 dark:text-amber-400 mt-0.5">
+                  {timeIntel.badMarketMinutes.episodeCount} বার
+                </p>
+              </div>
+            </div>
+
+            {/* Recent Bad Market Minute Episodes */}
+            {timeIntel.badMarketMinutes.recentEpisodes.length > 0 ? (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  সাম্প্রতিক খারাপ মার্কেট ওয়েভ (কখন শুরু হয়ে কত মিনিট ছিল · BD Time):
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {timeIntel.badMarketMinutes.recentEpisodes.map((ep, idx) => (
+                    <div
+                      key={`bad-ep-${ep.startMs}-${idx}`}
+                      className={`rounded-lg border px-2.5 py-2 font-mono text-[11px] tabular-nums space-y-1 ${
+                        ep.isOngoing
+                          ? 'border-rose-500 bg-rose-500/15'
+                          : 'border-rose-500/25 bg-white/85 dark:bg-[#0B0F19]/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-bold text-slate-950 dark:text-white truncate">
+                          {ep.dateShort} · {ep.startLabel} – {ep.isOngoing ? 'NOW' : ep.endLabel}
+                        </span>
+                        <span className="font-extrabold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-800 dark:text-rose-300 shrink-0">
+                          {ep.durationMinutes} মি.
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-[10.5px] text-slate-600 dark:text-slate-400">
+                        <span>
+                          {ep.wins}W/{ep.losses}L ({ep.rounds}r) · S4: {ep.s4Losses}
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            ep.pnl >= 0
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {ep.pnl >= 0 ? '+' : ''}
+                          {formatBdt(ep.pnl)}৳
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                এখন পর্যন্ত কোনো মিনিট-ভিত্তিক খারাপ ওয়েভ রেকর্ড হয়নি — রিয়েল রাউন্ড জমলে এখানে প্রতিটা খারাপ মার্কেটের সঠিক মিনিট হিসাব দেখাবে।
+              </p>
+            )}
           </div>
 
           {/* 4-Block All-Day Session Tracker (সকাল / দুপুর / সন্ধ্যা-রাত / গভীর রাত) */}

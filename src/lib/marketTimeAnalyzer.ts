@@ -152,6 +152,51 @@ export interface DaySessionBucket {
   isCurrentSession: boolean;
 }
 
+export interface QuarterHourMarketSlot {
+  slotIndex: number; // 0..95 (every 15 minutes in BD time)
+  hour: number;
+  quarter: 0 | 1 | 2 | 3; // 0=:00, 1=:15, 2=:30, 3=:45
+  rangeLabel: string; // e.g., "8:15 PM – 8:30 PM"
+  durationMinutes: number; // 15
+  wins: number;
+  losses: number;
+  total: number;
+  s4Losses: number;
+  winRate: number;
+  wilsonLo: number;
+  pnl: number;
+  status: MarketSlotStatus;
+  isCurrentSlot: boolean;
+}
+
+export interface BadMarketMinuteEpisode {
+  startMs: number;
+  endMs: number;
+  dateShort: string;
+  startLabel: string; // e.g., "8:12 PM"
+  endLabel: string; // e.g., "8:26 PM"
+  durationMinutes: number; // >= 1
+  rounds: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  s4Losses: number;
+  pnl: number;
+  isOngoing: boolean;
+}
+
+export interface BadMarketDurationSummary {
+  episodeCount: number;
+  avgDurationMinutes: number;
+  minDurationMinutes: number;
+  maxDurationMinutes: number;
+  typicalRangeBn: string; // e.g., "৬ – ১৮ মিনিট (গড়ে ১১ মিনিট)"
+  liveEpisode: BadMarketMinuteEpisode | null;
+  liveElapsedMinutes: number;
+  estimatedRemainingMinutes: number | null;
+  recentEpisodes: BadMarketMinuteEpisode[]; // Newest first (up to 6)
+}
+
 export interface MarketTimeAnalysis {
   nowBd: BdTimeParts;
   totalEvaluated: number;
@@ -177,6 +222,9 @@ export interface MarketTimeAnalysis {
   avoidPlayWindows: PlayWindowRecommendation[];
   peakHalfHours: HalfHourMarketSlot[];
   avoidHalfHours: HalfHourMarketSlot[];
+  peakQuarterHours: QuarterHourMarketSlot[];
+  avoidQuarterHours: QuarterHourMarketSlot[];
+  badMarketMinutes: BadMarketDurationSummary;
   daySessions: DaySessionBucket[];
   bestSession: DaySessionBucket | null;
   weekdays: WeekdayMarketBucket[]; // Ordered Sat -> Fri for BD users
@@ -383,6 +431,16 @@ export function analyzeMarketTimeIntelligence(
     pnl: 0,
   }));
 
+  const rawQuarterHours = Array.from({ length: 96 }, (_, slotIndex) => ({
+    slotIndex,
+    hour: Math.floor(slotIndex / 4),
+    quarter: (slotIndex % 4) as 0 | 1 | 2 | 3,
+    wins: 0,
+    losses: 0,
+    s4Losses: 0,
+    pnl: 0,
+  }));
+
   // 2. Weekday Buckets (0..6)
   const rawWeekdays = Array.from({ length: 7 }, (_, weekday) => ({
     weekday,
@@ -451,6 +509,16 @@ export function analyzeMarketTimeIntelligence(
       else hhb.losses += 1;
       if (isS4Loss) hhb.s4Losses += 1;
       hhb.pnl += pnl;
+    }
+
+    // 15-Minute Precision Sub-Slot
+    const qhIdx = bd.hour * 4 + Math.floor(bd.minute / 15);
+    const qhb = rawQuarterHours[qhIdx];
+    if (qhb) {
+      if (isWin) qhb.wins += 1;
+      else qhb.losses += 1;
+      if (isS4Loss) qhb.s4Losses += 1;
+      qhb.pnl += pnl;
     }
 
     if (bd.dateKey === nowBd.dateKey && bd.hour === nowBd.hour) {
@@ -741,6 +809,215 @@ export function analyzeMarketTimeIntelligence(
     .filter((s) => s.status === 'AVOID' || (s.winRate <= 45 && s.pnl < 0))
     .sort((a, b) => a.winRate - b.winRate || b.s4Losses - a.s4Losses || a.pnl - b.pnl)
     .slice(0, 4);
+
+  // 15-Minute Precision Peak & Danger Sub-Slots (96 BD quarter-hour buckets)
+  const currentQuarterSlotIdx = nowBd.hour * 4 + Math.floor(nowBd.minute / 15);
+  const allQuarterHours: QuarterHourMarketSlot[] = rawQuarterHours.map((b) => {
+    const total = b.wins + b.losses;
+    const pnl = Math.round(b.pnl * 100) / 100;
+    const { status, lo } = classifyBucket(b.wins, total, pnl, b.s4Losses, 8);
+    const startMin = b.quarter * 15;
+    const endTotalMin = b.hour * 60 + startMin + 15;
+    const endHour = Math.floor(endTotalMin / 60) % 24;
+    const endMin = endTotalMin % 60;
+    return {
+      slotIndex: b.slotIndex,
+      hour: b.hour,
+      quarter: b.quarter,
+      rangeLabel: `${formatTime12h(b.hour, startMin)} – ${formatTime12h(endHour, endMin)}`,
+      durationMinutes: 15,
+      wins: b.wins,
+      losses: b.losses,
+      total,
+      s4Losses: b.s4Losses,
+      winRate: total > 0 ? Math.round((b.wins / total) * 100) : 0,
+      wilsonLo: Math.round(lo * 100),
+      pnl,
+      status,
+      isCurrentSlot: b.slotIndex === currentQuarterSlotIdx,
+    };
+  });
+
+  const qhPool = allQuarterHours.filter((s) => s.total >= 6);
+  const qhFallback = qhPool.length >= 2 ? qhPool : allQuarterHours.filter((s) => s.total >= 4);
+  const peakQuarterHours = [...qhFallback]
+    .filter((s) => s.status === 'GOLDEN' || s.status === 'GOOD' || (s.winRate >= 58 && s.pnl >= 0))
+    .sort((a, b) => b.wilsonLo - a.wilsonLo || b.winRate - a.winRate || a.s4Losses - b.s4Losses || b.pnl - a.pnl)
+    .slice(0, 4);
+  const avoidQuarterHours = [...qhFallback]
+    .filter((s) => s.status === 'AVOID' || (s.winRate <= 44 && s.pnl < 0) || s.s4Losses >= 2)
+    .sort((a, b) => a.winRate - b.winRate || b.s4Losses - a.s4Losses || a.pnl - b.pnl)
+    .slice(0, 4);
+
+  // Minute-Level Intraday Bad Market Episode Detector (exact start -> recovery duration in minutes)
+  // Detects real bad market spells from consecutive evaluated rounds:
+  // - Opens an episode when 3+ consecutive losses occur, an S4 bust hits, or a rolling 6-round window drops <= 2/6 wins
+  // - Closes once 2 consecutive wins land, rolling 5-round recovery reaches >= 3/5 wins, or session gap > 35 minutes
+  const badEpisodesAsc: BadMarketMinuteEpisode[] = [];
+  const MAX_SESSION_GAP_MS = 35 * 60 * 1000;
+  let openEp: {
+    startMs: number;
+    endMs: number;
+    dateShort: string;
+    startHour: number;
+    startMin: number;
+    endHour: number;
+    endMin: number;
+    rounds: number;
+    wins: number;
+    losses: number;
+    s4Losses: number;
+    pnl: number;
+  } | null = null;
+  let consecLossRun = 0;
+  let consecWinRun = 0;
+  const rolling6: boolean[] = [];
+
+  const closeOpenEpisode = (isOngoing: boolean) => {
+    if (!openEp) return;
+    const rawMins = Math.round((openEp.endMs - openEp.startMs) / 60000);
+    // Floor at max(1, rounds * 0.5) when period timestamps are tight on 30S draws
+    const durationMinutes = Math.max(1, rawMins, Math.round(openEp.rounds * 0.5));
+    const winRate = openEp.rounds > 0 ? Math.round((openEp.wins / openEp.rounds) * 100) : 0;
+    badEpisodesAsc.push({
+      startMs: openEp.startMs,
+      endMs: openEp.endMs,
+      dateShort: openEp.dateShort,
+      startLabel: formatTime12h(openEp.startHour, openEp.startMin),
+      endLabel: formatTime12h(openEp.endHour, openEp.endMin),
+      durationMinutes,
+      rounds: openEp.rounds,
+      wins: openEp.wins,
+      losses: openEp.losses,
+      winRate,
+      s4Losses: openEp.s4Losses,
+      pnl: Math.round(openEp.pnl * 100) / 100,
+      isOngoing,
+    });
+    openEp = null;
+  };
+
+  for (let i = 0; i < evaluated.length; i++) {
+    const item = evaluated[i];
+    const prev = i > 0 ? evaluated[i - 1] : null;
+    const gapMs = prev ? item.bd.ms - prev.bd.ms : 0;
+
+    if (prev && gapMs > MAX_SESSION_GAP_MS) {
+      closeOpenEpisode(false);
+      consecLossRun = 0;
+      consecWinRun = 0;
+      rolling6.length = 0;
+    }
+
+    if (item.isWin) {
+      consecWinRun += 1;
+      consecLossRun = 0;
+    } else {
+      consecLossRun += 1;
+      consecWinRun = 0;
+    }
+    rolling6.push(item.isWin);
+    if (rolling6.length > 6) rolling6.shift();
+
+    const roll6Wins = rolling6.filter(Boolean).length;
+    const badTrigger =
+      consecLossRun >= 3 ||
+      item.isS4Loss ||
+      (rolling6.length === 6 && roll6Wins <= 1);
+    const pnlVal = Number.isFinite(item.rec.pnlDelta) ? item.rec.pnlDelta : 0;
+
+    if (!openEp && badTrigger) {
+      // Back-attribute episode start to the first loss of this cluster (up to 3 rounds earlier inside same session)
+      let startIdx = i;
+      const lookback = Math.min(3, i);
+      for (let k = 1; k <= lookback; k++) {
+        const cand = evaluated[i - k];
+        if (item.bd.ms - cand.bd.ms > MAX_SESSION_GAP_MS) break;
+        if (!cand.isWin) startIdx = i - k;
+        else break;
+      }
+      const startItem = evaluated[startIdx];
+      let initWins = 0;
+      let initLosses = 0;
+      let initS4 = 0;
+      let initPnl = 0;
+      for (let j = startIdx; j <= i; j++) {
+        const x = evaluated[j];
+        if (x.isWin) initWins += 1;
+        else initLosses += 1;
+        if (x.isS4Loss) initS4 += 1;
+        initPnl += Number.isFinite(x.rec.pnlDelta) ? x.rec.pnlDelta : 0;
+      }
+      openEp = {
+        startMs: startItem.bd.ms,
+        endMs: item.bd.ms,
+        dateShort: startItem.bd.shortDate,
+        startHour: startItem.bd.hour,
+        startMin: startItem.bd.minute,
+        endHour: item.bd.hour,
+        endMin: item.bd.minute,
+        rounds: i - startIdx + 1,
+        wins: initWins,
+        losses: initLosses,
+        s4Losses: initS4,
+        pnl: initPnl,
+      };
+    } else if (openEp) {
+      openEp.endMs = item.bd.ms;
+      openEp.endHour = item.bd.hour;
+      openEp.endMin = item.bd.minute;
+      openEp.rounds += 1;
+      if (item.isWin) openEp.wins += 1;
+      else openEp.losses += 1;
+      if (item.isS4Loss) openEp.s4Losses += 1;
+      openEp.pnl += pnlVal;
+
+      const recovered = consecWinRun >= 2 || (rolling6.length >= 5 && rolling6.slice(-5).filter(Boolean).length >= 4);
+      if (recovered) {
+        closeOpenEpisode(false);
+      }
+    }
+  }
+
+  if (openEp) {
+    const isFreshLive = nowMs - openEp.endMs <= 20 * 60 * 1000;
+    closeOpenEpisode(isFreshLive);
+  }
+
+  const recentEpisodes = [...badEpisodesAsc].reverse().slice(0, 6);
+  const liveEpisode = recentEpisodes.find((e) => e.isOngoing) ?? null;
+  const durations = badEpisodesAsc.map((e) => e.durationMinutes);
+  const episodeCount = durations.length;
+  const avgDurationMinutes =
+    episodeCount > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / episodeCount) : 0;
+  const minDurationMinutes = episodeCount > 0 ? Math.min(...durations) : 0;
+  const maxDurationMinutes = episodeCount > 0 ? Math.max(...durations) : 0;
+  const typicalRangeBn =
+    episodeCount > 0
+      ? minDurationMinutes === maxDurationMinutes
+        ? `প্রায় ${avgDurationMinutes} মিনিট`
+        : `${minDurationMinutes} – ${maxDurationMinutes} মিনিট (গড়ে ${avgDurationMinutes} মি.)`
+      : 'ডেটা জমছে (কোনো বড় খারাপ ওয়েভ নেই)';
+
+  const liveElapsedMinutes = liveEpisode
+    ? Math.max(liveEpisode.durationMinutes, Math.round((nowMs - liveEpisode.startMs) / 60000))
+    : 0;
+  const estimatedRemainingMinutes =
+    liveEpisode && avgDurationMinutes > 0
+      ? Math.max(1, avgDurationMinutes - liveElapsedMinutes)
+      : null;
+
+  const badMarketMinutes: BadMarketDurationSummary = {
+    episodeCount,
+    avgDurationMinutes,
+    minDurationMinutes,
+    maxDurationMinutes,
+    typicalRangeBn,
+    liveEpisode,
+    liveElapsedMinutes,
+    estimatedRemainingMinutes,
+    recentEpisodes,
+  };
 
   // 4-Block All-Day Session Summary (BD Time: Morning / Afternoon / Evening / Late Night)
   const sessionDefs: {
@@ -1064,6 +1341,9 @@ export function analyzeMarketTimeIntelligence(
     avoidPlayWindows,
     peakHalfHours,
     avoidHalfHours,
+    peakQuarterHours,
+    avoidQuarterHours,
+    badMarketMinutes,
     daySessions,
     bestSession,
     weekdays,

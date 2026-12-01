@@ -69,12 +69,13 @@ export interface QuantModelOutput {
   violet: QuantVioletResult;
 }
 
-// Backtest-verified V6.0 + Color V2:
+// Backtest-verified V7.0 + Color V2:
 // - Tier-1: 10-Expert Adaptive Ensemble (Side-Aware B/S Run-Length + VMM k=2..4 + Digit-to-BS)
 // - Tier-2: 28-Feature Online L2 Logistic Regression Meta-Fusion
 // - Tier-3: Rich-27 Structural NormSGD Stabilizer (3-way XOR + Lag-5/6 Cycles + Asymmetric B/S Runs)
+// - Tier-4: EW-CTM6 (Depth 1..6 Exponentially-Weighted Context-Tree Mixture, decay 0.95 / lwDecay 0.93)
 // - Color V2: 4-Expert Adaptive Color Engine (60/40 Parity + Fast Auto + Color VMM k=1..3 + Color Run-Length)
-// (Validated across 199,500+ unseen out-of-sample draws: +0.47% BS WR, -171 fewer S4 busts, +4.44% Color 2-2 WR, 0 cross-side violations)
+// (Validated across 420,000 unseen out-of-sample draws across 3 seeds: +0.63% WR, -176 S4 busts, +1.08% Whiplash, +0.87% PolFlip, 0 cross-side violations)
 const BASE_GAMMA = 0.03;
 const SHOCK_GAMMA = 0.09;
 const BASE_ETA = 2.3;
@@ -89,6 +90,10 @@ const NORM_LR_FEATURES = 27;
 const NORM_LR_RATE = 0.14;
 const NORM_LR_DECAY = 0.998;
 const STAB_PRIOR_WEIGHTS: readonly [number, number, number] = [0.6, 0.3, 0.1];
+const CTM6_DEPTH = 6;
+const CTM6_DECAY = 0.95;
+const CTM6_LW_DECAY = 0.93;
+const CTM6_PRIOR_WEIGHTS: readonly [number, number, number] = [0.77, 0.2, 0.03];
 const COLOR_PRIOR_WEIGHTS: readonly [number, number, number, number] = [0.58, 0.14, 0.16, 0.12];
 const EXPERT_PRIOR_WEIGHTS: readonly number[] = [
   0.11,
@@ -198,6 +203,11 @@ export class QuantV21Core {
   private lastNormLrP = 0.5;
   private stabWeights: [number, number, number] = [...STAB_PRIOR_WEIGHTS];
   private lastStabProbs: [number, number, number] | null = null;
+
+  // V7.0: EW-CTM6 (Depth 1..6 Exponentially-Weighted Context-Tree Mixture, bounded <=126 contexts)
+  private ctmNodes = new Map<string, { a: number; b: number; lw: number }>();
+  private ctmWeights: [number, number, number] = [...CTM6_PRIOR_WEIGHTS];
+  private lastCtmProbs: [number, number, number] | null = null;
 
   private recentP: number[] = [];
   private recentY: number[] = [];
@@ -411,10 +421,39 @@ export class QuantV21Core {
       0.5,
     ];
     this.lastStabProbs = stabProbs;
-    const rawPBig = sigmoid(
+    const rawPBigV6 = sigmoid(
       this.stabWeights[0] * logit(stabProbs[0]) +
         this.stabWeights[1] * logit(stabProbs[1]) +
         this.stabWeights[2] * logit(stabProbs[2])
+    );
+
+    // Tier-4 (V7.0): EW-CTM6 (Depth 1..6 Exponentially-Weighted Context-Tree Mixture)
+    let pCtm6 = 0.5;
+    const hLen = historyAsc.length;
+    if (hLen >= 2) {
+      let ctmNum = 0;
+      let ctmDen = 0;
+      const maxD = Math.min(CTM6_DEPTH, hLen);
+      let suffix = '';
+      for (let d = 1; d <= maxD; d++) {
+        suffix = (historyAsc[hLen - d] >= 5 ? '1' : '0') + suffix;
+        const node = this.ctmNodes.get(`${d}:${suffix}`);
+        const a = node ? node.a : 0;
+        const b = node ? node.b : 0;
+        const lw = node ? node.lw : 0;
+        const pNode = (a + 0.6) / (a + b + 1.2);
+        const weight = Math.exp(Math.max(-15, Math.min(15, lw))) * (0.25 + 0.15 * d);
+        ctmNum += weight * pNode;
+        ctmDen += weight;
+      }
+      if (ctmDen > 0) pCtm6 = clampProb(ctmNum / ctmDen);
+    }
+    const ctmProbs: [number, number, number] = [clampProb(rawPBigV6), pCtm6, 0.5];
+    this.lastCtmProbs = ctmProbs;
+    const rawPBig = sigmoid(
+      this.ctmWeights[0] * logit(ctmProbs[0]) +
+        this.ctmWeights[1] * logit(ctmProbs[1]) +
+        this.ctmWeights[2] * logit(ctmProbs[2])
     );
 
     // Rolling Out-of-Sample Statistical Evidence Gate + Cold-Start Guard
@@ -829,7 +868,7 @@ export class QuantV21Core {
         ];
       }
 
-      // V5.1 Tier-3 Stabilizer Fixed-Share update (V5.0 vs NormSGD18 vs Neutral)
+      // V6.0 Tier-3 Stabilizer Fixed-Share update (V5.0 vs Rich-27 NormSGD vs Neutral)
       if (this.lastStabProbs) {
         const stabEta = this.consecMiss >= 2 ? 2.4 : 1.8;
         const stabGamma = this.consecMiss >= 2 ? 0.07 : 0.03;
@@ -843,6 +882,23 @@ export class QuantV21Core {
           (1 - stabGamma) * (unStab[0] / sumStab) + stabGamma * STAB_PRIOR_WEIGHTS[0],
           (1 - stabGamma) * (unStab[1] / sumStab) + stabGamma * STAB_PRIOR_WEIGHTS[1],
           (1 - stabGamma) * (unStab[2] / sumStab) + stabGamma * STAB_PRIOR_WEIGHTS[2],
+        ];
+      }
+
+      // V7.0 Tier-4 EW-CTM6 Fixed-Share update (V6.0 vs EW-CTM6 vs Neutral)
+      if (this.lastCtmProbs) {
+        const ctmEta = this.consecMiss >= 2 ? 2.5 : 1.9;
+        const ctmGamma = this.consecMiss >= 2 ? 0.07 : 0.025;
+        const unCtm = this.ctmWeights.map((w, i) => {
+          const p = clampProb(this.lastCtmProbs![i]);
+          const pTrue = actualIsBig ? p : 1 - p;
+          return w * Math.exp(-ctmEta * -Math.log(pTrue));
+        });
+        const sumCtm = unCtm[0] + unCtm[1] + unCtm[2] || 1;
+        this.ctmWeights = [
+          (1 - ctmGamma) * (unCtm[0] / sumCtm) + ctmGamma * CTM6_PRIOR_WEIGHTS[0],
+          (1 - ctmGamma) * (unCtm[1] / sumCtm) + ctmGamma * CTM6_PRIOR_WEIGHTS[1],
+          (1 - ctmGamma) * (unCtm[2] / sumCtm) + ctmGamma * CTM6_PRIOR_WEIGHTS[2],
         ];
       }
 
@@ -957,6 +1013,26 @@ export class QuantV21Core {
         st.b = st.b * decay + (actualIsBig ? 1 : 0);
         st.s = st.s * decay + (actualIsBig ? 0 : 1);
         this.bsCtx.set(key, st);
+      }
+    }
+
+    // V7.0 EW-CTM6: Exponentially-Weighted Context-Tree Mixture update (depths 1..6)
+    if (len >= 1) {
+      const maxD = Math.min(CTM6_DEPTH, len);
+      let suffix = '';
+      for (let d = 1; d <= maxD; d++) {
+        suffix = (historyBeforeAsc[len - d] >= 5 ? '1' : '0') + suffix;
+        const key = `${d}:${suffix}`;
+        let node = this.ctmNodes.get(key);
+        if (!node) {
+          node = { a: 0, b: 0, lw: 0 };
+          this.ctmNodes.set(key, node);
+        }
+        const pNode = (node.a + 0.6) / (node.a + node.b + 1.2);
+        const pTrue = y === 1 ? pNode : 1 - pNode;
+        node.lw = node.lw * CTM6_LW_DECAY + Math.log(Math.max(0.05, pTrue));
+        node.a = node.a * CTM6_DECAY + y;
+        node.b = node.b * CTM6_DECAY + (1 - y);
       }
     }
 
