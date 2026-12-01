@@ -518,6 +518,10 @@ export function Homepage({
     '30S': false,
     '1M': false,
   });
+  const serverDrawCountRef = useRef<Record<Timeframe, number>>({
+    '30S': 0,
+    '1M': 0,
+  });
   const runAnalysisRef = useRef<
     (
       periodStr: string,
@@ -1618,12 +1622,60 @@ export function Homepage({
           autoPilot: reqAutoPilot ? '1' : '0',
           _: String(Date.now()),
         });
-        const serverRes = await fetch(`/api/live-signal?${params.toString()}`, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-          signal: serverController.signal,
-        });
+
+        // Cold-Start Auto-Hydration: if the server buffer has < 95 draws (e.g. serverless cold start
+        // where upstream only returns 10 draws), supply up to 160 verified historical draws from
+        // cloud/local records so Quant V5.0 immediately runs with full 100+ draw precision.
+        let seedDraws: LotteryDrawItem[] | null = null;
+        if (serverDrawCountRef.current[tf] < 95) {
+          const seedMap = new Map<string, string>();
+          for (const d of recentDrawsRef.current) {
+            if (d?.issueNumber && d.number !== undefined) {
+              seedMap.set(d.issueNumber, String(d.number));
+            }
+          }
+          for (const rec of recordsRef.current) {
+            if (
+              rec.period &&
+              rec.drawNum !== null &&
+              rec.drawNum >= 0 &&
+              rec.drawNum <= 9 &&
+              !seedMap.has(rec.period)
+            ) {
+              seedMap.set(rec.period, String(rec.drawNum));
+            }
+            if (seedMap.size >= 160) break;
+          }
+          if (seedMap.size >= 12 && seedMap.size > serverDrawCountRef.current[tf] + 5) {
+            seedDraws = Array.from(seedMap.entries())
+              .sort((a, b) => safeComparePeriodDesc(a[0], b[0]))
+              .slice(0, 160)
+              .map(([issueNumber, number]) => ({ issueNumber, number }));
+          }
+        }
+
+        const serverRes = seedDraws
+          ? await fetch(`/api/live-signal?${params.toString()}`, {
+              method: 'POST',
+              headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                tf,
+                engine: reqEngine,
+                autoPilot: reqAutoPilot ? '1' : '0',
+                seedDraws,
+              }),
+              cache: 'no-store',
+              signal: serverController.signal,
+            })
+          : await fetch(`/api/live-signal?${params.toString()}`, {
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              cache: 'no-store',
+              signal: serverController.signal,
+            });
         window.clearTimeout(serverTimeout);
 
         if (serverRes.ok) {
@@ -1631,6 +1683,7 @@ export function Homepage({
             ok?: boolean;
             latestIssue?: string;
             nextPeriod?: string;
+            drawCount?: number;
             draws?: LotteryDrawItem[];
             prediction?: ActivePrediction;
           };
@@ -1652,6 +1705,8 @@ export function Homepage({
             const serverPred = payload.prediction;
 
             serverSyncActiveRef.current[tf] = true;
+            serverDrawCountRef.current[tf] =
+              typeof payload.drawCount === 'number' ? payload.drawCount : serverDraws.length;
             serverCanonicalSignalRef.current[tf] = serverPred;
             setApiState('online');
 

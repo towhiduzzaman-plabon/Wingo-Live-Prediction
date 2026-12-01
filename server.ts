@@ -58,6 +58,34 @@ async function startServer(): Promise<void> {
     res.status(result.status).json(result.body);
   });
 
+  // Cold-start deep history hydration endpoint (strictly validated contiguous older draws only)
+  app.post(
+    '/api/live-signal',
+    express.json({ limit: '64kb' }),
+    async (req: Request, res: Response) => {
+      const body =
+        req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+          ? (req.body as Record<string, unknown>)
+          : {};
+      const tf = parseTimeframeParam(body.tf ?? req.query.tf ?? '30S');
+      if (!tf) {
+        res.status(400).json({ ok: false, error: 'Invalid timeframe. Expected 30S or 1M.' });
+        return;
+      }
+
+      const engine = parseEngineParam(body.engine ?? req.query.engine);
+      const autoPilot = parseAutoPilotParam(body.autoPilot ?? req.query.autoPilot);
+
+      const result = await getLiveSignalPayload({
+        tf,
+        engine,
+        autoPilot,
+        seedDraws: body.seedDraws,
+      });
+      res.status(result.status).json(result.body);
+    }
+  );
+
   // Canonical 30S vs 1M Market Health Comparator endpoint
   app.get('/api/market-compare', async (_req: Request, res: Response) => {
     const body = await getMarketComparePayload();

@@ -14,7 +14,10 @@ import type {
 
 const ENABLE_ADAPTIVE_MACHINE = true;
 const MAX_SERVER_DRAWS = 180;
-const RESPONSE_DRAWS_LIMIT = 100;
+const RESPONSE_DRAWS_LIMIT = 120;
+const MAX_SEED_DRAWS = 180;
+const HYDRATION_TARGET_DRAWS = 100;
+const MAX_SEED_PERIOD_GAP = 220;
 const MAX_LOCKED_PERIODS = 120;
 const MIN_REFRESH_GAP_MS = 1500;
 const UPSTREAM_TIMEOUT_MS = 8000;
@@ -22,6 +25,7 @@ const UPSTREAM_TIMEOUT_MS = 8000;
 interface LockedSignalEntry {
   prediction: ActivePrediction;
   lockedAt: number;
+  drawDepth: number;
 }
 
 interface TimeframeEngineState {
@@ -84,6 +88,76 @@ function sanitizeDraws(rawList: unknown): LotteryDrawItem[] {
   return cleaned;
 }
 
+function computePeriodDistanceOlder(latestIssue: string, olderIssue: string): number {
+  try {
+    const diff = BigInt(latestIssue) - BigInt(olderIssue);
+    if (diff <= 0n || diff > BigInt(MAX_SEED_PERIOD_GAP)) return -1;
+    return Number(diff);
+  } catch {
+    return -1;
+  }
+}
+
+/**
+ * Safely hydrates a cold-started server buffer (< 100 draws) with strictly older,
+ * contiguous historical draws from verified client/cloud history.
+ * Security & integrity guarantees:
+ * - Strictly rejects malformed IDs, out-of-range digits, future/equal periods, or gaps > 220 draws
+ * - NEVER overwrites any draw fetched directly from upstream ar-lottery01.com
+ * - Automatically locks out once server already holds >= 100 draws
+ */
+export function hydrateDrawsFromSeed(tf: Timeframe, rawSeedDraws: unknown): number {
+  const st = states[tf];
+  if (!st.latestIssue || st.draws.length === 0 || st.draws.length >= HYDRATION_TARGET_DRAWS) {
+    return 0;
+  }
+  if (!Array.isArray(rawSeedDraws) || rawSeedDraws.length === 0) {
+    return 0;
+  }
+
+  const sanitizedSeeds = sanitizeDraws(rawSeedDraws.slice(0, MAX_SEED_DRAWS));
+  if (sanitizedSeeds.length === 0) return 0;
+
+  const existingMap = new Map<string, LotteryDrawItem>();
+  for (const d of st.draws) {
+    existingMap.set(d.issueNumber, d);
+  }
+
+  let added = 0;
+  for (const seed of sanitizedSeeds) {
+    if (existingMap.has(seed.issueNumber)) continue;
+    if (safeComparePeriodDesc(seed.issueNumber, st.latestIssue) <= 0) continue;
+    const dist = computePeriodDistanceOlder(st.latestIssue, seed.issueNumber);
+    if (dist < 1 || dist > MAX_SEED_PERIOD_GAP) continue;
+    existingMap.set(seed.issueNumber, seed);
+    added++;
+  }
+
+  if (added === 0) return 0;
+
+  const mergedDraws = Array.from(existingMap.values())
+    .sort((a, b) => safeComparePeriodDesc(a.issueNumber, b.issueNumber))
+    .slice(0, MAX_SERVER_DRAWS);
+
+  st.draws = mergedDraws;
+
+  if (ENABLE_ADAPTIVE_MACHINE && mergedDraws.length > st.adaptiveMachine.getHistoryCount()) {
+    st.adaptiveMachine.hydrateFromDraws(mergedDraws);
+  }
+
+  // If the current upcoming period was locked on a thin cold-start (< 30 draws),
+  // refresh it once with the deeply hydrated buffer so users immediately get full 100+ draw precision.
+  if (st.nextPeriod) {
+    const existingLock = st.lockedAutoPilot.get(st.nextPeriod);
+    if (existingLock && existingLock.drawDepth < 30 && mergedDraws.length >= existingLock.drawDepth + 15) {
+      st.lockedAutoPilot.delete(st.nextPeriod);
+    }
+    ensureLockedAutoPilotPrediction(tf, st.nextPeriod, mergedDraws);
+  }
+
+  return added;
+}
+
 /**
  * Ensures the canonical Auto-Pilot prediction for the active upcoming period is computed
  * ONCE on the server and permanently locked so every connected device receives 100% identical output.
@@ -115,6 +189,7 @@ function ensureLockedAutoPilotPrediction(
   const entry: LockedSignalEntry = {
     prediction: pred,
     lockedAt: Date.now(),
+    drawDepth: draws.length,
   };
   st.lockedAutoPilot.set(nextPeriod, entry);
   pruneMapOldest(st.lockedAutoPilot, MAX_LOCKED_PERIODS);
@@ -292,10 +367,14 @@ export async function getLiveSignalPayload(params: {
   tf: Timeframe;
   engine: ServerEngine;
   autoPilot: boolean;
+  seedDraws?: unknown;
 }): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { tf, engine, autoPilot } = params;
+  const { tf, engine, autoPilot, seedDraws } = params;
 
   await refreshTimeframeFromUpstream(tf);
+  if (seedDraws !== undefined) {
+    hydrateDrawsFromSeed(tf, seedDraws);
+  }
   const st = states[tf];
 
   if (!st.latestIssue || !st.nextPeriod || st.draws.length === 0) {

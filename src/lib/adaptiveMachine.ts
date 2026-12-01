@@ -105,6 +105,48 @@ export class AdaptiveSignalMachine {
     this.pruneBoundedStructures();
   }
 
+  public getHistoryCount(): number {
+    return this.historyAsc.length;
+  }
+
+  /**
+   * Rebuilds the persistent QuantV21Core strictly chronologically from a deeper verified draw
+   * history (e.g. when a cold-started server hydrates from 10 draws -> 100-180 draws),
+   * while preserving any live pending snapshots and trailing live outcome counters.
+   */
+  public hydrateFromDraws(drawsDesc: LotteryDrawItem[]): void {
+    if (drawsDesc.length <= this.historyAsc.length) return;
+
+    const asc = [...drawsDesc].reverse();
+    const freshCore = new QuantV21Core();
+    const freshHistory: number[] = [];
+    const freshSettled = new Set<string>();
+
+    for (let i = 0; i < asc.length; i++) {
+      const item = asc[i];
+      if (!item?.issueNumber || freshSettled.has(item.issueNumber)) continue;
+      const actualNum = Number.parseInt(item.number, 10);
+      if (Number.isNaN(actualNum) || actualNum < 0 || actualNum > 9) continue;
+
+      if (freshHistory.length >= 1) {
+        freshCore.predict(freshHistory);
+        freshCore.update(freshHistory, actualNum);
+      }
+      freshHistory.push(actualNum);
+      freshSettled.add(item.issueNumber);
+    }
+
+    if (freshHistory.length > this.historyAsc.length) {
+      this.quantCore = freshCore;
+      this.historyAsc = freshHistory;
+      for (const id of freshSettled) {
+        this.settledIssues.add(id);
+      }
+      this.lastQuantSummary = freshHistory.length >= 4 ? freshCore.predict(freshHistory) : null;
+      this.pruneBoundedStructures();
+    }
+  }
+
   /**
    * Refines the base Auto-Pilot ActivePrediction using persistent long-horizon QuantV21Core
    * state and real live server miss tracking, keeping BIG/SMALL, Color, 3-Numbers, and Violet
