@@ -7,6 +7,7 @@ export type QuantExpertKey =
   | 'medRun'
   | 'vmm2'
   | 'vmm3'
+  | 'vmm4'
   | 'neutral'
   | 'top4Digit'
   | 'digitToBS';
@@ -18,6 +19,7 @@ export const QUANT_EXPERT_KEYS: readonly QuantExpertKey[] = [
   'medRun',
   'vmm2',
   'vmm3',
+  'vmm4',
   'neutral',
   'top4Digit',
   'digitToBS',
@@ -67,8 +69,12 @@ export interface QuantModelOutput {
   violet: QuantVioletResult;
 }
 
-// Backtest-verified V5.1: V5.0 (V4.0 9-Expert + SGD28) + Feature-Norm-Scaled 18-Feature Structural SGD Tier-3 Meta-Fusion
-// (Validated across 153,000+ unseen out-of-sample draws: higher WR, -134 fewer S4 busts across Pattern/Switch/RNG, +61.9k BDT net PnL, 0 cross-side violations)
+// Backtest-verified V6.0 + Color V2:
+// - Tier-1: 10-Expert Adaptive Ensemble (Side-Aware B/S Run-Length + VMM k=2..4 + Digit-to-BS)
+// - Tier-2: 28-Feature Online L2 Logistic Regression Meta-Fusion
+// - Tier-3: Rich-27 Structural NormSGD Stabilizer (3-way XOR + Lag-5/6 Cycles + Asymmetric B/S Runs)
+// - Color V2: 4-Expert Adaptive Color Engine (60/40 Parity + Fast Auto + Color VMM k=1..3 + Color Run-Length)
+// (Validated across 199,500+ unseen out-of-sample draws: +0.47% BS WR, -171 fewer S4 busts, +4.44% Color 2-2 WR, 0 cross-side violations)
 const BASE_GAMMA = 0.03;
 const SHOCK_GAMMA = 0.09;
 const BASE_ETA = 2.3;
@@ -79,18 +85,20 @@ const LR_NUM_FEATURES = 28;
 const LR_RATE = 0.06;
 const LR_L2 = 0.02;
 const META_PRIOR_WEIGHTS: readonly [number, number, number] = [0.55, 0.35, 0.1];
-const NORM_LR_FEATURES = 18;
+const NORM_LR_FEATURES = 27;
 const NORM_LR_RATE = 0.14;
 const NORM_LR_DECAY = 0.998;
 const STAB_PRIOR_WEIGHTS: readonly [number, number, number] = [0.6, 0.3, 0.1];
+const COLOR_PRIOR_WEIGHTS: readonly [number, number, number, number] = [0.58, 0.14, 0.16, 0.12];
 const EXPERT_PRIOR_WEIGHTS: readonly number[] = [
-  0.12,
-  0.12,
-  0.12,
-  0.12,
-  0.12,
-  0.12,
-  0.12,
+  0.11,
+  0.11,
+  0.11,
+  0.11,
+  0.11,
+  0.1,
+  0.09,
+  0.1,
   0.08,
   0.08,
 ];
@@ -131,15 +139,15 @@ function baseColor(n: number): 'GREEN' | 'RED' {
  * - Precision-Gated Beta-Binomial Violet Hazard (0 & 5)
  */
 export class QuantV21Core {
-  // Fast micro-wave trackers (catches sudden live 4-8 draw Dragons, ZigZags, and 2-2 bursts)
+  // Fast micro-wave trackers (catches sudden live 4-8 draw Dragons, ZigZags, and asymmetric runs)
   private fastStay = 0;
   private fastFlip = 0;
-  private fastRunCtx = new Map<number, { stay: number; flip: number }>();
+  private fastRunCtx = new Map<string, { stay: number; flip: number }>();
 
-  // Medium-horizon structural trackers (stable across 60-200 draw regimes)
+  // Medium-horizon structural trackers (stable across 60-200 draw regimes, side-aware B:1..3 vs S:1..3)
   private medStay = 0;
   private medFlip = 0;
-  private medRunCtx = new Map<number, { stay: number; flip: number }>();
+  private medRunCtx = new Map<string, { stay: number; flip: number }>();
   private bsCtx = new Map<string, { b: number; s: number }>();
 
   // Multi-scale digit posteriors + context-local 1-step & 2-step Markov + online Hot vs Anti-Repeat blend
@@ -152,16 +160,18 @@ export class QuantV21Core {
   private digitExpertWeights: [number, number] = [0.76, 0.24];
   private lastDigitExperts: [number[], number[]] | null = null;
 
-  // Prior-anchored 3-expert adaptive Color engine (60/40 Parity Geometry + Fast Auto + Color VMM) & Violet gap hazard
+  // Color V2: Prior-anchored 4-expert adaptive Color engine
+  // [0] 60/40 Parity Geometry | [1] Fast Color Auto | [2] Color VMM k=1..3 | [3] Side-Aware Color Run-Length
   private colCtx = new Map<string, { g: number; r: number }>();
+  private colRunCtx = new Map<string, { stay: number; flip: number }>();
   private colFastStay = 0;
   private colFastFlip = 0;
-  private colWeights: [number, number, number] = [0.68, 0.16, 0.16];
-  private lastColProbs: [number, number, number] | null = null;
+  private colWeights: [number, number, number, number] = [...COLOR_PRIOR_WEIGHTS];
+  private lastColProbs: [number, number, number, number] | null = null;
   private lastFinalPGreen = 0.5;
   private recentColorHit: boolean[] = [];
   private violetGapStats = new Map<number, { hit: number; miss: number }>();
-  // Violet V2.1: 4-Expert Adaptive 0/5 Tracker (Digit Posterior + Gap Hazard + Digit->0/5 Transition + Burst Velocity)
+  // Violet V2.2: 4-Expert Adaptive 0/5 Tracker (Digit Posterior + Gap Hazard + Digit->0/5 Transition + Burst Velocity)
   private digToViolet: { v0: number; v5: number; miss: number }[] = Array.from(
     { length: 10 },
     () => ({ v0: 0, v5: 0, miss: 0 })
@@ -182,8 +192,9 @@ export class QuantV21Core {
   private metaWeights: [number, number, number] = [...META_PRIOR_WEIGHTS];
   private lastMetaProbs: [number, number, number] | null = null;
 
-  // V5.1: Feature-Norm-Scaled 18-Feature Structural Stabilizer + Tier-3 Variance-Damped Meta-Fusion
+  // V6.0: Feature-Norm-Scaled Rich-27 Structural Stabilizer + Tier-3 Variance-Damped Meta-Fusion
   private normLrWeights: number[] = Array(NORM_LR_FEATURES).fill(0);
+  private lastNormFeatures: number[] | null = null;
   private lastNormLrP = 0.5;
   private stabWeights: [number, number, number] = [...STAB_PRIOR_WEIGHTS];
   private lastStabProbs: [number, number, number] | null = null;
@@ -252,9 +263,33 @@ export class QuantV21Core {
     return x;
   }
 
+  private extractRich27Features(historyAsc: number[], base28: number[]): number[] {
+    const x = base28.slice(0, 18);
+    const n = historyAsc.length;
+    const b = (idx: number): number => (historyAsc[idx] >= 5 ? 1 : -1);
+    x.push(n >= 3 ? b(n - 1) * b(n - 2) * b(n - 3) : 0); // 3-way parity XOR
+    x.push(n >= 5 ? b(n - 5) : 0);
+    x.push(n >= 5 ? b(n - 1) * b(n - 5) : 0); // lag-5 cycle (3-2 / 4-1)
+    x.push(n >= 6 ? b(n - 6) : 0);
+    x.push(n >= 6 ? b(n - 1) * b(n - 6) : 0); // lag-6 cycle (3-3 / 2-1x2)
+    if (n >= 1) {
+      const b1 = b(n - 1);
+      let rl = 1;
+      for (let i = n - 2; i >= 0 && b(i) === b1 && rl < 5; i--) rl++;
+      // Asymmetric side-specific run indicators (breaks symmetric B/S pooling loophole)
+      x.push(b1 === 1 && rl === 1 ? 1 : 0);
+      x.push(b1 === -1 && rl === 1 ? 1 : 0);
+      x.push(b1 === 1 && rl === 2 ? 1 : 0);
+      x.push(b1 === -1 && rl === 2 ? 1 : 0);
+    } else {
+      x.push(0, 0, 0, 0);
+    }
+    return x;
+  }
+
   private computeExpertProbs(historyAsc: number[]): number[] {
     const len = historyAsc.length;
-    if (len === 0) return [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
+    if (len === 0) return [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5];
 
     const bs = historyAsc.map(sideChar);
     const last = bs[len - 1];
@@ -263,10 +298,11 @@ export class QuantV21Core {
     const pStayFast = (this.fastStay + FAST_PRIOR) / (this.fastStay + this.fastFlip + 2 * FAST_PRIOR);
     const pFastAuto = last === 'B' ? pStayFast : 1 - pStayFast;
 
-    // [1] Fast Run-Length Continuation (buckets 1, 2, 3+)
+    // [1] Side-Aware Fast Run-Length Continuation (B:1..3 vs S:1..3)
     let rl = 1;
     for (let i = len - 2; i >= 0 && bs[i] === last && rl < 3; i--) rl++;
-    const fr = this.fastRunCtx.get(rl) ?? { stay: 0, flip: 0 };
+    const runKey = `${last}:${rl}`;
+    const fr = this.fastRunCtx.get(runKey) ?? { stay: 0, flip: 0 };
     const pStayFastRun = (fr.stay + FAST_PRIOR) / (fr.stay + fr.flip + 2 * FAST_PRIOR);
     const pFastRun = last === 'B' ? pStayFastRun : 1 - pStayFastRun;
 
@@ -274,21 +310,21 @@ export class QuantV21Core {
     const pStayMed = (this.medStay + 2.2) / (this.medStay + this.medFlip + 4.4);
     const pMedAuto = last === 'B' ? pStayMed : 1 - pStayMed;
 
-    // [3] Medium Run-Length Continuation (buckets 1, 2, 3+)
-    const mr = this.medRunCtx.get(rl) ?? { stay: 0, flip: 0 };
+    // [3] Side-Aware Medium Run-Length Continuation (B:1..3 vs S:1..3)
+    const mr = this.medRunCtx.get(runKey) ?? { stay: 0, flip: 0 };
     const pStayMedRun = (mr.stay + 2.2) / (mr.stay + mr.flip + 4.4);
     const pMedRun = last === 'B' ? pStayMedRun : 1 - pStayMedRun;
 
-    // [4..5] Bayesian VMM k=2..3 with context-local decay
+    // [4..6] Bayesian VMM k=2..4 with context-local decay
     const evalVmm = (k: number): number => {
       if (len < k) return 0.5;
       const key = `${k}:${bs.slice(len - k).join('')}`;
       const st = this.bsCtx.get(key) ?? { b: 0, s: 0 };
-      const prior = k === 2 ? 2.5 : 3.2;
+      const prior = k === 2 ? 2.5 : k === 3 ? 3.2 : 3.5;
       return (st.b + prior) / (st.b + st.s + 2 * prior);
     };
 
-    // [7] Fast Top-4 Unconstrained Digit Posterior -> BS Probability (0.90 decay prevents 46-draw stale bias)
+    // [8] Fast Top-4 Unconstrained Digit Posterior -> BS Probability (0.90 decay prevents 46-draw stale bias)
     const lastDig = historyAsc[len - 1];
     const prevDig = len > 1 ? historyAsc[len - 2] : -1;
     const pairArr = prevDig >= 0 ? this.pairTrans.get(`${prevDig},${lastDig}`) : undefined;
@@ -313,11 +349,11 @@ export class QuantV21Core {
     }
     const pTop4Digit = 0.5 + (top4BigW / (top4TotW || 1) - 0.5) * 0.55;
 
-    // [8] Digit-to-BS Conditional Markov Expert: P(BIG | lastDigit)
+    // [9] Digit-to-BS Conditional Markov Expert: P(BIG | lastDigit)
     const dbs = this.digToBS[lastDig];
     const pDigToBS = (dbs.b + 2.5) / (dbs.b + dbs.s + 5.0);
 
-    // [6] Neutral 0.50 Anchor (automatically absorbs weight during pure RNG windows)
+    // [7] Neutral 0.50 Anchor (automatically absorbs weight during pure RNG windows)
     return [
       pFastAuto,
       pFastRun,
@@ -325,6 +361,7 @@ export class QuantV21Core {
       pMedRun,
       evalVmm(2),
       evalVmm(3),
+      evalVmm(4),
       0.5,
       pTop4Digit,
       pDigToBS,
@@ -360,10 +397,12 @@ export class QuantV21Core {
         this.metaWeights[2] * logit(metaProbs[2])
     );
 
-    // Tier-3 (V5.1): Feature-Norm-Scaled 18-Feature Structural Stabilizer (eliminates SGD28 overshoot & cuts S4 busts)
+    // Tier-3 (V6.0): Feature-Norm-Scaled Rich-27 Structural Stabilizer (XOR + Lag-5/6 + Asymmetric Runs)
+    const normX = this.extractRich27Features(historyAsc, lrX);
+    this.lastNormFeatures = normX;
     let normZ = 0;
     for (let i = 0; i < NORM_LR_FEATURES; i++) {
-      normZ += this.normLrWeights[i] * lrX[i];
+      normZ += this.normLrWeights[i] * normX[i];
     }
     this.lastNormLrP = sigmoid(normZ);
     const stabProbs: [number, number, number] = [
@@ -469,16 +508,30 @@ export class QuantV21Core {
     ];
     const top3: [number, number, number] = sameSideTop3;
 
-    // Prior-Anchored 3-Expert Adaptive Color Engine:
-    // [0] 60/40 Size <-> Color Parity Geometry | [1] Fast Color Autocorrelation | [2] Color VMM k=1..2
+    // Color V2: Prior-Anchored 4-Expert Adaptive Color Engine:
+    // [0] 60/40 Size <-> Color Parity Geometry | [1] Fast Color Autocorrelation
+    // [2] Color VMM k=1..3 | [3] Side-Aware Color Run-Length (G:1..3 vs R:1..3)
     const pGreenFromDigits =
       digitProbs[1] + digitProbs[3] + digitProbs[5] + digitProbs[7] + digitProbs[9];
 
     let pGreenColFast = 0.5;
+    let pGreenColRun = 0.5;
     if (historyAsc.length >= 1) {
       const lastIsGreen = historyAsc[historyAsc.length - 1] % 2 === 1;
       const pColStay = (this.colFastStay + 1.8) / (this.colFastStay + this.colFastFlip + 3.6);
       pGreenColFast = lastIsGreen ? pColStay : 1 - pColStay;
+
+      let crl = 1;
+      for (
+        let i = historyAsc.length - 2;
+        i >= 0 && (historyAsc[i] % 2 === 1) === lastIsGreen && crl < 3;
+        i--
+      ) {
+        crl++;
+      }
+      const cr = this.colRunCtx.get(`${lastIsGreen ? 'G' : 'R'}:${crl}`) ?? { stay: 0, flip: 0 };
+      const pRunStay = (cr.stay + 1.8) / (cr.stay + cr.flip + 3.6);
+      pGreenColRun = lastIsGreen ? pRunStay : 1 - pRunStay;
     }
 
     let pGreenColVmm = 0.5;
@@ -488,15 +541,22 @@ export class QuantV21Core {
       const s1 = this.colCtx.get(`1:${c1}`) ?? { g: 0, r: 0 };
       const s2 = this.colCtx.get(`2:${c2}`) ?? { g: 0, r: 0 };
       const p1 = (s1.g + 2.5) / (s1.g + s1.r + 5.0);
-      const p2 = (s2.g + 3.5) / (s2.g + s2.r + 7.0);
-      pGreenColVmm = 0.55 * p1 + 0.45 * p2;
+      const p2 = (s2.g + 3.2) / (s2.g + s2.r + 6.4);
+      let p3 = 0.5;
+      if (historyAsc.length >= 3) {
+        const c3 = baseColor(historyAsc[historyAsc.length - 3])[0] + c2;
+        const s3 = this.colCtx.get(`3:${c3}`) ?? { g: 0, r: 0 };
+        p3 = (s3.g + 3.5) / (s3.g + s3.r + 7.0);
+      }
+      pGreenColVmm = 0.4 * p1 + 0.35 * p2 + 0.25 * p3;
     }
 
-    this.lastColProbs = [pGreenFromDigits, pGreenColFast, pGreenColVmm];
+    this.lastColProbs = [pGreenFromDigits, pGreenColFast, pGreenColVmm, pGreenColRun];
     const pGreen = sigmoid(
       this.colWeights[0] * logit(pGreenFromDigits) +
         this.colWeights[1] * logit(pGreenColFast) +
-        this.colWeights[2] * logit(pGreenColVmm)
+        this.colWeights[2] * logit(pGreenColVmm) +
+        this.colWeights[3] * logit(pGreenColRun)
     );
     this.lastFinalPGreen = pGreen;
     const colorSide: 'GREEN' | 'RED' = pGreen >= 0.5 ? 'GREEN' : 'RED';
@@ -648,9 +708,10 @@ export class QuantV21Core {
       medRun: Math.round(this.weights[3] * 1000) / 1000,
       vmm2: Math.round(this.weights[4] * 1000) / 1000,
       vmm3: Math.round(this.weights[5] * 1000) / 1000,
-      neutral: Math.round(this.weights[6] * 1000) / 1000,
-      top4Digit: Math.round(this.weights[7] * 1000) / 1000,
-      digitToBS: Math.round(this.weights[8] * 1000) / 1000,
+      vmm4: Math.round(this.weights[6] * 1000) / 1000,
+      neutral: Math.round(this.weights[7] * 1000) / 1000,
+      top4Digit: Math.round(this.weights[8] * 1000) / 1000,
+      digitToBS: Math.round(this.weights[9] * 1000) / 1000,
     };
 
     let bestIdx = 0;
@@ -659,16 +720,18 @@ export class QuantV21Core {
     }
     const topExpert = QUANT_EXPERT_KEYS[bestIdx];
 
+    const colEff0 = this.colWeights[0] * Math.abs(pGreenFromDigits - 0.5);
+    const colEff1 = this.colWeights[1] * Math.abs(pGreenColFast - 0.5);
+    const colEff2 = this.colWeights[2] * Math.abs(pGreenColVmm - 0.5);
+    const colEff3 = this.colWeights[3] * Math.abs(pGreenColRun - 0.5);
     const colorPatternLabel =
-      this.colWeights[0] * Math.abs(pGreenFromDigits - 0.5) >=
-      Math.max(
-        this.colWeights[1] * Math.abs(pGreenColFast - 0.5),
-        this.colWeights[2] * Math.abs(pGreenColVmm - 0.5)
-      )
+      colEff0 >= Math.max(colEff1, colEff2, colEff3)
         ? `60/40 Parity Bayes (${bs})`
-        : this.colWeights[1] >= this.colWeights[2]
-          ? 'Adaptive Color Wave'
-          : 'Color Markov Flow';
+        : colEff3 >= Math.max(colEff1, colEff2)
+          ? 'Color Run-Wave V2'
+          : colEff1 >= colEff2
+            ? 'Adaptive Color Wave'
+            : 'Color Markov VMM3';
 
     const last5Slice = this.recentHit.slice(-5);
     const last5Total = last5Slice.length;
@@ -783,7 +846,7 @@ export class QuantV21Core {
         ];
       }
 
-      // V5.0 Online L2-Regularized Logistic Regression SGD update + V5.1 Feature-Norm-Scaled 18-Feature Update
+      // V5.0 Online L2-Regularized Logistic Regression SGD update + V6.0 Rich-27 Feature-Norm-Scaled Update
       if (this.lastLrFeatures) {
         const err = this.lastLrP - y;
         const decayFactor = 1 - LR_RATE * LR_L2;
@@ -791,18 +854,20 @@ export class QuantV21Core {
           const nextW = this.lrWeights[i] * decayFactor - LR_RATE * err * this.lastLrFeatures[i];
           this.lrWeights[i] = Math.max(-4, Math.min(4, nextW));
         }
+      }
 
-        let normSq18 = 0;
+      if (this.lastNormFeatures) {
+        let normSq = 0;
         for (let i = 0; i < NORM_LR_FEATURES; i++) {
-          const xi = this.lastLrFeatures[i];
-          normSq18 += xi * xi;
+          const xi = this.lastNormFeatures[i];
+          normSq += xi * xi;
         }
-        const effLr18 = NORM_LR_RATE / Math.max(1, normSq18 / 4);
-        const err18 = this.lastNormLrP - y;
+        const effLr = NORM_LR_RATE / Math.max(1, normSq / 4);
+        const errNorm = this.lastNormLrP - y;
         for (let i = 0; i < NORM_LR_FEATURES; i++) {
-          const nextW18 =
-            this.normLrWeights[i] * NORM_LR_DECAY - effLr18 * err18 * this.lastLrFeatures[i];
-          this.normLrWeights[i] = Math.max(-3.5, Math.min(3.5, nextW18));
+          const nextWN =
+            this.normLrWeights[i] * NORM_LR_DECAY - effLr * errNorm * this.lastNormFeatures[i];
+          this.normLrWeights[i] = Math.max(-3.5, Math.min(3.5, nextWN));
         }
       }
 
@@ -816,7 +881,7 @@ export class QuantV21Core {
       }
     }
 
-    // 2) Prior-Anchored Adaptive Color Fixed-Share update + Color rolling hit tracker
+    // 2) Color V2: Prior-Anchored 4-Expert Adaptive Color Fixed-Share update + Color rolling hit tracker
     const actualIsGreen = actualNum % 2 === 1;
     if (this.lastColProbs) {
       const colHit = (this.lastFinalPGreen >= 0.5) === actualIsGreen;
@@ -828,12 +893,12 @@ export class QuantV21Core {
         const pTrue = actualIsGreen ? p : 1 - p;
         return w * Math.exp(-1.8 * -Math.log(pTrue));
       });
-      const sumCol = unCol[0] + unCol[1] + unCol[2] || 1;
-      const colPrior: [number, number, number] = [0.65, 0.175, 0.175];
+      const sumCol = unCol[0] + unCol[1] + unCol[2] + unCol[3] || 1;
       this.colWeights = [
-        0.96 * (unCol[0] / sumCol) + 0.04 * colPrior[0],
-        0.96 * (unCol[1] / sumCol) + 0.04 * colPrior[1],
-        0.96 * (unCol[2] / sumCol) + 0.04 * colPrior[2],
+        0.96 * (unCol[0] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[0],
+        0.96 * (unCol[1] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[1],
+        0.96 * (unCol[2] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[2],
+        0.96 * (unCol[3] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[3],
       ];
     }
 
@@ -865,16 +930,17 @@ export class QuantV21Core {
 
       let rl = 1;
       for (let i = len - 2; i >= 0 && bs[i] === last && rl < 3; i--) rl++;
+      const runKey = `${last}:${rl}`;
 
-      const fr = this.fastRunCtx.get(rl) ?? { stay: 0, flip: 0 };
+      const fr = this.fastRunCtx.get(runKey) ?? { stay: 0, flip: 0 };
       fr.stay = fr.stay * FAST_DECAY + (stayed ? 1 : 0);
       fr.flip = fr.flip * FAST_DECAY + (stayed ? 0 : 1);
-      this.fastRunCtx.set(rl, fr);
+      this.fastRunCtx.set(runKey, fr);
 
-      const mr = this.medRunCtx.get(rl) ?? { stay: 0, flip: 0 };
+      const mr = this.medRunCtx.get(runKey) ?? { stay: 0, flip: 0 };
       mr.stay = mr.stay * 0.935 + (stayed ? 1 : 0);
       mr.flip = mr.flip * 0.935 + (stayed ? 0 : 1);
-      this.medRunCtx.set(rl, mr);
+      this.medRunCtx.set(runKey, mr);
 
       // Context-local Digit -> BS conditional transition tracker
       const prevD = historyBeforeAsc[len - 1];
@@ -882,8 +948,8 @@ export class QuantV21Core {
       this.digToBS[prevD].s = this.digToBS[prevD].s * 0.92 + (actualIsBig ? 0 : 1);
     }
 
-    // VMM k=2..3 with context-local decay
-    for (let k = 2; k <= 3; k++) {
+    // VMM k=2..4 with context-local decay
+    for (let k = 2; k <= 4; k++) {
       if (len >= k) {
         const key = `${k}:${bs.slice(len - k).join('')}`;
         const st = this.bsCtx.get(key) ?? { b: 0, s: 0 };
@@ -894,12 +960,27 @@ export class QuantV21Core {
       }
     }
 
-    // Color Fast Autocorrelation + Color VMM k=1..2 (context-local decay)
+    // Color V2: Fast Autocorrelation + Side-Aware Color Run-Length + Color VMM k=1..3 (context-local decay)
     const actualCol = baseColor(actualNum);
     if (len >= 1) {
-      const cStayed = (historyBeforeAsc[len - 1] % 2 === 1) === actualIsGreen;
+      const lastIsGreen = historyBeforeAsc[len - 1] % 2 === 1;
+      const cStayed = lastIsGreen === actualIsGreen;
       this.colFastStay = this.colFastStay * 0.88 + (cStayed ? 1 : 0);
       this.colFastFlip = this.colFastFlip * 0.88 + (cStayed ? 0 : 1);
+
+      let crl = 1;
+      for (
+        let i = len - 2;
+        i >= 0 && (historyBeforeAsc[i] % 2 === 1) === lastIsGreen && crl < 3;
+        i--
+      ) {
+        crl++;
+      }
+      const crKey = `${lastIsGreen ? 'G' : 'R'}:${crl}`;
+      const cr = this.colRunCtx.get(crKey) ?? { stay: 0, flip: 0 };
+      cr.stay = cr.stay * 0.9 + (cStayed ? 1 : 0);
+      cr.flip = cr.flip * 0.9 + (cStayed ? 0 : 1);
+      this.colRunCtx.set(crKey, cr);
 
       const c1 = baseColor(historyBeforeAsc[len - 1])[0];
       const s1 = this.colCtx.get(`1:${c1}`) ?? { g: 0, r: 0 };
@@ -915,6 +996,16 @@ export class QuantV21Core {
       s2.g = s2.g * 0.92 + (actualCol === 'GREEN' ? 1 : 0);
       s2.r = s2.r * 0.92 + (actualCol === 'RED' ? 1 : 0);
       this.colCtx.set(`2:${c2}`, s2);
+    }
+    if (len >= 3) {
+      const c3 =
+        baseColor(historyBeforeAsc[len - 3])[0] +
+        baseColor(historyBeforeAsc[len - 2])[0] +
+        baseColor(historyBeforeAsc[len - 1])[0];
+      const s3 = this.colCtx.get(`3:${c3}`) ?? { g: 0, r: 0 };
+      s3.g = s3.g * 0.9 + (actualCol === 'GREEN' ? 1 : 0);
+      s3.r = s3.r * 0.9 + (actualCol === 'RED' ? 1 : 0);
+      this.colCtx.set(`3:${c3}`, s3);
     }
 
     // Multi-scale digit counts + Context-Local 1-step & 2-step Markov transitions

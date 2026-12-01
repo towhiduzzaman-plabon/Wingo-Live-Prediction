@@ -310,15 +310,37 @@ export function AnalyticsView({
     void loadCloudDatasets();
   }, [loadCloudDatasets]);
 
-  const effective30s = useMemo(() => {
-    if (loadedFromCloud) return records30s;
-    return activeTimeframe === '30S' ? localRecords : [];
-  }, [activeTimeframe, loadedFromCloud, localRecords, records30s]);
+  const mergeCloudWithLiveLocal = useCallback(
+    (cloudList: PredictionRecord[], isActiveTf: boolean): PredictionRecord[] => {
+      if (!loadedFromCloud) {
+        return isActiveTf ? localRecords : [];
+      }
+      if (!isActiveTf || localRecords.length === 0) return cloudList;
+      const byPeriod = new Map<string, PredictionRecord>();
+      for (const rec of cloudList) {
+        if (rec.period) byPeriod.set(rec.period, rec);
+      }
+      for (const rec of localRecords) {
+        if (!rec.period) continue;
+        const existing = byPeriod.get(rec.period);
+        if (!existing || (existing.status === 'WAIT' && rec.status !== 'WAIT')) {
+          byPeriod.set(rec.period, rec);
+        }
+      }
+      return Array.from(byPeriod.values());
+    },
+    [loadedFromCloud, localRecords]
+  );
 
-  const effective1m = useMemo(() => {
-    if (loadedFromCloud) return records1m;
-    return activeTimeframe === '1M' ? localRecords : [];
-  }, [activeTimeframe, loadedFromCloud, localRecords, records1m]);
+  const effective30s = useMemo(
+    () => mergeCloudWithLiveLocal(records30s, activeTimeframe === '30S'),
+    [activeTimeframe, mergeCloudWithLiveLocal, records30s]
+  );
+
+  const effective1m = useMemo(
+    () => mergeCloudWithLiveLocal(records1m, activeTimeframe === '1M'),
+    [activeTimeframe, mergeCloudWithLiveLocal, records1m]
+  );
 
   const scopedRows = useMemo(() => {
     if (scope === '30S') return effective30s;
@@ -752,7 +774,7 @@ export function AnalyticsView({
       {/* At-a-Glance Market Time, Day & Bad-Date Radar (BD Time UTC+6) */}
       {!loading && (
         <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-4">
-          {/* Top Live Right-Now Play/Avoid Verdict Banner */}
+          {/* Top Live Right-Now Play/Avoid Verdict Banner (Enter-Now Score + Countdown) */}
           <div
             className={`rounded-xl border p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
               timeIntel.currentVerdict.action === 'PLAY'
@@ -780,24 +802,34 @@ export function AnalyticsView({
                         : 'text-amber-800 dark:text-amber-300'
                   }`}
                 >
-                  {timeIntel.currentVerdict.headline}
+                  {timeIntel.currentVerdict.headlineBn}
+                </span>
+                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white/80 dark:bg-[#0B0F19]/85 text-slate-800 dark:text-slate-100 tabular-nums">
+                  Score {timeIntel.currentVerdict.playScore}/100
                 </span>
                 <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-white/75 dark:bg-[#0B0F19]/80 text-slate-700 dark:text-slate-200 tabular-nums">
                   NOW · {timeIntel.currentVerdict.currentHourBucket.label12h} BD ({timeIntel.nowBd.weekdayShort}, {timeIntel.nowBd.shortDate})
                 </span>
               </div>
               <p className="text-xs text-slate-700 dark:text-slate-300">
-                {timeIntel.currentVerdict.detail}
+                {timeIntel.currentVerdict.headline} · {timeIntel.currentVerdict.detail}
               </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums shrink-0">
               {timeIntel.currentVerdict.nextGoodHour && (
                 <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
-                  <p className="text-[10px] text-slate-500 dark:text-slate-400">Next Best Hour</p>
-                  <p className="font-bold text-emerald-700 dark:text-emerald-400">
-                    {timeIntel.currentVerdict.nextGoodHour.label12h} BD ({timeIntel.currentVerdict.nextGoodHour.winRate}%)
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                    পরবর্তী সেরা সময় (Next Best)
                   </p>
+                  <p className="font-bold text-emerald-700 dark:text-emerald-400">
+                    {timeIntel.currentVerdict.nextGoodHour.range12h} ({timeIntel.currentVerdict.nextGoodHour.winRate}%)
+                  </p>
+                  {timeIntel.currentVerdict.nextGoodCountdown && (
+                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {timeIntel.currentVerdict.nextGoodCountdown}
+                    </p>
+                  )}
                 </div>
               )}
               <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
@@ -814,6 +846,239 @@ export function AnalyticsView({
                   <p className="font-bold text-slate-600 dark:text-slate-300">No Active Drop</p>
                 )}
               </div>
+            </div>
+          </div>
+
+          {/* Exact All-Day Play Schedule ("এই সময় গেম প্লে করো" vs "এই সময় একদম খেলবে না") */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {/* Best Play Windows Card */}
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <h3 className="font-display text-xs sm:text-sm font-extrabold text-emerald-800 dark:text-emerald-300">
+                    এই সময় গেম প্লে করো (Best Market Windows · BD)
+                  </h3>
+                </div>
+                <span className="font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                  Real History
+                </span>
+              </div>
+
+              {timeIntel.bestPlayWindows.length > 0 ? (
+                <div className="space-y-1.5">
+                  {timeIntel.bestPlayWindows.map((win) => (
+                    <div
+                      key={`play-${win.startHour}-${win.endHour}`}
+                      className={`rounded-lg border px-2.5 py-2 font-mono text-xs tabular-nums flex flex-wrap items-center justify-between gap-2 ${
+                        win.isActiveNow
+                          ? 'border-emerald-500 bg-emerald-500/15'
+                          : 'border-emerald-500/25 bg-white/80 dark:bg-[#0B0F19]/75'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-slate-950 dark:text-white">
+                            {win.rangeLabel}
+                          </span>
+                          <span
+                            className={`text-[9.5px] font-extrabold px-1.5 py-0.5 rounded ${
+                              win.isActiveNow
+                                ? 'bg-emerald-600 text-white'
+                                : win.grade === 'GOLDEN'
+                                  ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            {win.isActiveNow ? 'LIVE NOW' : win.grade === 'GOLDEN' ? 'GOLDEN' : 'GOOD'}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
+                          {win.wins}W/{win.losses}L ({win.total}r) · S4 বাস্ট: {win.s4Losses} · {win.countdownLabel}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-extrabold text-emerald-700 dark:text-emerald-400 text-sm leading-tight">
+                          {win.winRate}% WR
+                        </p>
+                        <p className="text-[10.5px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          {win.pnl >= 0 ? '+' : ''}
+                          {formatBdt(win.pnl)}৳
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  পর্যাপ্ত ক্লাউড রাউন্ড জমলেই অটোমেটিক সেরা খেলার টাইম এখানে লক হবে (কমপক্ষে ৬+ রাউন্ড/ঘণ্টা প্রয়োজন)।
+                </p>
+              )}
+
+              {timeIntel.peakHalfHours.length > 0 && (
+                <div className="pt-1.5 border-t border-emerald-500/20 space-y-1">
+                  <p className="text-[10.5px] font-bold text-emerald-800 dark:text-emerald-300">
+                    🎯 ৩০-মিনিট পিক স্নাইপার স্লট (Exact 30m Sweet Spots):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {timeIntel.peakHalfHours.map((slot) => (
+                      <span
+                        key={slot.slotIndex}
+                        className="font-mono text-[10.5px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-900 dark:text-emerald-200 tabular-nums"
+                      >
+                        {slot.rangeLabel} · {slot.winRate}% ({slot.total}r)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Avoid / Danger Windows Card */}
+            <div className="rounded-xl border border-rose-500/35 bg-rose-500/[0.06] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <ShieldAlert className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <h3 className="font-display text-xs sm:text-sm font-extrabold text-rose-800 dark:text-rose-300">
+                    এই সময় একদম খেলবে না (Bad Market · High S4 Risk)
+                  </h3>
+                </div>
+                <span className="font-mono text-[10px] font-bold text-rose-700 dark:text-rose-400">
+                  Loss Trap
+                </span>
+              </div>
+
+              {timeIntel.avoidPlayWindows.length > 0 ? (
+                <div className="space-y-1.5">
+                  {timeIntel.avoidPlayWindows.map((win) => (
+                    <div
+                      key={`avoid-${win.startHour}-${win.endHour}`}
+                      className={`rounded-lg border px-2.5 py-2 font-mono text-xs tabular-nums flex flex-wrap items-center justify-between gap-2 ${
+                        win.isActiveNow
+                          ? 'border-rose-500 bg-rose-500/15'
+                          : 'border-rose-500/25 bg-white/80 dark:bg-[#0B0F19]/75'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-slate-950 dark:text-white">
+                            {win.rangeLabel}
+                          </span>
+                          <span className="text-[9.5px] font-extrabold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-800 dark:text-rose-300">
+                            {win.isActiveNow ? 'DANGER NOW' : 'AVOID'}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-slate-600 dark:text-slate-400 mt-0.5">
+                          {win.wins}W/{win.losses}L ({win.total}r) · S4 বাস্ট: {win.s4Losses}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <p className="font-extrabold text-rose-700 dark:text-rose-400 text-sm leading-tight">
+                          {win.winRate}% WR
+                        </p>
+                        <p className="text-[10.5px] font-semibold text-rose-700 dark:text-rose-400">
+                          {win.pnl >= 0 ? '+' : ''}
+                          {formatBdt(win.pnl)}৳
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  এখনো কোনো নিশ্চিত খারাপ ঘণ্টা বা বড় S4 ট্র্যাপ জোন পাওয়া যায়নি।
+                </p>
+              )}
+
+              {timeIntel.avoidHalfHours.length > 0 && (
+                <div className="pt-1.5 border-t border-rose-500/20 space-y-1">
+                  <p className="text-[10.5px] font-bold text-rose-800 dark:text-rose-300">
+                    ⚠️ ৩০-মিনিট ডেঞ্জার স্লট (Avoid 30m Slots):
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {timeIntel.avoidHalfHours.map((slot) => (
+                      <span
+                        key={slot.slotIndex}
+                        className="font-mono text-[10.5px] font-bold px-2 py-0.5 rounded bg-rose-500/15 text-rose-900 dark:text-rose-200 tabular-nums"
+                      >
+                        {slot.rangeLabel} · {slot.winRate}% ({slot.total}r)
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 4-Block All-Day Session Tracker (সকাল / দুপুর / সন্ধ্যা-রাত / গভীর রাত) */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-xs sm:text-sm font-bold text-slate-950 dark:text-white">
+                সারাদিনের ৪ বেলা মার্কেট রিপোর্ট (All-Day 4-Session Tracker · BD Time)
+              </h3>
+              {timeIntel.bestSession && (
+                <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                  সেরা বেলা: {timeIntel.bestSession.titleBn} ({timeIntel.bestSession.winRate}%)
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+              {timeIntel.daySessions.map((sess) => {
+                const hasData = sess.total > 0;
+                const cardTone =
+                  sess.status === 'GOLDEN' || sess.status === 'GOOD'
+                    ? 'border-emerald-500/40 bg-emerald-500/10'
+                    : sess.status === 'AVOID'
+                      ? 'border-rose-500/40 bg-rose-500/10'
+                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19]/60';
+                const wrTone =
+                  sess.status === 'GOLDEN' || sess.status === 'GOOD'
+                    ? 'text-emerald-700 dark:text-emerald-400'
+                    : sess.status === 'AVOID'
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-slate-900 dark:text-white';
+                return (
+                  <div
+                    key={sess.id}
+                    className={`rounded-xl border p-3 font-mono tabular-nums space-y-1 ${cardTone} ${
+                      sess.isCurrentSession ? 'ring-2 ring-amber-500/80' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-sans text-xs font-bold text-slate-900 dark:text-white truncate">
+                        {sess.titleBn}
+                      </span>
+                      {sess.isCurrentSession && (
+                        <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500 text-slate-950 shrink-0">
+                          NOW
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      {sess.rangeLabel}
+                    </p>
+                    <div className="flex items-baseline justify-between pt-0.5">
+                      <span className={`text-lg font-extrabold ${wrTone}`}>
+                        {hasData ? `${sess.winRate}%` : '--'}
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold ${
+                          sess.pnl >= 0
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        {hasData ? `${sess.pnl >= 0 ? '+' : ''}${formatBdt(sess.pnl)}৳` : '0r'}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-slate-600 dark:text-slate-400">
+                      {hasData
+                        ? `${sess.wins}W/${sess.losses}L (${sess.total}r) · ${sess.s4Losses}×S4`
+                        : 'ডেটা জমেনি'}
+                    </p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
