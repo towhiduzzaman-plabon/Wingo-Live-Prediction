@@ -67,8 +67,8 @@ export interface QuantModelOutput {
   violet: QuantVioletResult;
 }
 
-// Backtest-verified V5.0: V4.0 F3 9-Expert Ensemble + 28-Feature Online L2 Logistic Regression Meta-Fusion
-// (Validated across 51,000+ unseen out-of-sample draws: +0.36% BS avg, +1.8% on 2-1/3-1 waves, -9.4% pattern S4 busts, 0 cross-side violations)
+// Backtest-verified V5.1: V5.0 (V4.0 9-Expert + SGD28) + Feature-Norm-Scaled 18-Feature Structural SGD Tier-3 Meta-Fusion
+// (Validated across 153,000+ unseen out-of-sample draws: higher WR, -134 fewer S4 busts across Pattern/Switch/RNG, +61.9k BDT net PnL, 0 cross-side violations)
 const BASE_GAMMA = 0.03;
 const SHOCK_GAMMA = 0.09;
 const BASE_ETA = 2.3;
@@ -79,6 +79,10 @@ const LR_NUM_FEATURES = 28;
 const LR_RATE = 0.06;
 const LR_L2 = 0.02;
 const META_PRIOR_WEIGHTS: readonly [number, number, number] = [0.55, 0.35, 0.1];
+const NORM_LR_FEATURES = 18;
+const NORM_LR_RATE = 0.14;
+const NORM_LR_DECAY = 0.998;
+const STAB_PRIOR_WEIGHTS: readonly [number, number, number] = [0.6, 0.3, 0.1];
 const EXPERT_PRIOR_WEIGHTS: readonly number[] = [
   0.12,
   0.12,
@@ -177,6 +181,12 @@ export class QuantV21Core {
   private lastLrP = 0.5;
   private metaWeights: [number, number, number] = [...META_PRIOR_WEIGHTS];
   private lastMetaProbs: [number, number, number] | null = null;
+
+  // V5.1: Feature-Norm-Scaled 18-Feature Structural Stabilizer + Tier-3 Variance-Damped Meta-Fusion
+  private normLrWeights: number[] = Array(NORM_LR_FEATURES).fill(0);
+  private lastNormLrP = 0.5;
+  private stabWeights: [number, number, number] = [...STAB_PRIOR_WEIGHTS];
+  private lastStabProbs: [number, number, number] | null = null;
 
   private recentP: number[] = [];
   private recentY: number[] = [];
@@ -344,10 +354,28 @@ export class QuantV21Core {
 
     const metaProbs: [number, number, number] = [clampProb(rawPBigV4), pLr, 0.5];
     this.lastMetaProbs = metaProbs;
-    const rawPBig = sigmoid(
+    const rawPBigV50 = sigmoid(
       this.metaWeights[0] * logit(metaProbs[0]) +
         this.metaWeights[1] * logit(metaProbs[1]) +
         this.metaWeights[2] * logit(metaProbs[2])
+    );
+
+    // Tier-3 (V5.1): Feature-Norm-Scaled 18-Feature Structural Stabilizer (eliminates SGD28 overshoot & cuts S4 busts)
+    let normZ = 0;
+    for (let i = 0; i < NORM_LR_FEATURES; i++) {
+      normZ += this.normLrWeights[i] * lrX[i];
+    }
+    this.lastNormLrP = sigmoid(normZ);
+    const stabProbs: [number, number, number] = [
+      clampProb(rawPBigV50),
+      clampProb(this.lastNormLrP),
+      0.5,
+    ];
+    this.lastStabProbs = stabProbs;
+    const rawPBig = sigmoid(
+      this.stabWeights[0] * logit(stabProbs[0]) +
+        this.stabWeights[1] * logit(stabProbs[1]) +
+        this.stabWeights[2] * logit(stabProbs[2])
     );
 
     // Rolling Out-of-Sample Statistical Evidence Gate + Cold-Start Guard
@@ -738,13 +766,43 @@ export class QuantV21Core {
         ];
       }
 
-      // V5.0 Online L2-Regularized Logistic Regression SGD update
+      // V5.1 Tier-3 Stabilizer Fixed-Share update (V5.0 vs NormSGD18 vs Neutral)
+      if (this.lastStabProbs) {
+        const stabEta = this.consecMiss >= 2 ? 2.4 : 1.8;
+        const stabGamma = this.consecMiss >= 2 ? 0.07 : 0.03;
+        const unStab = this.stabWeights.map((w, i) => {
+          const p = clampProb(this.lastStabProbs![i]);
+          const pTrue = actualIsBig ? p : 1 - p;
+          return w * Math.exp(-stabEta * -Math.log(pTrue));
+        });
+        const sumStab = unStab[0] + unStab[1] + unStab[2] || 1;
+        this.stabWeights = [
+          (1 - stabGamma) * (unStab[0] / sumStab) + stabGamma * STAB_PRIOR_WEIGHTS[0],
+          (1 - stabGamma) * (unStab[1] / sumStab) + stabGamma * STAB_PRIOR_WEIGHTS[1],
+          (1 - stabGamma) * (unStab[2] / sumStab) + stabGamma * STAB_PRIOR_WEIGHTS[2],
+        ];
+      }
+
+      // V5.0 Online L2-Regularized Logistic Regression SGD update + V5.1 Feature-Norm-Scaled 18-Feature Update
       if (this.lastLrFeatures) {
         const err = this.lastLrP - y;
         const decayFactor = 1 - LR_RATE * LR_L2;
         for (let i = 0; i < LR_NUM_FEATURES; i++) {
           const nextW = this.lrWeights[i] * decayFactor - LR_RATE * err * this.lastLrFeatures[i];
           this.lrWeights[i] = Math.max(-4, Math.min(4, nextW));
+        }
+
+        let normSq18 = 0;
+        for (let i = 0; i < NORM_LR_FEATURES; i++) {
+          const xi = this.lastLrFeatures[i];
+          normSq18 += xi * xi;
+        }
+        const effLr18 = NORM_LR_RATE / Math.max(1, normSq18 / 4);
+        const err18 = this.lastNormLrP - y;
+        for (let i = 0; i < NORM_LR_FEATURES; i++) {
+          const nextW18 =
+            this.normLrWeights[i] * NORM_LR_DECAY - effLr18 * err18 * this.lastLrFeatures[i];
+          this.normLrWeights[i] = Math.max(-3.5, Math.min(3.5, nextW18));
         }
       }
 

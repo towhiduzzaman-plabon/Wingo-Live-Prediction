@@ -522,6 +522,10 @@ export function Homepage({
     '30S': 0,
     '1M': 0,
   });
+  const lastHydrationSeedSigRef = useRef<Record<Timeframe, string>>({
+    '30S': '',
+    '1M': '',
+  });
   const runAnalysisRef = useRef<
     (
       periodStr: string,
@@ -1624,10 +1628,9 @@ export function Homepage({
         });
 
         // Cold-Start Auto-Hydration: if the server buffer has < 95 draws (e.g. serverless cold start
-        // where upstream only returns 10 draws), supply up to 160 verified historical draws from
-        // cloud/local records so Quant V5.0 immediately runs with full 100+ draw precision.
-        let seedDraws: LotteryDrawItem[] | null = null;
-        if (serverDrawCountRef.current[tf] < 95) {
+        // where upstream only returns 10 draws), supply up to 160 verified historical draws within
+        // 220 periods of the latest known issue so Quant V5.1 immediately runs with full precision.
+        const buildEligibleSeedDraws = (anchorIssue?: string): LotteryDrawItem[] | null => {
           const seedMap = new Map<string, string>();
           for (const d of recentDrawsRef.current) {
             if (d?.issueNumber && d.number !== undefined) {
@@ -1642,19 +1645,40 @@ export function Homepage({
               rec.drawNum <= 9 &&
               !seedMap.has(rec.period)
             ) {
+              if (anchorIssue) {
+                const gap = computePeriodGap(anchorIssue, rec.period);
+                if (gap < 0 || gap > 220) continue;
+              }
               seedMap.set(rec.period, String(rec.drawNum));
             }
             if (seedMap.size >= 160) break;
           }
-          if (seedMap.size >= 12 && seedMap.size > serverDrawCountRef.current[tf] + 5) {
-            seedDraws = Array.from(seedMap.entries())
-              .sort((a, b) => safeComparePeriodDesc(a[0], b[0]))
-              .slice(0, 160)
-              .map(([issueNumber, number]) => ({ issueNumber, number }));
+          const filtered = Array.from(seedMap.entries())
+            .filter(([issue]) => {
+              if (!anchorIssue) return true;
+              const gap = computePeriodGap(anchorIssue, issue);
+              return gap >= 0 && gap <= 220;
+            })
+            .sort((a, b) => safeComparePeriodDesc(a[0], b[0]))
+            .slice(0, 160)
+            .map(([issueNumber, number]) => ({ issueNumber, number }));
+          return filtered.length >= 12 ? filtered : null;
+        };
+
+        let seedDraws: LotteryDrawItem[] | null = null;
+        if (serverDrawCountRef.current[tf] < 95) {
+          const knownAnchor = recentDrawsRef.current[0]?.issueNumber;
+          const candidateSeeds = buildEligibleSeedDraws(knownAnchor);
+          if (candidateSeeds && candidateSeeds.length > serverDrawCountRef.current[tf] + 5) {
+            const sig = `${candidateSeeds.length}:${candidateSeeds[0].issueNumber}:${candidateSeeds[candidateSeeds.length - 1].issueNumber}:${serverDrawCountRef.current[tf]}`;
+            if (lastHydrationSeedSigRef.current[tf] !== sig) {
+              seedDraws = candidateSeeds;
+              lastHydrationSeedSigRef.current[tf] = sig;
+            }
           }
         }
 
-        const serverRes = seedDraws
+        let serverRes = seedDraws
           ? await fetch(`/api/live-signal?${params.toString()}`, {
               method: 'POST',
               headers: {
@@ -1679,7 +1703,7 @@ export function Homepage({
         window.clearTimeout(serverTimeout);
 
         if (serverRes.ok) {
-          const payload = (await serverRes.json()) as {
+          let payload = (await serverRes.json()) as {
             ok?: boolean;
             latestIssue?: string;
             nextPeriod?: string;
@@ -1687,6 +1711,46 @@ export function Homepage({
             draws?: LotteryDrawItem[];
             prediction?: ActivePrediction;
           };
+
+          // Instant Cold-Start Recovery: if a GET hit a freshly cold-started serverless instance
+          // (< 30 draws) while this client holds >= 20 verified recent draws within 220 periods,
+          // hydrate immediately before locking the active signal.
+          const returnedDepth =
+            typeof payload?.drawCount === 'number'
+              ? payload.drawCount
+              : Array.isArray(payload?.draws)
+                ? payload.draws.length
+                : 0;
+          if (!seedDraws && payload?.ok && payload.latestIssue && returnedDepth < 30) {
+            const instantSeeds = buildEligibleSeedDraws(payload.latestIssue);
+            if (instantSeeds && instantSeeds.length >= Math.max(20, returnedDepth + 10)) {
+              try {
+                const retryRes = await fetch(`/api/live-signal?${params.toString()}`, {
+                  method: 'POST',
+                  headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    tf,
+                    engine: reqEngine,
+                    autoPilot: reqAutoPilot ? '1' : '0',
+                    seedDraws: instantSeeds,
+                  }),
+                  cache: 'no-store',
+                });
+                if (retryRes.ok) {
+                  const retryPayload = (await retryRes.json()) as typeof payload;
+                  if (retryPayload?.ok && retryPayload.prediction) {
+                    payload = retryPayload;
+                    serverRes = retryRes;
+                  }
+                }
+              } catch {
+                // Keep initial response on network blip
+              }
+            }
+          }
 
           if (timeframeRef.current !== tf) {
             isFetchingRef.current = false;
