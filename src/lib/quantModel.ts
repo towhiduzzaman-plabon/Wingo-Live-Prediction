@@ -112,7 +112,7 @@ const APEX_PRIOR_WEIGHTS: readonly [number, number, number, number, number] = [
   0.07,
   0.05,
 ];
-const COLOR_PRIOR_WEIGHTS: readonly [number, number, number, number] = [0.58, 0.14, 0.16, 0.12];
+const COLOR_PRIOR_WEIGHTS: readonly [number, number, number, number] = [0.54, 0.15, 0.16, 0.15];
 const EXPERT_PRIOR_WEIGHTS: readonly number[] = [
   0.11,
   0.11,
@@ -491,7 +491,9 @@ export class QuantV21Core {
         const b = node ? node.b : 0;
         const lw = node ? node.lw : 0;
         const pNode = (a + 0.6) / (a + b + 1.2);
-        const weight = Math.exp(Math.max(-15, Math.min(15, lw))) * (0.25 + 0.15 * d);
+        const effCnt = a + b;
+        const confGate = effCnt / (effCnt + 0.8 * d);
+        const weight = Math.exp(Math.max(-8, Math.min(8, lw))) * (0.25 + 0.15 * d) * confGate;
         ctmNum += weight * pNode;
         ctmDen += weight;
       }
@@ -525,14 +527,22 @@ export class QuantV21Core {
           suf8 = (historyAsc[hLen - d] >= 5 ? '1' : '0') + suf8;
           const k8 = `${d}:${suf8}`;
           const nf = this.apexFastCtm.get(k8);
-          const pf = ((nf ? nf.a : 0) + 0.55) / ((nf ? nf.a + nf.b : 0) + 1.1);
-          const wf = Math.exp(Math.max(-14, Math.min(14, nf ? nf.lw : 0))) * (0.25 + 0.14 * d);
+          const cntF = nf ? nf.a + nf.b : 0;
+          const pf = ((nf ? nf.a : 0) + 0.55) / (cntF + 1.1);
+          const wf =
+            Math.exp(Math.max(-8, Math.min(8, nf ? nf.lw : 0))) *
+            (0.25 + 0.14 * d) *
+            (cntF / (cntF + 0.8 * d));
           numF += wf * pf;
           denF += wf;
 
           const ns = this.apexSlowCtm.get(k8);
-          const ps = ((ns ? ns.a : 0) + 0.65) / ((ns ? ns.a + ns.b : 0) + 1.3);
-          const ws = Math.exp(Math.max(-14, Math.min(14, ns ? ns.lw : 0))) * (0.25 + 0.14 * d);
+          const cntS = ns ? ns.a + ns.b : 0;
+          const ps = ((ns ? ns.a : 0) + 0.65) / (cntS + 1.3);
+          const ws =
+            Math.exp(Math.max(-8, Math.min(8, ns ? ns.lw : 0))) *
+            (0.25 + 0.14 * d) *
+            (cntS / (cntS + 0.8 * d));
           numS += ws * ps;
           denS += ws;
         }
@@ -626,7 +636,7 @@ export class QuantV21Core {
     const antiScores = new Array<number>(10);
     for (let d = 0; d < 10; d++) {
       const medW = this.medDigit[d] + 2.8;
-      const fastW = this.fastDigit[d] * 0.85;
+      const fastW = this.fastDigit[d] * 1.4;
       const trans1 = lastDig >= 0 ? this.digitTrans[lastDig][d] * 0.45 : 0;
       const trans2 = pairArr ? pairArr[d] * 0.65 : 0;
       hotScores[d] = medW + fastW + trans1 + trans2;
@@ -669,8 +679,10 @@ export class QuantV21Core {
     // Color V2: Prior-Anchored 4-Expert Adaptive Color Engine:
     // [0] 60/40 Size <-> Color Parity Geometry | [1] Fast Color Autocorrelation
     // [2] Color VMM k=1..3 | [3] Side-Aware Color Run-Length (G:1..3 vs R:1..3)
-    const pGreenFromDigits =
+    const pGreenRawDig =
       digitProbs[1] + digitProbs[3] + digitProbs[5] + digitProbs[7] + digitProbs[9];
+    const pGreen6040 = 0.6 * pBig + 0.4 * (1 - pBig);
+    const pGreenFromDigits = 0.65 * pGreenRawDig + 0.35 * pGreen6040;
 
     let pGreenColFast = 0.5;
     let pGreenColRun = 0.5;
@@ -1168,7 +1180,9 @@ export class QuantV21Core {
         }
         const pNode = (node.a + 0.6) / (node.a + node.b + 1.2);
         const pTrue = y === 1 ? pNode : 1 - pNode;
-        node.lw = node.lw * CTM6_LW_DECAY + Math.log(Math.max(0.05, pTrue));
+        // Excess log-likelihood vs 0.50 coin prevents frequently-visited shallow nodes (d=1..3)
+        // from being drowned out by single-visit deep nodes (d=6..8).
+        node.lw = node.lw * CTM6_LW_DECAY + Math.log(Math.max(0.1, 2 * pTrue));
         node.a = node.a * CTM6_DECAY + y;
         node.b = node.b * CTM6_DECAY + (1 - y);
       }
@@ -1191,7 +1205,7 @@ export class QuantV21Core {
           this.apexFastCtm.set(k8, nf);
         }
         const pf = (nf.a + 0.55) / (nf.a + nf.b + 1.1);
-        nf.lw = nf.lw * APEX_FAST_CTM_LW_DECAY + Math.log(clampProb(y === 1 ? pf : 1 - pf));
+        nf.lw = nf.lw * APEX_FAST_CTM_LW_DECAY + Math.log(2 * clampProb(y === 1 ? pf : 1 - pf));
         nf.a = nf.a * APEX_FAST_CTM_DECAY + y;
         nf.b = nf.b * APEX_FAST_CTM_DECAY + (1 - y);
 
@@ -1201,7 +1215,7 @@ export class QuantV21Core {
           this.apexSlowCtm.set(k8, ns);
         }
         const ps = (ns.a + 0.65) / (ns.a + ns.b + 1.3);
-        ns.lw = ns.lw * APEX_SLOW_CTM_LW_DECAY + Math.log(clampProb(y === 1 ? ps : 1 - ps));
+        ns.lw = ns.lw * APEX_SLOW_CTM_LW_DECAY + Math.log(2 * clampProb(y === 1 ? ps : 1 - ps));
         ns.a = ns.a * APEX_SLOW_CTM_DECAY + y;
         ns.b = ns.b * APEX_SLOW_CTM_DECAY + (1 - y);
       }
@@ -1226,8 +1240,8 @@ export class QuantV21Core {
     if (len >= 1) {
       const lastIsGreen = historyBeforeAsc[len - 1] % 2 === 1;
       const cStayed = lastIsGreen === actualIsGreen;
-      this.colFastStay = this.colFastStay * 0.88 + (cStayed ? 1 : 0);
-      this.colFastFlip = this.colFastFlip * 0.88 + (cStayed ? 0 : 1);
+      this.colFastStay = this.colFastStay * 0.82 + (cStayed ? 1 : 0);
+      this.colFastFlip = this.colFastFlip * 0.82 + (cStayed ? 0 : 1);
 
       let crl = 1;
       for (
@@ -1239,14 +1253,14 @@ export class QuantV21Core {
       }
       const crKey = `${lastIsGreen ? 'G' : 'R'}:${crl}`;
       const cr = this.colRunCtx.get(crKey) ?? { stay: 0, flip: 0 };
-      cr.stay = cr.stay * 0.9 + (cStayed ? 1 : 0);
-      cr.flip = cr.flip * 0.9 + (cStayed ? 0 : 1);
+      cr.stay = cr.stay * 0.88 + (cStayed ? 1 : 0);
+      cr.flip = cr.flip * 0.88 + (cStayed ? 0 : 1);
       this.colRunCtx.set(crKey, cr);
 
       const c1 = baseColor(historyBeforeAsc[len - 1])[0];
       const s1 = this.colCtx.get(`1:${c1}`) ?? { g: 0, r: 0 };
-      s1.g = s1.g * 0.94 + (actualCol === 'GREEN' ? 1 : 0);
-      s1.r = s1.r * 0.94 + (actualCol === 'RED' ? 1 : 0);
+      s1.g = s1.g * 0.86 + (actualCol === 'GREEN' ? 1 : 0);
+      s1.r = s1.r * 0.86 + (actualCol === 'RED' ? 1 : 0);
       this.colCtx.set(`1:${c1}`, s1);
     }
     if (len >= 2) {
@@ -1254,8 +1268,8 @@ export class QuantV21Core {
         baseColor(historyBeforeAsc[len - 2])[0] +
         baseColor(historyBeforeAsc[len - 1])[0];
       const s2 = this.colCtx.get(`2:${c2}`) ?? { g: 0, r: 0 };
-      s2.g = s2.g * 0.92 + (actualCol === 'GREEN' ? 1 : 0);
-      s2.r = s2.r * 0.92 + (actualCol === 'RED' ? 1 : 0);
+      s2.g = s2.g * 0.84 + (actualCol === 'GREEN' ? 1 : 0);
+      s2.r = s2.r * 0.84 + (actualCol === 'RED' ? 1 : 0);
       this.colCtx.set(`2:${c2}`, s2);
     }
     if (len >= 3) {
@@ -1264,8 +1278,8 @@ export class QuantV21Core {
         baseColor(historyBeforeAsc[len - 2])[0] +
         baseColor(historyBeforeAsc[len - 1])[0];
       const s3 = this.colCtx.get(`3:${c3}`) ?? { g: 0, r: 0 };
-      s3.g = s3.g * 0.9 + (actualCol === 'GREEN' ? 1 : 0);
-      s3.r = s3.r * 0.9 + (actualCol === 'RED' ? 1 : 0);
+      s3.g = s3.g * 0.82 + (actualCol === 'GREEN' ? 1 : 0);
+      s3.r = s3.r * 0.82 + (actualCol === 'RED' ? 1 : 0);
       this.colCtx.set(`3:${c3}`, s3);
     }
 
@@ -1273,7 +1287,7 @@ export class QuantV21Core {
     for (let d = 0; d < 10; d++) {
       this.fastDigit[d] *= 0.85;
       this.top4DigitBuf[d] *= 0.9;
-      this.medDigit[d] *= 0.985;
+      this.medDigit[d] *= 0.935;
     }
     this.fastDigit[actualNum] += 1;
     this.top4DigitBuf[actualNum] += 1;
