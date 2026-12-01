@@ -456,14 +456,17 @@ export class QuantV21Core {
         this.ctmWeights[2] * logit(ctmProbs[2])
     );
 
-    // Rolling Out-of-Sample Statistical Evidence Gate + Cold-Start Guard
+    // Rolling Out-of-Sample Statistical Evidence Gate + Calibrated Cold-Start Guard
+    // Prevents thin cold-start histories (< 16 OOS evaluations) from emitting fake 60-82% confidence
+    // on pure noise and fooling Bad Guard / S3-S4 Edge Shield.
     const sampleCount = Math.max(this.observedDraws, historyAsc.length);
-    let skillFactor = sampleCount < 14 ? 0.72 : 0.88;
+    const hasWarmOos = this.recentP.length >= 16;
+    let skillFactor = sampleCount < 16 ? 0.36 : 0.48;
     let hasStatEdge = false;
     let brierSkill = 0;
     let recentHitRate = 50;
 
-    if (this.recentP.length >= 16) {
+    if (hasWarmOos) {
       const n = this.recentP.length;
       let brierSum = 0;
       let hits = 0;
@@ -492,8 +495,9 @@ export class QuantV21Core {
 
     const bs: SizeSide = pBig >= 0.5 ? 'BIG' : 'SMALL';
     const sideProb = bs === 'BIG' ? pBig : 1 - pBig;
-    const confidence = Math.max(50, Math.min(86, Math.round(sideProb * 100)));
-    const isStrong = sampleCount >= 18 && hasStatEdge && sideProb >= 0.565;
+    const rawConf = Math.max(50, Math.min(86, Math.round(sideProb * 100)));
+    const confidence = hasWarmOos ? rawConf : Math.min(55, rawConf);
+    const isStrong = hasWarmOos && sampleCount >= 18 && hasStatEdge && sideProb >= 0.565;
 
     // V3.3-Clean Online 2-Expert Same-Side Digit Posterior:
     // Expert 0: Med-Dirichlet + Fast-8 Hot Momentum + Context-Local 1-Step & 2-Step Markov

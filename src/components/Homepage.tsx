@@ -175,18 +175,38 @@ function applySniperModeFilter(
     };
   }
 
-  // S3/S4 Edge Shield: S1 & S2 play 100%, S3 (110৳) & S4 (232৳) wait for >=56% confidence
-  if (realLossStreak >= 2 && rawPred.confidence < 56) {
-    const nextStepLabel = realLossStreak >= 3 ? 'S4' : 'S3';
+  // S3 Edge Shield: S1 & S2 play 100%, S3 (110৳) waits for >=56% calibrated confidence
+  if (realLossStreak === 2 && rawPred.confidence < 56) {
     return {
       ...rawPred,
       shouldSkip: true,
-      skipReason: `${nextStepLabel} Edge Shield · Conf ${rawPred.confidence}% (<56%) · Hold 0৳`,
+      skipReason: `S3 Edge Shield · Conf ${rawPred.confidence}% (<56%) · Hold 0৳`,
       isStrongSignal: false,
       numberPlayAdvice: {
         action: 'SKIP',
         label: 'SKIP NUMBERS',
-        reason: `${nextStepLabel} Shield · Waiting ≥56% Edge`,
+        reason: 'S3 Shield · Waiting ≥56% Edge',
+      },
+    };
+  }
+
+  // S4 Hard Edge Shield + Personal 3-Loss Brake:
+  // Server predictions run with realLossStreak=0; after 3 real losses, S4 (232৳) ONLY fires
+  // on verified GOOD market with >=58% calibrated confidence (never during cold-start/CAUTION chop).
+  if (realLossStreak >= 3 && (rawPred.marketHealth.status !== 'GOOD' || rawPred.confidence < 58)) {
+    const reqReason =
+      rawPred.marketHealth.status !== 'GOOD'
+        ? `S4 Hard Shield · ${rawPred.marketHealth.status} Market · Hold 0৳`
+        : `S4 Hard Shield · Conf ${rawPred.confidence}% (<58%) · Hold 0৳`;
+    return {
+      ...rawPred,
+      shouldSkip: true,
+      skipReason: reqReason,
+      isStrongSignal: false,
+      numberPlayAdvice: {
+        action: 'SKIP',
+        label: 'SKIP NUMBERS',
+        reason: 'S4 Hard Shield · Waiting GOOD + ≥58%',
       },
     };
   }
@@ -1510,6 +1530,8 @@ export function Homepage({
       const nowMs = Date.now();
       const intervalMs = tf === '1M' ? 60_000 : 30_000;
 
+      let syncWaitingForGood = false;
+
       for (let idx = targetCount - 1; idx >= 0; idx--) {
         const item = fullDrawsDesc[idx];
         const actualNum = parseInt(item.number, 10);
@@ -1518,7 +1540,7 @@ export function Homepage({
         const prior50 = fullDrawsDesc.slice(idx + 1, idx + 51);
         if (prior50.length < 10) continue;
 
-        const pred = generatePrediction(
+        const rawPred = generatePrediction(
           item.issueNumber,
           prior50,
           selectedEngineRef.current,
@@ -1526,6 +1548,19 @@ export function Homepage({
           lastUsedPairRef.current,
           nextRecords,
           safeSkipEnabledRef.current,
+          nextLosses
+        );
+
+        if (rawPred.marketHealth.status === 'BAD') {
+          syncWaitingForGood = true;
+        } else if (rawPred.marketHealth.status === 'GOOD') {
+          syncWaitingForGood = false;
+        }
+
+        const pred = applySniperModeFilter(
+          rawPred,
+          safeSkipEnabledRef.current,
+          syncWaitingForGood,
           nextLosses
         );
 
@@ -1537,6 +1572,33 @@ export function Homepage({
           actualNum === pred.mainNum ||
           actualNum === pred.oppNum ||
           actualNum === pred.thirdNum;
+
+        if (pred.shouldSkip) {
+          nextRecords.unshift({
+            period: item.issueNumber,
+            shortP: '#' + item.issueNumber.slice(-5),
+            bs: pred.bs,
+            isSkipped: true,
+            skipMarket: pred.marketHealth.status === 'CAUTION' ? 'CAUTION' : 'BAD',
+            color: pred.color,
+            violet: pred.violet,
+            mainNum: pred.mainNum,
+            oppNum: pred.oppNum,
+            thirdNum: pred.thirdNum,
+            engineUsed: pred.engineUsed,
+            stepNum: undefined,
+            betAmt: 0,
+            drawNum: actualNum,
+            drawBS: actualBS,
+            isJackpot: false,
+            pnlDelta: 0,
+            status: 'SKIP',
+            timestamp: nowMs - idx * intervalMs,
+          });
+          syncedCount += 1;
+          continue;
+        }
+
         const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
         const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
 

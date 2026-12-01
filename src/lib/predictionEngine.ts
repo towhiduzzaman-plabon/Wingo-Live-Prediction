@@ -870,11 +870,10 @@ export function evaluateQuantMarketHealth(
   }
 
   const isGood =
-    recoveredClearly ||
-    (effTrailMiss <= 1 &&
-      (quant.hasStatEdge ||
-        (l5Total >= 3 && l5Hits >= 3 && quant.recentHitRate >= 52) ||
-        (quant.sampleCount < 16 && l5Hits >= Math.ceil(l5Total * 0.6))));
+    quant.sampleCount >= 16 &&
+    (recoveredClearly ||
+      (effTrailMiss <= 1 &&
+        (quant.hasStatEdge || (l5Total >= 3 && l5Hits >= 3 && quant.recentHitRate >= 52))));
 
   if (isGood) {
     const reason = recoveredClearly
