@@ -226,7 +226,7 @@ export class AdaptiveSignalMachine {
           ? {
               action: 'SKIP',
               label: 'SKIP NUMBERS',
-              reason: 'Bad Market · Save 30৳',
+              reason: 'Bad Market · Save 20৳',
             }
           : basePred.numberPlayAdvice,
       };
@@ -340,12 +340,12 @@ export class AdaptiveSignalMachine {
           label: 'SKIP NUMBERS',
           reason:
             nextMarketHealth.status === 'BAD'
-              ? 'Bad Market · Save 30৳'
+              ? 'Bad Market · Save 20৳'
               : nextMarketHealth.status === 'CAUTION'
-                ? 'Caution Market · Save 30৳'
+                ? 'Caution Market · Save 20৳'
                 : !quant.hasStatEdge
-                  ? 'Random Noise Window · Save 30৳'
-                  : 'Low Edge · Save 30৳',
+                  ? 'Random Noise Window · Save 20৳'
+                  : 'Low Edge · Save 20৳',
         };
 
     const bigScore = Math.round(quant.pBig * 3 * 100) / 100;

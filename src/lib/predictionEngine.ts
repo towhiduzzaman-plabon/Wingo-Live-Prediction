@@ -1289,12 +1289,12 @@ function generatePredictionCore(
         label: 'SKIP NUMBERS',
         reason:
           marketHealth.status === 'BAD'
-            ? 'Bad Market · Save 30৳'
+            ? 'Bad Market · Save 20৳'
             : marketHealth.status === 'CAUTION'
-              ? 'Caution Market · Save 30৳'
+              ? 'Caution Market · Save 20৳'
               : !quant.hasStatEdge
-                ? 'Random Noise Window · Save 30৳'
-                : 'Low Edge · Save 30৳',
+                ? 'Random Noise Window · Save 20৳'
+                : 'Low Edge · Save 20৳',
       };
 
   return {

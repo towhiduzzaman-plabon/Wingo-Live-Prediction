@@ -613,7 +613,6 @@ export function GamePortalView({
                       >
                         <NumberBall num={prediction.mainNum} size="md" />
                         <NumberBall num={prediction.oppNum} size="md" />
-                        <NumberBall num={prediction.thirdNum} size="md" />
                       </div>
                     )}
                     {prediction?.violetSniper.active && (
@@ -1052,12 +1051,6 @@ export function GamePortalView({
                       <NumberBall num={prediction.oppNum} size="md" />
                       <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
                         2nd
-                      </span>
-                    </div>
-                    <div className="text-center [&>span]:!h-[34px] [&>span]:!w-[34px] xl:[&>span]:!h-[38px] xl:[&>span]:!w-[38px]">
-                      <NumberBall num={prediction.thirdNum} size="md" />
-                      <span className="block text-[9.5px] font-medium text-slate-500 dark:text-slate-400 leading-none mt-1">
-                        3rd
                       </span>
                     </div>
                   </div>
@@ -1720,7 +1713,7 @@ export function GamePortalView({
                   {prediction.bs}
                 </span>
                 <span className="font-mono text-[10.5px] text-slate-600 dark:text-slate-300 tabular-nums">
-                  {prediction.mainNum}/{prediction.oppNum}/{prediction.thirdNum}
+                  {prediction.mainNum}/{prediction.oppNum}
                 </span>
                 {prediction.shouldSkip && (
                   <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 truncate">
@@ -1788,9 +1781,7 @@ export function GamePortalView({
                           ·
                         </span>
                         <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                          {row.thirdNum !== undefined
-                            ? `${row.mainNum}/${row.oppNum}/${row.thirdNum}`
-                            : `${row.mainNum}/${row.oppNum}`}
+                          {`${row.mainNum}/${row.oppNum}`}
                         </span>
                       </div>
                     </div>

@@ -130,7 +130,7 @@ export function HistoryTable({
       r.engineUsed,
       r.bs,
       r.color,
-      r.thirdNum !== undefined ? `${r.mainNum}/${r.oppNum}/${r.thirdNum}` : `${r.mainNum}/${r.oppNum}`,
+      `${r.mainNum}/${r.oppNum}`,
       r.drawNum !== null ? `${r.drawNum} (${r.drawBS})` : 'Pending',
       r.status === 'SKIP' || r.isSkipped ? '0' : String(r.betAmt),
       r.status === 'SKIP' || r.isSkipped ? '0' : formatBdt(r.pnlDelta),
@@ -376,9 +376,7 @@ export function HistoryTable({
                       </span>
                       <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                       <span className="font-mono text-slate-500 dark:text-slate-400 tabular-nums">
-                        {row.thirdNum !== undefined
-                          ? `${row.mainNum}/${row.oppNum}/${row.thirdNum}`
-                          : `${row.mainNum}/${row.oppNum}`}
+                        {`${row.mainNum}/${row.oppNum}`}
                       </span>
                     </div>
                   </div>
@@ -531,9 +529,7 @@ export function HistoryTable({
                           </span>
                           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
                           <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums">
-                            {row.thirdNum !== undefined
-                              ? `${row.mainNum}/${row.oppNum}/${row.thirdNum}`
-                              : `${row.mainNum}/${row.oppNum}`}
+                            {`${row.mainNum}/${row.oppNum}`}
                           </span>
                         </div>
                       </td>

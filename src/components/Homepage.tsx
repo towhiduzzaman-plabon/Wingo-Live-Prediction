@@ -170,7 +170,7 @@ function applySniperModeFilter(
       numberPlayAdvice: {
         action: 'SKIP',
         label: 'SKIP NUMBERS',
-        reason: 'Bad Market · Save 30৳',
+        reason: 'Bad Market · Save 20৳',
       },
     };
   }
@@ -1057,7 +1057,7 @@ export function Homepage({
           }
           if (!marketTransitionToasted) {
             showToast(
-              `★ ${pred.jackpotFocus.label} + ${violetAlertText} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
+              `★ ${pred.jackpotFocus.label} + ${violetAlertText} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
             );
           }
         } else if (shouldFireViolet) {
@@ -1073,7 +1073,7 @@ export function Homepage({
           }
           if (!marketTransitionToasted) {
             showToast(
-              `★ ${pred.jackpotFocus.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}/#${pred.thirdNum}`
+              `★ ${pred.jackpotFocus.label} · ${pred.bs} #${pred.mainNum}/#${pred.oppNum}`
             );
           }
         }
@@ -1132,8 +1132,7 @@ export function Homepage({
       const bsWin = actualBS === rec.bs;
       const numHit =
         actualNum === rec.mainNum ||
-        actualNum === rec.oppNum ||
-        (rec.thirdNum !== undefined && actualNum === rec.thirdNum);
+        actualNum === rec.oppNum;
 
       // Bad/Caution Market NO BET round: record actual draw result cleanly in History with 0৳ and zero effect on Win/Loss/Lose Streak
       if (rec.isSkipped) {
@@ -1360,8 +1359,7 @@ export function Homepage({
         const bsWin = actualBS === pred.bs;
         const numHit =
           actualNum === pred.mainNum ||
-          actualNum === pred.oppNum ||
-          actualNum === pred.thirdNum;
+          actualNum === pred.oppNum;
 
         const effectiveSkip = catchupLock !== null || pred.shouldSkip;
         if (effectiveSkip) {
@@ -1570,8 +1568,7 @@ export function Homepage({
         const bsWin = actualBS === pred.bs;
         const numHit =
           actualNum === pred.mainNum ||
-          actualNum === pred.oppNum ||
-          actualNum === pred.thirdNum;
+          actualNum === pred.oppNum;
 
         if (pred.shouldSkip) {
           nextRecords.unshift({
@@ -2954,7 +2951,7 @@ export function Homepage({
         r.engineUsed,
         r.bs,
         r.color,
-        r.thirdNum !== undefined ? `${r.mainNum}/${r.oppNum}/${r.thirdNum}` : `${r.mainNum}/${r.oppNum}`,
+        `${r.mainNum}/${r.oppNum}`,
         r.drawNum !== null ? `${r.drawNum} (${r.drawBS})` : 'Pending',
         r.status === 'SKIP' || r.isSkipped ? '0' : String(r.betAmt),
         r.status === 'SKIP' || r.isSkipped ? '0' : formatBdt(r.pnlDelta),

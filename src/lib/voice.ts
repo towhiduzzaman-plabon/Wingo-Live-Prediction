@@ -174,7 +174,7 @@ export function announceLiveSignal(
   const colorText = pred.colorEngine.side === 'GREEN' ? 'Green' : 'Red';
   const strongPrefix = pred.isStrongSignal ? 'Strong signal. ' : '';
 
-  const numberCallout = `Numbers ${pred.mainNum}, ${pred.oppNum}, and ${pred.thirdNum}.`;
+  const numberCallout = `Numbers ${pred.mainNum} and ${pred.oppNum}.`;
 
   const message = `${strongPrefix}${tfText} period ${shortDigits}. ${pred.bs}. Color ${colorText}. ${numberCallout} Bet ${nextBet} taka.`;
   speakText(message, options);
@@ -206,7 +206,7 @@ export function formatTelegramSignal(
     `Period: ${pred.shortP}`,
     `Signal: ${pred.bs} (${pred.confidence}% · ${ENGINE_META[pred.engineUsed].name})`,
     `Color: ${pred.colorLabel} (${pred.colorEngine.confidence}% · ${pred.colorEngine.patternLabel})`,
-    `Jackpot Numbers: #${pred.mainNum} / #${pred.oppNum} / #${pred.thirdNum}${pred.jackpotFocus.active ? ` (★ ${pred.jackpotFocus.label})` : ''}`,
+    `Jackpot Numbers: #${pred.mainNum} / #${pred.oppNum}${pred.jackpotFocus.active ? ` (★ ${pred.jackpotFocus.label})` : ''}`,
   ];
 
   if (pred.violetRadar.active) {

@@ -498,7 +498,7 @@ export function SignalCard({
                 </div>
               )}
 
-              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5">
                   {prediction ? (
                     <NumberBall num={prediction.mainNum} size="lg" />
@@ -533,25 +533,6 @@ export function SignalCard({
                     </p>
                     <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
                       {prediction ? getNumberColorMeta(prediction.oppNum).label : '--'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
-                  {prediction ? (
-                    <NumberBall num={prediction.thirdNum} size="lg" />
-                  ) : (
-                    <div className="h-14 w-14 rounded-full bg-slate-200 dark:bg-slate-800 animate-pulse shrink-0" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
-                      3rd Number
-                    </p>
-                    <p className="font-display text-sm font-extrabold text-slate-950 dark:text-white truncate">
-                      {prediction ? `#${prediction.thirdNum}` : '--'}
-                    </p>
-                    <p className="text-[10.5px] text-slate-600 dark:text-slate-400 truncate">
-                      {prediction ? getNumberColorMeta(prediction.thirdNum).label : '--'}
                     </p>
                   </div>
                 </div>
