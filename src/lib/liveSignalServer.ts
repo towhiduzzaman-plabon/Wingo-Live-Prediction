@@ -499,7 +499,7 @@ function recordServerHistoryFromDraws(tf: Timeframe, drawsDesc: LotteryDrawItem[
 
     let pred: ActivePrediction | null = st.lockedAutoPilot.get(draw.issueNumber)?.prediction ?? null;
     if (!pred) {
-      const priorDraws = drawsDesc.slice(i + 1, i + 1 + 120);
+      const priorDraws = drawsDesc.slice(i + 1, i + 1 + HYDRATION_TARGET_DRAWS);
       if (priorDraws.length < 10) continue;
       pred = generatePrediction(
         draw.issueNumber,
@@ -585,11 +585,15 @@ export function hydrateDrawsFromSeed(tf: Timeframe, rawSeedDraws: unknown): numb
 
   recordServerHistoryFromDraws(tf, mergedDraws);
 
-  // If the current upcoming period was locked on a thin cold-start (< 30 draws),
-  // refresh it once with the deeply hydrated buffer so users immediately get full 100+ draw precision.
+  // If the current upcoming period was locked on a thin cold-start (< 100 draws),
+  // refresh it once with the deeply hydrated buffer so Vercel matches AI Studio's canonical 100-draw signal.
   if (st.nextPeriod) {
     const existingLock = st.lockedAutoPilot.get(st.nextPeriod);
-    if (existingLock && existingLock.drawDepth < 30 && mergedDraws.length >= existingLock.drawDepth + 15) {
+    if (
+      existingLock &&
+      existingLock.drawDepth < HYDRATION_TARGET_DRAWS &&
+      mergedDraws.length > existingLock.drawDepth
+    ) {
       st.lockedAutoPilot.delete(st.nextPeriod);
     }
     ensureLockedAutoPilotPrediction(tf, st.nextPeriod, mergedDraws);
@@ -612,9 +616,10 @@ function ensureLockedAutoPilotPrediction(
   const existing = st.lockedAutoPilot.get(nextPeriod);
   if (existing) return existing;
 
+  const canonicalDraws = draws.slice(0, HYDRATION_TARGET_DRAWS);
   const basePred = generatePrediction(
     nextPeriod,
-    draws.slice(0, 120),
+    canonicalDraws,
     'S1',
     true,
     { main: -1, opp: -1 },
@@ -624,13 +629,13 @@ function ensureLockedAutoPilotPrediction(
   );
 
   const pred = ENABLE_ADAPTIVE_MACHINE
-    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, draws)
+    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, canonicalDraws)
     : basePred;
 
   const entry: LockedSignalEntry = {
     prediction: pred,
     lockedAt: Date.now(),
-    drawDepth: draws.length,
+    drawDepth: canonicalDraws.length,
   };
   st.lockedAutoPilot.set(nextPeriod, entry);
   pruneMapOldest(st.lockedAutoPilot, MAX_LOCKED_PERIODS);
@@ -650,7 +655,7 @@ function getOrComputeManualPrediction(
 
   const pred = generatePrediction(
     nextPeriod,
-    draws.slice(0, 120),
+    draws.slice(0, HYDRATION_TARGET_DRAWS),
     engine,
     false,
     { main: -1, opp: -1 },

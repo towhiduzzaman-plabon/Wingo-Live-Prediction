@@ -751,14 +751,6 @@ export function Homepage({
       }
       publishedLivePeriodsRef.current[activeTf].add(shared.period);
 
-      // Central server (/api/live-signal) is the #1 authoritative source when active for this period
-      if (
-        serverSyncActiveRef.current[activeTf] &&
-        serverCanonicalSignalRef.current[activeTf]?.period === shared.period
-      ) {
-        return;
-      }
-
       // Only auto-adopt when Auto-Pilot is active and the shared period is truly upcoming (not already drawn)
       if (!isAutoPilotRef.current) return;
       const latestDrawn = recentDrawsRef.current[0]?.issueNumber;
@@ -773,10 +765,15 @@ export function Homepage({
       }
 
       const basePred =
-        activePredictionRef.current?.period === shared.period
-          ? activePredictionRef.current
-          : null;
+        serverCanonicalSignalRef.current[activeTf]?.period === shared.period
+          ? serverCanonicalSignalRef.current[activeTf]
+          : activePredictionRef.current?.period === shared.period
+            ? activePredictionRef.current
+            : null;
       const rawPred = applySharedLiveSignalToPrediction(shared, basePred);
+      if (serverCanonicalSignalRef.current[activeTf]?.period === shared.period) {
+        serverCanonicalSignalRef.current[activeTf] = rawPred;
+      }
       const waitingForGood =
         rawPred.marketHealth.status === 'BAD'
           ? true
@@ -899,7 +896,16 @@ export function Homepage({
         rawPred = canonicalServerPred;
         if (isAutoPilotRef.current) {
           lastLocalAutoPilotPredRef.current[tf] = canonicalServerPred;
-          publishOrAdoptSharedLiveSignal(tf, canonicalServerPred);
+          const shared = sharedLiveSignalRef.current[tf];
+          if (shared && shared.period === periodStr) {
+            rawPred = applySharedLiveSignalToPrediction(shared, canonicalServerPred);
+            serverCanonicalSignalRef.current[tf] = rawPred;
+          } else if (
+            historyList.length >= 20 ||
+            (historyList.length >= 10 && cloudHistoryHydratedRef.current[tf])
+          ) {
+            publishOrAdoptSharedLiveSignal(tf, canonicalServerPred);
+          }
         }
       } else {
         const localRawPred = generatePrediction(
@@ -2039,9 +2045,9 @@ export function Homepage({
               : Array.isArray(payload?.draws)
                 ? payload.draws.length
                 : 0;
-          if (!seedDraws && payload?.ok && payload.latestIssue && returnedDepth < 30) {
+          if (!seedDraws && payload?.ok && payload.latestIssue && returnedDepth < 100) {
             const instantSeeds = buildEligibleSeedDraws(payload.latestIssue);
-            if (instantSeeds && instantSeeds.length >= Math.max(20, returnedDepth + 10)) {
+            if (instantSeeds && instantSeeds.length >= Math.max(20, returnedDepth + 5)) {
               try {
                 const retryRes = await fetch(`/api/live-signal?${params.toString()}`, {
                   method: 'POST',
@@ -2126,18 +2132,25 @@ export function Homepage({
               catchupMissedRounds(serverDraws, serverHistory);
             }
 
+            const sharedForPeriod = sharedLiveSignalRef.current[tf];
+            const effectiveServerPred =
+              reqAutoPilot && sharedForPeriod && sharedForPeriod.period === serverNextPeriod
+                ? applySharedLiveSignalToPrediction(sharedForPeriod, serverPred)
+                : serverPred;
+            serverCanonicalSignalRef.current[tf] = effectiveServerPred;
+
             const curPred = activePredictionRef.current;
             const signalChanged =
               !curPred ||
-              curPred.period !== serverPred.period ||
-              curPred.bs !== serverPred.bs ||
-              curPred.color !== serverPred.color ||
-              curPred.mainNum !== serverPred.mainNum ||
-              curPred.oppNum !== serverPred.oppNum ||
-              curPred.thirdNum !== serverPred.thirdNum ||
-              curPred.violet !== serverPred.violet ||
-              curPred.engineUsed !== serverPred.engineUsed ||
-              curPred.confidence !== serverPred.confidence;
+              curPred.period !== effectiveServerPred.period ||
+              curPred.bs !== effectiveServerPred.bs ||
+              curPred.color !== effectiveServerPred.color ||
+              curPred.mainNum !== effectiveServerPred.mainNum ||
+              curPred.oppNum !== effectiveServerPred.oppNum ||
+              curPred.thirdNum !== effectiveServerPred.thirdNum ||
+              curPred.violet !== effectiveServerPred.violet ||
+              curPred.engineUsed !== effectiveServerPred.engineUsed ||
+              curPred.confidence !== effectiveServerPred.confidence;
 
             if (
               currentPeriodRef.current !== serverNextPeriod ||
@@ -2146,7 +2159,7 @@ export function Homepage({
               signalChanged
             ) {
               currentPeriodRef.current = serverNextPeriod;
-              runAnalysis(serverNextPeriod, serverDraws, serverPred);
+              runAnalysis(serverNextPeriod, serverDraws, effectiveServerPred);
             } else {
               persistCurrentSession();
             }
