@@ -7,10 +7,103 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+:root {
+  --glass-canvas-bg: #eaf0fb;
+  --glass-card-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.56) 100%
+  );
+  --glass-card-border: rgba(255, 255, 255, 0.82);
+  --glass-card-shadow:
+    0 12px 34px -14px rgba(30, 58, 138, 0.14),
+    0 2px 8px -2px rgba(15, 23, 42, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
+
+  --glass-chrome-bg: rgba(255, 255, 255, 0.64);
+  --glass-chrome-border: rgba(255, 255, 255, 0.74);
+  --glass-chrome-shadow:
+    0 8px 28px -12px rgba(30, 58, 138, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  --glass-popover-bg: rgba(255, 255, 255, 0.86);
+  --glass-popover-border: rgba(255, 255, 255, 0.9);
+  --glass-popover-shadow:
+    0 20px 44px -12px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+
+  --glass-strip-bg: rgba(241, 245, 255, 0.52);
+  --glass-track-bg: rgba(226, 234, 248, 0.58);
+  --glass-track-border: rgba(255, 255, 255, 0.72);
+  --glass-pill-bg: rgba(255, 255, 255, 0.88);
+  --glass-pill-shadow:
+    0 2px 8px -2px rgba(15, 23, 42, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+
+  --glass-btn-bg: rgba(255, 255, 255, 0.66);
+  --glass-btn-hover: rgba(255, 255, 255, 0.88);
+  --glass-btn-border: rgba(148, 163, 184, 0.34);
+
+  --glass-input-bg: rgba(255, 255, 255, 0.62);
+  --glass-input-border: rgba(148, 163, 184, 0.38);
+
+  --glass-divider: rgba(15, 23, 42, 0.08);
+  --glass-row-hover: rgba(255, 255, 255, 0.56);
+}
+
+.dark {
+  --glass-canvas-bg: #050814;
+  --glass-card-bg: linear-gradient(
+    145deg,
+    rgba(24, 34, 58, 0.62) 0%,
+    rgba(12, 18, 34, 0.54) 100%
+  );
+  --glass-card-border: rgba(255, 255, 255, 0.12);
+  --glass-card-shadow:
+    0 18px 44px -16px rgba(2, 6, 23, 0.72),
+    0 2px 10px -2px rgba(2, 6, 23, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+  --glass-chrome-bg: rgba(12, 18, 34, 0.64);
+  --glass-chrome-border: rgba(255, 255, 255, 0.10);
+  --glass-chrome-shadow:
+    0 12px 32px -12px rgba(2, 6, 23, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+
+  --glass-popover-bg: rgba(14, 21, 39, 0.86);
+  --glass-popover-border: rgba(255, 255, 255, 0.16);
+  --glass-popover-shadow:
+    0 24px 52px -14px rgba(0, 0, 0, 0.78),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+
+  --glass-strip-bg: rgba(7, 11, 24, 0.42);
+  --glass-track-bg: rgba(7, 11, 24, 0.54);
+  --glass-track-border: rgba(255, 255, 255, 0.10);
+  --glass-pill-bg: rgba(255, 255, 255, 0.14);
+  --glass-pill-shadow:
+    0 4px 12px -4px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+
+  --glass-btn-bg: rgba(255, 255, 255, 0.06);
+  --glass-btn-hover: rgba(255, 255, 255, 0.12);
+  --glass-btn-border: rgba(255, 255, 255, 0.12);
+
+  --glass-input-bg: rgba(6, 10, 22, 0.52);
+  --glass-input-border: rgba(255, 255, 255, 0.14);
+
+  --glass-divider: rgba(255, 255, 255, 0.09);
+  --glass-row-hover: rgba(255, 255, 255, 0.05);
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: var(--glass-canvas-bg);
+  }
+
+  body {
+    background-color: var(--glass-canvas-bg);
   }
 
   h1, h2, h3, h4, .font-display {
@@ -27,6 +120,130 @@
     outline: 2px solid #f59e0b;
     outline-offset: 2px;
   }
+}
+
+/* Dribbble-Grade Atmospheric Glassmorphism Canvas (Fixed Light Orbs Behind Frosted Surfaces) */
+.glass-canvas {
+  position: relative;
+  background-color: var(--glass-canvas-bg);
+  background-image:
+    radial-gradient(62% 52% at 10% 6%, rgba(56, 189, 248, 0.30) 0%, transparent 64%),
+    radial-gradient(54% 48% at 88% 10%, rgba(139, 92, 246, 0.24) 0%, transparent 62%),
+    radial-gradient(48% 42% at 52% 48%, rgba(251, 191, 36, 0.14) 0%, transparent 66%),
+    radial-gradient(56% 50% at 84% 88%, rgba(16, 185, 129, 0.16) 0%, transparent 64%),
+    radial-gradient(46% 44% at 14% 86%, rgba(99, 102, 241, 0.20) 0%, transparent 64%);
+  background-attachment: fixed;
+}
+
+.dark .glass-canvas {
+  background-color: var(--glass-canvas-bg);
+  background-image:
+    radial-gradient(58% 48% at 12% 8%, rgba(56, 139, 253, 0.24) 0%, transparent 64%),
+    radial-gradient(52% 46% at 88% 12%, rgba(124, 58, 237, 0.22) 0%, transparent 64%),
+    radial-gradient(46% 42% at 50% 42%, rgba(245, 158, 11, 0.10) 0%, transparent 66%),
+    radial-gradient(54% 48% at 82% 88%, rgba(14, 165, 233, 0.18) 0%, transparent 64%),
+    radial-gradient(48% 44% at 16% 86%, rgba(16, 185, 129, 0.11) 0%, transparent 64%);
+  background-attachment: fixed;
+}
+
+/* Primary Frosted Glass Card / Section */
+.glass-card {
+  background: var(--glass-card-bg);
+  border: 1px solid var(--glass-card-border);
+  box-shadow: var(--glass-card-shadow);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+}
+
+/* Navigation Chrome (Sidebar, Sticky Header, Footer, Mobile Drawer) */
+.glass-chrome {
+  background: var(--glass-chrome-bg);
+  border-color: var(--glass-chrome-border);
+  box-shadow: var(--glass-chrome-shadow);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+}
+
+/* Elevated Popovers, Dropdowns & Chart Tooltips */
+.glass-popover {
+  background: var(--glass-popover-bg);
+  border: 1px solid var(--glass-popover-border);
+  box-shadow: var(--glass-popover-shadow);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+}
+
+/* Recessed Translucent Strip / Table Header / Metric Tile Inside Glass Cards */
+.glass-strip {
+  background: var(--glass-strip-bg);
+  border-color: var(--glass-divider);
+}
+
+/* Segmented Control Track & Active Floating Glass Pill */
+.glass-track {
+  background: var(--glass-track-bg);
+  border: 1px solid var(--glass-track-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.glass-pill-active {
+  background: var(--glass-pill-bg);
+  box-shadow: var(--glass-pill-shadow);
+}
+
+/* Interactive Frosted Button & Icon Control */
+.glass-btn {
+  background: var(--glass-btn-bg);
+  border: 1px solid var(--glass-btn-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.dark .glass-btn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+.glass-btn:hover {
+  background: var(--glass-btn-hover);
+}
+
+/* Frosted Form Inputs & Selects */
+.glass-input {
+  background: var(--glass-input-bg);
+  border: 1px solid var(--glass-input-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Hairline Glass Dividers */
+.glass-divider {
+  border-color: var(--glass-divider);
+}
+
+/* Subtle Hover State for Table Rows & Nav Items on Frosted Glass */
+.glass-hover:hover {
+  background: var(--glass-row-hover);
+}
+
+/* Floating Glass Notification Toast */
+.glass-toast {
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 18px 36px -12px rgba(2, 6, 23, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+}
+
+.dark .glass-toast {
+  background: rgba(248, 250, 252, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    0 18px 38px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 @keyframes outcome-pop {

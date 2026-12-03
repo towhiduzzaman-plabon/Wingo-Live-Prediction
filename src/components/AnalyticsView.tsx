@@ -148,7 +148,7 @@ function PnlChartTooltip({ active, payload }: PnlTooltipProps) {
       : 'text-rose-600 dark:text-rose-400';
 
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#0B0F19]/95 px-3 py-2 shadow-md font-mono text-xs tabular-nums space-y-1">
+    <div className="rounded-xl glass-popover px-3 py-2 font-mono text-xs tabular-nums space-y-1">
       <div className="flex items-center justify-between gap-4">
         <span className="font-bold text-slate-900 dark:text-white">{point.periodLabel}</span>
         <span className={`font-semibold ${outcomeTone}`}>
@@ -173,7 +173,7 @@ function PnlChartTooltip({ active, payload }: PnlTooltipProps) {
           {formatBdt(point.delta)}৳
         </span>
       </div>
-      <div className="flex items-center justify-between gap-4 text-[11px] pt-0.5 border-t border-slate-200/80 dark:border-slate-800">
+      <div className="flex items-center justify-between gap-4 text-[11px] pt-0.5 border-t glass-divider">
         <span className="text-slate-500 dark:text-slate-400">Cumulative P&amp;L</span>
         <span
           className={
@@ -228,7 +228,7 @@ function ColorBarTooltip({ active, payload }: ColorBarTooltipProps) {
   if (!item) return null;
 
   return (
-    <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#0B0F19]/95 px-3 py-2 shadow-md font-mono text-xs tabular-nums space-y-1">
+    <div className="rounded-xl glass-popover px-3 py-2 font-mono text-xs tabular-nums space-y-1">
       <div className="flex items-center justify-between gap-4">
         <span className="inline-flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
           <span className={`inline-block h-2 w-2 rounded-full ${item.dotClass}`} aria-hidden="true" />
@@ -254,7 +254,7 @@ function ColorBarTooltip({ active, payload }: ColorBarTooltipProps) {
         <span className="text-slate-500 dark:text-slate-400">Jackpots</span>
         <span className="text-amber-600 dark:text-amber-400 font-semibold">{item.jackpots} JP</span>
       </div>
-      <div className="flex items-center justify-between gap-4 text-[11px] pt-0.5 border-t border-slate-200/80 dark:border-slate-800">
+      <div className="flex items-center justify-between gap-4 text-[11px] pt-0.5 border-t glass-divider">
         <span className="text-slate-500 dark:text-slate-400">Net P&amp;L</span>
         <span
           className={
@@ -631,7 +631,7 @@ export function AnalyticsView({
   return (
     <div className="space-y-4">
       {/* Header Toolbar */}
-      <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-4">
+      <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-lg font-bold text-slate-950 dark:text-white flex items-center gap-2">
@@ -649,7 +649,7 @@ export function AnalyticsView({
             <div
               role="group"
               aria-label="Analytics timeframe scope"
-              className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+              className="inline-flex p-0.5 rounded-lg glass-track"
             >
               {(
                 [
@@ -665,7 +665,7 @@ export function AnalyticsView({
                   aria-pressed={scope === tab.id}
                   className={`h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                     scope === tab.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                      ? 'glass-pill-active text-slate-950 dark:text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
@@ -679,7 +679,7 @@ export function AnalyticsView({
                 type="button"
                 onClick={() => void loadCloudDatasets()}
                 disabled={loading}
-                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg glass-btn text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500/60 transition-colors cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
                 <span>{loading ? 'Refreshing...' : 'Refresh Report'}</span>
@@ -703,12 +703,12 @@ export function AnalyticsView({
             {Array.from({ length: 5 }).map((_, i) => (
               <div
                 key={i}
-                className="h-20 rounded-xl bg-slate-100 dark:bg-slate-800/60 animate-pulse"
+                className="h-20 rounded-xl glass-strip animate-pulse"
               />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <div className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/60 dark:divide-white/10 border glass-strip rounded-xl overflow-hidden">
             <div className="p-3.5">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 Evaluated Rounds
@@ -781,7 +781,7 @@ export function AnalyticsView({
 
       {/* At-a-Glance Market Time, Day & Bad-Date Radar (BD Time UTC+6) */}
       {!loading && (
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-4">
+        <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-4">
           {/* Top Live Right-Now Play/Avoid Verdict Banner (Enter-Now Score + Countdown) */}
           <div
             className={`rounded-xl border p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
@@ -812,10 +812,10 @@ export function AnalyticsView({
                 >
                   {timeIntel.currentVerdict.headlineBn}
                 </span>
-                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white/80 dark:bg-[#0B0F19]/85 text-slate-800 dark:text-slate-100 tabular-nums">
+                <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded border glass-strip text-slate-800 dark:text-slate-100 tabular-nums">
                   Score {timeIntel.currentVerdict.playScore}/100
                 </span>
-                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-white/75 dark:bg-[#0B0F19]/80 text-slate-700 dark:text-slate-200 tabular-nums">
+                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded border glass-strip text-slate-700 dark:text-slate-200 tabular-nums">
                   NOW · {timeIntel.currentVerdict.currentHourBucket.label12h} BD ({timeIntel.nowBd.weekdayShort}, {timeIntel.nowBd.shortDate})
                 </span>
               </div>
@@ -826,7 +826,7 @@ export function AnalyticsView({
 
             <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums shrink-0">
               {timeIntel.currentVerdict.nextGoodHour && (
-                <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
+                <div className="px-2.5 py-1.5 rounded-lg border glass-strip">
                   <p className="text-[10px] text-slate-500 dark:text-slate-400">
                     পরবর্তী সেরা সময় (Next Best)
                   </p>
@@ -840,7 +840,7 @@ export function AnalyticsView({
                   )}
                 </div>
               )}
-              <div className="px-2.5 py-1.5 rounded-lg bg-white/80 dark:bg-[#0B0F19]/80 border border-slate-200/80 dark:border-slate-800">
+              <div className="px-2.5 py-1.5 rounded-lg border glass-strip">
                 <p className="text-[10px] text-slate-500 dark:text-slate-400">Bad Market Status (মিনিট)</p>
                 {timeIntel.badMarketMinutes.liveEpisode ? (
                   <>
@@ -904,7 +904,7 @@ export function AnalyticsView({
                       className={`rounded-lg border px-2.5 py-2 font-mono text-xs tabular-nums flex flex-wrap items-center justify-between gap-2 ${
                         win.isActiveNow
                           ? 'border-emerald-500 bg-emerald-500/15'
-                          : 'border-emerald-500/25 bg-white/80 dark:bg-[#0B0F19]/75'
+                          : 'border-emerald-500/25 glass-strip'
                       }`}
                     >
                       <div className="min-w-0">
@@ -1009,7 +1009,7 @@ export function AnalyticsView({
                       className={`rounded-lg border px-2.5 py-2 font-mono text-xs tabular-nums flex flex-wrap items-center justify-between gap-2 ${
                         win.isActiveNow
                           ? 'border-rose-500 bg-rose-500/15'
-                          : 'border-rose-500/25 bg-white/80 dark:bg-[#0B0F19]/75'
+                          : 'border-rose-500/25 glass-strip'
                       }`}
                     >
                       <div className="min-w-0">
@@ -1117,7 +1117,7 @@ export function AnalyticsView({
               className={`rounded-lg border px-3 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
                 timeIntel.badMarketMinutes.liveEpisode
                   ? 'border-rose-500/45 bg-rose-500/10 text-rose-900 dark:text-rose-200'
-                  : 'border-slate-200/80 dark:border-slate-800 bg-white/75 dark:bg-[#0B0F19]/75 text-slate-700 dark:text-slate-300'
+                  : 'glass-strip text-slate-700 dark:text-slate-300'
               }`}
             >
               {timeIntel.badMarketMinutes.liveEpisode ? (
@@ -1140,7 +1140,7 @@ export function AnalyticsView({
 
             {/* 3 Minute-Level KPI Cells */}
             <div className="grid grid-cols-3 gap-2.5 font-mono tabular-nums">
-              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F19]/75 p-2.5">
+              <div className="rounded-lg border glass-strip p-2.5">
                 <p className="text-[10px] font-sans text-slate-500 dark:text-slate-400">
                   গড় স্থায়িত্ব (Avg Duration)
                 </p>
@@ -1150,7 +1150,7 @@ export function AnalyticsView({
                     : '—'}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F19]/75 p-2.5">
+              <div className="rounded-lg border glass-strip p-2.5">
                 <p className="text-[10px] font-sans text-slate-500 dark:text-slate-400">
                   সাধারণ রেঞ্জ (Min – Max)
                 </p>
@@ -1160,7 +1160,7 @@ export function AnalyticsView({
                     : '—'}
                 </p>
               </div>
-              <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F19]/75 p-2.5">
+              <div className="rounded-lg border glass-strip p-2.5">
                 <p className="text-[10px] font-sans text-slate-500 dark:text-slate-400">
                   মোট খারাপ ওয়েভ (Episodes)
                 </p>
@@ -1183,7 +1183,7 @@ export function AnalyticsView({
                       className={`rounded-lg border px-2.5 py-2 font-mono text-[11px] tabular-nums space-y-1 ${
                         ep.isOngoing
                           ? 'border-rose-500 bg-rose-500/15'
-                          : 'border-rose-500/25 bg-white/85 dark:bg-[#0B0F19]/80'
+                          : 'border-rose-500/25 glass-strip'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
@@ -1240,7 +1240,7 @@ export function AnalyticsView({
                     ? 'border-emerald-500/40 bg-emerald-500/10'
                     : sess.status === 'AVOID'
                       ? 'border-rose-500/40 bg-rose-500/10'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19]/60';
+                      : 'glass-strip';
                 const wrTone =
                   sess.status === 'GOLDEN' || sess.status === 'GOOD'
                     ? 'text-emerald-700 dark:text-emerald-400'
@@ -1338,7 +1338,7 @@ export function AnalyticsView({
               )}
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19]/60 p-3 space-y-1.5">
+            <div className="rounded-xl border glass-strip p-3 space-y-1.5">
               <p className="text-[11px] font-bold uppercase tracking-wide text-slate-600 dark:text-slate-300">
                 Weak Day &amp; Bad-Market Tarikh
               </p>
@@ -1405,15 +1405,15 @@ export function AnalyticsView({
                         : h.status === 'NEUTRAL'
                           ? 'border-amber-500/35 bg-amber-500/10 text-amber-800 dark:text-amber-300'
                           : h.status === 'COLLECTING'
-                            ? 'border-slate-300/80 dark:border-slate-700 bg-slate-100/70 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300'
-                            : 'border-slate-200/70 dark:border-slate-800/70 bg-slate-50/50 dark:bg-[#0B0F19]/50 text-slate-400 dark:text-slate-600';
+                            ? 'border-slate-300/60 dark:border-white/15 glass-strip text-slate-700 dark:text-slate-300'
+                            : 'glass-strip opacity-75 text-slate-400 dark:text-slate-500';
 
                 return (
                   <div
                     key={h.hour}
                     title={`${h.range12h} BD · ${h.wins}W/${h.losses}L (${h.winRate}%) · Wilson 90%: ${h.wilsonLo}%–${h.wilsonHi}% · S4 Losses: ${h.s4Losses} · P&L: ${h.pnl >= 0 ? '+' : ''}${formatBdt(h.pnl)}৳`}
                     className={`relative rounded-lg border px-1.5 py-2 text-center font-mono tabular-nums ${toneClass} ${
-                      h.isCurrentHour ? 'ring-2 ring-amber-500 ring-offset-1 dark:ring-offset-[#111622]' : ''
+                      h.isCurrentHour ? 'ring-2 ring-amber-500 ring-offset-1 dark:ring-offset-slate-900' : ''
                     }`}
                   >
                     {h.isCurrentHour && (
@@ -1442,7 +1442,7 @@ export function AnalyticsView({
           {/* 2-Column Split: Weekday Detector (Sat-Fri) + Month Tarikh Cycle & Bad-Market Start Dates */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
             {/* Day-of-Week Breakdown */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-2.5">
+            <div className="rounded-xl border glass-strip p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="font-display text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-white flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
@@ -1471,7 +1471,7 @@ export function AnalyticsView({
                         ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                         : w.status === 'NEUTRAL'
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+                          : 'bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400';
 
                   return (
                     <div
@@ -1479,7 +1479,7 @@ export function AnalyticsView({
                       className={`rounded-lg px-2 py-1.5 border font-mono text-xs tabular-nums ${
                         w.isToday
                           ? 'border-amber-500/50 bg-amber-500/5'
-                          : 'border-slate-200/70 dark:border-slate-800/70'
+                          : 'glass-divider'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -1515,7 +1515,7 @@ export function AnalyticsView({
                           {getSlotTag(w.status, w.total, 15)}
                         </span>
                       </div>
-                      <div className="h-1 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden mt-1">
+                      <div className="h-1 w-full rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden mt-1">
                         <div
                           className={`h-full ${barTone}`}
                           style={{ width: `${hasData ? w.winRate : 0}%` }}
@@ -1528,7 +1528,7 @@ export function AnalyticsView({
             </div>
 
             {/* Month Cycle (1-10 / 11-20 / 21-31 Tarikh) & Bad-Market Start Date Timeline */}
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 space-y-3">
+            <div className="rounded-xl border glass-strip p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="font-display text-xs font-bold uppercase tracking-wide text-slate-900 dark:text-white flex items-center gap-1.5">
                   <AlertTriangle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
@@ -1548,7 +1548,7 @@ export function AnalyticsView({
                       ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
                       : c.status === 'AVOID'
                         ? 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-300'
-                        : 'border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#0B0F19]/60 text-slate-700 dark:text-slate-300';
+                        : 'glass-strip text-slate-700 dark:text-slate-300';
                   return (
                     <div
                       key={c.id}
@@ -1598,7 +1598,7 @@ export function AnalyticsView({
               )}
 
               {/* Chronological Bad-Market Start Date Waves */}
-              <div className="space-y-1.5 pt-1 border-t border-slate-200/80 dark:border-slate-800">
+              <div className="space-y-1.5 pt-1 border-t glass-divider">
                 <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   Detected Bad-Market Waves (Koto Tarikh Theke Kharap Suru Hoyse):
                 </p>
@@ -1610,7 +1610,7 @@ export function AnalyticsView({
                         className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] tabular-nums flex flex-wrap items-center justify-between gap-2 ${
                           wave.isOngoing
                             ? 'border-rose-500/50 bg-rose-500/10'
-                            : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-[#0B0F19]/50'
+                            : 'glass-strip'
                         }`}
                       >
                         <div className="flex items-center gap-1.5">
@@ -1657,7 +1657,7 @@ export function AnalyticsView({
       <PatternRoadmap recentDraws={recentDraws} />
 
       {overall.evaluated === 0 && !loading ? (
-        <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-8 text-center space-y-2">
+        <section className="rounded-2xl glass-card p-8 text-center space-y-2">
           <p className="font-display text-base font-bold text-slate-900 dark:text-white">
             No Evaluated Rounds Yet
           </p>
@@ -1669,7 +1669,7 @@ export function AnalyticsView({
       ) : (
         <>
           {/* Dual-Line Cumulative P&L + Rolling Win Rate Chart (Last 50 Periods) */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3">
+          <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div>
                 <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
@@ -1736,7 +1736,7 @@ export function AnalyticsView({
             </div>
 
             {pnlChart.points.length < 2 ? (
-              <div className="h-52 sm:h-56 flex items-center justify-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
+              <div className="h-52 sm:h-56 flex items-center justify-center rounded-xl border border-dashed glass-divider glass-strip text-xs text-slate-500 dark:text-slate-400">
                 At least 2 evaluated periods are required to plot the P&amp;L and rolling Win Rate trend.
               </div>
             ) : (
@@ -1853,7 +1853,7 @@ export function AnalyticsView({
           </section>
 
           {/* Wingo Color Signal Accuracy Distribution Bar Chart */}
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3.5">
+          <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
@@ -1948,7 +1948,7 @@ export function AnalyticsView({
                 </ResponsiveContainer>
               </div>
 
-              <div className="lg:col-span-5 divide-y divide-slate-200 dark:divide-slate-800 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 pt-3 lg:pt-0 lg:pl-4">
+              <div className="lg:col-span-5 divide-y divide-slate-200/60 dark:divide-white/10 border-t lg:border-t-0 lg:border-l glass-divider pt-3 lg:pt-0 lg:pl-4">
                 {colorDistribution.items.map((item) => (
                   <div
                     key={item.key}
@@ -1999,7 +1999,7 @@ export function AnalyticsView({
           {/* 30s vs 1m Head-to-Head + Step Recovery Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* 30s vs 1m Head-to-Head */}
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3.5">
+            <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
                   <TrendingUp className="h-4 w-4 text-amber-600 dark:text-amber-400" />
@@ -2012,7 +2012,7 @@ export function AnalyticsView({
                 )}
               </div>
 
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="divide-y divide-slate-200/60 dark:divide-white/10">
                 {(
                   [
                     { label: 'WinGo 30s', data: summary30s, accent: 'bg-amber-500' },
@@ -2031,7 +2031,7 @@ export function AnalyticsView({
                         </strong>
                       </span>
                     </div>
-                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-2 w-full rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
                       <div
                         className={`h-full ${row.accent} transition-all duration-300`}
                         style={{ width: `${row.data.winRate}%` }}
@@ -2057,7 +2057,7 @@ export function AnalyticsView({
             </section>
 
             {/* Step S1-S6+ Breakdown */}
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3.5">
+            <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white flex items-center gap-2">
                   <Layers className="h-4 w-4 text-amber-600 dark:text-amber-400" />
@@ -2092,7 +2092,7 @@ export function AnalyticsView({
                         {formatBdt(s.pnl)}৳
                       </span>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
                       <div
                         className={`h-full ${
                           s.winRate >= 55
@@ -2112,7 +2112,7 @@ export function AnalyticsView({
 
           {/* Daily Profit / Loss Table (Exact BD Date + Weekday + Market Tag) */}
           {dailyStats.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-4 sm:p-5 space-y-3">
+            <section className="rounded-2xl glass-card p-4 sm:p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-bold text-slate-950 dark:text-white">
                   Daily Market Log &amp; Net P&amp;L (Recent 14 Active Days · BD Time)
@@ -2121,7 +2121,7 @@ export function AnalyticsView({
                   Tracks exact date, weekday, S4 losses &amp; market quality
                 </span>
               </div>
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="divide-y divide-slate-200/60 dark:divide-white/10">
                 {dailyStats.map((d) => {
                   const barPct = Math.min(100, Math.round((Math.abs(d.pnl) / maxAbsDailyPnL) * 100));
                   return (
@@ -2138,7 +2138,7 @@ export function AnalyticsView({
                             ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                             : d.isGoodDay
                               ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                              : 'bg-slate-900/5 dark:bg-white/10 text-slate-500 dark:text-slate-400'
                         }`}
                       >
                         {d.isBadDay ? 'BAD' : d.isGoodDay ? 'GOOD' : 'MIXED'}
@@ -2152,7 +2152,7 @@ export function AnalyticsView({
                       <span className="text-rose-600 dark:text-rose-400 font-semibold w-14 shrink-0">
                         {d.s4Losses > 0 ? `${d.s4Losses} S4` : '0 S4'}
                       </span>
-                      <div className="hidden md:block flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div className="hidden md:block flex-1 h-2 rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden">
                         <div
                           className={`h-full ${d.pnl >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}`}
                           style={{ width: `${Math.max(4, barPct)}%` }}

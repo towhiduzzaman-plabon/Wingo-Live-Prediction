@@ -145,10 +145,10 @@ export function SignalCard({
       {/* TOP BOX: Clean Active Signal Only (Zero Clutter) */}
       <section
         aria-labelledby="live-signal-heading"
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+        className="rounded-2xl glass-card overflow-hidden"
       >
       {/* Top Toolbar: Period, Countdown & Actions */}
-      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="px-4 py-2.5 border-b glass-divider flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <h2 id="live-signal-heading" className="font-display text-sm font-bold text-slate-950 dark:text-white">
             Active Signal
@@ -224,7 +224,7 @@ export function SignalCard({
 
         <div className="flex items-center gap-1.5">
           <div
-            className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+            className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg glass-track"
             aria-label={`Time remaining: ${remainingSeconds} seconds`}
           >
             <Clock className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -247,8 +247,8 @@ export function SignalCard({
             title={voiceEnabled ? 'Voice Callout: ON (Click to turn off)' : 'Voice Callout: OFF (Click to speak live signals)'}
             className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
               voiceEnabled
-                ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
+                ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
             }`}
           >
             {voiceEnabled ? <Mic className="h-3.5 w-3.5" /> : <MicOff className="h-3.5 w-3.5" />}
@@ -260,7 +260,7 @@ export function SignalCard({
             disabled={!prediction}
             aria-label="Copy formatted signal for Telegram or WhatsApp"
             title="Copy Telegram / WhatsApp signal"
-            className="inline-flex h-8 px-2.5 items-center justify-center gap-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            className="inline-flex h-8 px-2.5 items-center justify-center gap-1 rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
           >
             {copiedJustNow ? (
               <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -277,7 +277,7 @@ export function SignalCard({
             onClick={onRecalculate}
             aria-label="Recalculate current signal"
             title="Recalculate signal"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5" />
           </button>
@@ -287,7 +287,7 @@ export function SignalCard({
             onClick={onRefresh}
             aria-label="Refresh lottery feed"
             title="Refresh feed"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 transition-colors cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${apiState === 'loading' ? 'animate-spin' : ''}`} />
           </button>
@@ -340,7 +340,7 @@ export function SignalCard({
       {isSessionLocked ? (
         <div
           role="alert"
-          className="p-6 sm:p-8 text-center space-y-4 bg-slate-50/70 dark:bg-[#0D111A]"
+          className="p-6 sm:p-8 text-center space-y-4 glass-strip"
         >
           <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-slate-200 dark:bg-slate-800 text-slate-900 dark:text-white">
             <ShieldAlert
@@ -377,7 +377,7 @@ export function SignalCard({
           {/* Clean 2-Column Primary Signal Callout */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
             {/* Left: BIG/SMALL + Pop-up 3D Violet Ball (only when Violet time) + Color */}
-            <div className="md:col-span-5 space-y-2 md:pr-4 md:border-r border-slate-200 dark:border-slate-800">
+            <div className="md:col-span-5 space-y-2 md:pr-4 md:border-r glass-divider">
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   <span
@@ -536,7 +536,7 @@ export function SignalCard({
                   </div>
                 </div>
 
-                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
+                <div className="flex flex-col sm:flex-row items-center text-center sm:text-left gap-2 sm:gap-2.5 pl-2 sm:pl-3 border-l glass-divider">
                   {prediction ? (
                     <NumberBall num={prediction.oppNum} size="lg" />
                   ) : (
@@ -561,7 +561,7 @@ export function SignalCard({
       )}
 
       {/* Recent Live Draws + Latest Evaluated Signal Strip (Directly Above Session KPI Box) */}
-      <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0C1019] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="px-4 py-2 border-t glass-strip flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-center gap-2 overflow-x-auto">
           <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
             Last 10 Draws
@@ -614,7 +614,7 @@ export function SignalCard({
       {/* SEPARATE BOX: Signal Breakdown, Details, Engine Controls & Sentiment (Directly Above Session KPI Box) */}
       <section
         aria-label="Signal details and controls"
-        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+        className="rounded-2xl glass-card overflow-hidden"
       >
         {!isSessionLocked && (
           <div className="px-4 py-3 space-y-2.5">
@@ -662,7 +662,7 @@ export function SignalCard({
 
           {/* Optional Interactive 10x10 Notebook Matrix Inspector */}
           {showMatrix && prediction && (
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="pt-3 border-t glass-divider space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
                 <span>
                   100-Cell Notebook Reference (Columns = Top Draw, Rows = Bottom Draw)
@@ -726,13 +726,13 @@ export function SignalCard({
           )}
 
           {/* Engine, Timeframe & Auto-Pilot Controls */}
-          <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="pt-2.5 border-t glass-divider flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             {/* Timeframe Switcher */}
             <div className="flex flex-wrap items-center gap-2">
               <div
                 role="group"
                 aria-label="Game timeframe with live market comparator"
-                className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                className="inline-flex p-0.5 rounded-lg glass-track"
               >
                 {(['30S', '1M'] as Timeframe[]).map((tfOption) => {
                   const isCurrent = timeframe === tfOption;
@@ -758,7 +758,7 @@ export function SignalCard({
                       aria-pressed={isCurrent}
                       className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         isCurrent
-                          ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                          ? 'glass-pill-active text-slate-950 dark:text-white'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                       }`}
                     >
@@ -789,8 +789,8 @@ export function SignalCard({
                 aria-pressed={isAutoPilot}
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   isAutoPilot
-                    ? 'border-amber-500/60 bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    : 'glass-btn text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
@@ -808,8 +808,8 @@ export function SignalCard({
                 }
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   safeSkipEnabled
-                    ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                    : 'glass-btn text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -827,8 +827,8 @@ export function SignalCard({
                 }
                 className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   stepCapS4Enabled
-                    ? 'border-sky-500/60 bg-sky-50 dark:bg-sky-500/10 text-sky-800 dark:text-sky-300'
-                    : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-800 dark:text-sky-300'
+                    : 'glass-btn text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
                 <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
@@ -840,7 +840,7 @@ export function SignalCard({
             <div
               role="group"
               aria-label="Prediction engine selection"
-              className="inline-flex flex-wrap p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 gap-0.5"
+              className="inline-flex flex-wrap p-0.5 rounded-lg glass-track gap-0.5"
             >
               {(['S1', 'S2', 'S3'] as ServerEngine[]).map((eng) => {
                 const isActive = (isAutoPilot ? prediction?.engineUsed : selectedEngine) === eng;
@@ -912,7 +912,7 @@ export function SignalCard({
       {sentiment && (
         <div
           aria-label="Market sentiment trend"
-          className="px-4 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px]"
+          className="px-4 py-1.5 border-t glass-strip flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px]"
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">

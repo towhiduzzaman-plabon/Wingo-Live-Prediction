@@ -3383,7 +3383,7 @@ export function Homepage({
       <div
         className={`${
           collapsed ? 'h-12 justify-center px-1' : 'h-16 justify-between px-4'
-        } border-b border-slate-200 dark:border-slate-800 flex items-center gap-2`}
+        } border-b glass-divider flex items-center gap-2`}
       >
         <div className="flex items-center gap-3 min-w-0">
           <BrandMark size={collapsed ? 'xs' : 'sm'} />
@@ -3443,8 +3443,8 @@ export function Homepage({
                 collapsed ? 'justify-center px-0 h-9 rounded-lg' : 'gap-3 px-3.5 h-11 rounded-xl'
               } text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 isActive
-                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300 font-semibold'
-                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-950 dark:hover:text-white'
+                  ? 'bg-amber-500/18 border border-amber-500/35 text-amber-800 dark:text-amber-300 font-semibold shadow-xs'
+                  : 'text-slate-700 dark:text-slate-300 glass-hover hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               <Icon
@@ -3464,7 +3464,7 @@ export function Homepage({
       <div
         className={`${
           collapsed ? 'p-1.5' : 'p-3'
-        } border-t border-slate-200 dark:border-slate-800 space-y-1`}
+        } border-t glass-divider space-y-1`}
       >
         {collapsed && (
           <button
@@ -3524,7 +3524,7 @@ export function Homepage({
 
   return (
     <div
-      className={`w-full bg-slate-50 text-slate-900 dark:bg-[#090C12] dark:text-slate-100 flex ${
+      className={`w-full glass-canvas text-slate-900 dark:text-slate-100 flex ${
         activeTab === 'portal' ? 'min-h-screen lg:h-screen lg:overflow-hidden' : 'min-h-screen'
       }`}
     >
@@ -3538,7 +3538,7 @@ export function Homepage({
 
       {/* Desktop Collapsible Sidebar (snap width without animating so cross-origin game iframe never triggers resize reloads) */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D111A] ${
+        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r glass-chrome ${
           sidebarCollapsed ? 'lg:w-12' : 'lg:w-64'
         }`}
       >
@@ -3549,11 +3549,11 @@ export function Homepage({
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-slate-950/55 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <aside className="relative w-72 max-w-[85vw] bg-white dark:bg-[#0D111A] border-r border-slate-200 dark:border-slate-800 shadow-xl z-10">
+          <aside className="relative w-72 max-w-[85vw] glass-chrome border-r shadow-2xl z-10">
             {renderSidebarContent(false)}
           </aside>
         </div>
@@ -3567,7 +3567,7 @@ export function Homepage({
       >
         {/* Clean Contextual Top Bar */}
         <header
-          className={`sticky top-0 z-30 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#090C12]/90 backdrop-blur-sm px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 ${
+          className={`sticky top-0 z-30 shrink-0 border-b glass-chrome px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 ${
             activeTab === 'portal'
               ? 'h-11'
               : activeTab === 'signals' || activeTab === 'history'
@@ -3580,7 +3580,7 @@ export function Homepage({
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className={`lg:hidden inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 cursor-pointer shrink-0 ${
+              className={`lg:hidden inline-flex items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 cursor-pointer shrink-0 ${
                 activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
               }`}
             >
@@ -3597,7 +3597,7 @@ export function Homepage({
               aria-label={sidebarCollapsed ? 'Expand sidebar menu' : 'Minimize sidebar menu'}
               aria-pressed={sidebarCollapsed}
               title={sidebarCollapsed ? 'Expand sidebar' : 'Minimize sidebar'}
-              className={`hidden lg:inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer shrink-0 ${
+              className={`hidden lg:inline-flex items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer shrink-0 ${
                 activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
               }`}
             >
@@ -3631,7 +3631,7 @@ export function Homepage({
             <div
               aria-label={`Bangladesh real time: ${formatBdClock(nowMs)} BD`}
               title={`Bangladesh Standard Time (UTC+6) · ${formatBdDateShort(nowMs)} · ${formatBdClock(nowMs)}`}
-              className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 px-1.5 sm:px-2.5 font-mono tabular-nums whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-lg glass-btn px-1.5 sm:px-2.5 font-mono tabular-nums whitespace-nowrap shrink-0 ${
                 activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history'
                   ? 'h-8 text-[10px] sm:text-[11px]'
                   : 'h-10 text-[10.5px] sm:text-xs'
@@ -3663,7 +3663,7 @@ export function Homepage({
               }}
               aria-label={isMuted ? 'Unmute audio alerts' : 'Mute audio alerts'}
               aria-pressed={isMuted}
-              className={`inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer ${
                 activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
               }`}
             >
@@ -3677,7 +3677,7 @@ export function Homepage({
                 onToggleTheme();
               }}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className={`inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer ${
+              className={`inline-flex items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 transition-colors cursor-pointer ${
                 activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'h-8 w-8' : 'h-10 w-10'
               }`}
             >
@@ -3716,7 +3716,7 @@ export function Homepage({
             const sessionKpiSection = (
               <section
                 aria-label="Session performance summary"
-                className={`${activeTab === 'signals' || activeTab === 'history' ? 'rounded-xl' : 'rounded-2xl'} border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 sm:divide-x divide-slate-200 dark:divide-slate-800 overflow-hidden`}
+                className={`${activeTab === 'signals' || activeTab === 'history' ? 'rounded-xl' : 'rounded-2xl'} glass-card grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x-0 sm:divide-x divide-slate-200/60 dark:divide-white/10 overflow-hidden`}
               >
                 <div className={activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'}>
                   <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Wins</p>
@@ -3730,7 +3730,7 @@ export function Homepage({
                   </div>
                 </div>
 
-                <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
+                <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l glass-divider sm:border-l-0`}>
                   <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400`}>Jackpot Hits</p>
                   <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'mt-0.5' : 'mt-1'} flex items-baseline gap-1.5 sm:gap-2 flex-wrap`}>
                     <span className={`font-mono ${activeTab === 'signals' || activeTab === 'history' ? 'text-base sm:text-xl' : 'text-2xl'} font-bold text-amber-700 dark:text-amber-400 tabular-nums`}>
@@ -3754,7 +3754,7 @@ export function Homepage({
                   </div>
                 </div>
 
-                <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l border-slate-200 dark:border-slate-800 sm:border-l-0`}>
+                <div className={`${activeTab === 'signals' || activeTab === 'history' ? 'px-3 py-1.5 sm:px-3.5 sm:py-2' : 'px-5 py-4'} border-l glass-divider sm:border-l-0`}>
                   <div className="flex items-center justify-between gap-1.5">
                     <p className={`${activeTab === 'signals' || activeTab === 'history' ? 'text-[10.5px] sm:text-[11px]' : 'text-xs'} font-medium text-slate-500 dark:text-slate-400 truncate`}>
                       Session P&amp;L
@@ -3764,7 +3764,7 @@ export function Homepage({
                       onClick={handleUnlockSession}
                       aria-label="Reset Session P&L and Next Bet"
                       title="Reset Session P&L & Next Bet to Step 1"
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer shrink-0"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md glass-btn text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-700 dark:hover:text-amber-400 transition-colors cursor-pointer shrink-0"
                     >
                       <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
                       <span>Reset</span>
@@ -3987,7 +3987,7 @@ export function Homepage({
         </main>
 
         <footer
-          className={`border-t border-slate-200 dark:border-slate-800/80 bg-white/70 dark:bg-[#0D111A]/70 px-4 sm:px-6 py-2.5 text-xs text-slate-500 dark:text-slate-400 ${
+          className={`border-t glass-chrome px-4 sm:px-6 py-2.5 text-xs text-slate-500 dark:text-slate-400 ${
             activeTab === 'portal' ? 'lg:hidden' : ''
           }`}
         >

@@ -29,8 +29,8 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen w-full bg-slate-50 dark:bg-[#090C12] text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-6 space-y-4 shadow-xl">
+        <div className="min-h-screen w-full glass-canvas text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full rounded-2xl glass-card p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="h-5 w-5" />
@@ -44,7 +44,7 @@ export class ErrorBoundary extends React.Component<
                 </p>
               </div>
             </div>
-            <p className="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-[#0B0F19] rounded-lg p-3 break-words max-h-36 overflow-auto">
+            <p className="text-xs font-mono text-slate-600 dark:text-slate-300 border glass-strip rounded-lg p-3 break-words max-h-36 overflow-auto">
               {this.state.message}
             </p>
             <button

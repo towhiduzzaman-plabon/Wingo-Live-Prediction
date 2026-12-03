@@ -67,9 +67,9 @@ export function RiskGuardPanel({
   return (
     <section
       aria-labelledby="risk-guard-heading"
-      className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+      className="rounded-2xl glass-card overflow-hidden"
     >
-      <div className="px-5 sm:px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+      <div className="px-5 sm:px-6 py-5 border-b glass-divider flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
@@ -87,7 +87,7 @@ export function RiskGuardPanel({
         <button
           type="button"
           onClick={onResetSession}
-          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-2 h-10 px-4 rounded-xl glass-btn text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 transition-colors cursor-pointer whitespace-nowrap"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Reset Session Counters</span>
@@ -95,7 +95,7 @@ export function RiskGuardPanel({
       </div>
 
       {/* Live Guard Status Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0C1019]">
+      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/60 dark:divide-white/10 border-b glass-strip">
         <div className="px-5 py-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Current Session P&L</p>
           <p
@@ -146,8 +146,8 @@ export function RiskGuardPanel({
                   onClick={() => setDraft({ ...preset.config })}
                   className={`px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'border-emerald-500 bg-emerald-500/12 text-emerald-900 dark:text-emerald-200'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-200 hover:border-amber-500/60'
+                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-900 dark:text-emerald-200'
+                      : 'glass-btn text-slate-800 dark:text-slate-200 hover:border-amber-500/60'
                   }`}
                 >
                   <p className="text-xs font-bold leading-tight">{preset.label}</p>
@@ -174,7 +174,7 @@ export function RiskGuardPanel({
               min={1}
               value={draft.baseBet}
               onChange={(e) => setDraft({ ...draft, baseBet: parseFloat(e.target.value) || 0 })}
-              className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
+              className="w-full h-11 rounded-xl glass-input px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
             />
           </div>
 
@@ -191,7 +191,7 @@ export function RiskGuardPanel({
               min={10}
               value={draft.takeProfit}
               onChange={(e) => setDraft({ ...draft, takeProfit: parseFloat(e.target.value) || 0 })}
-              className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
+              className="w-full h-11 rounded-xl glass-input px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
             />
           </div>
 
@@ -208,7 +208,7 @@ export function RiskGuardPanel({
               min={10}
               value={draft.stopLoss}
               onChange={(e) => setDraft({ ...draft, stopLoss: parseFloat(e.target.value) || 0 })}
-              className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
+              className="w-full h-11 rounded-xl glass-input px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
             />
           </div>
 
@@ -226,7 +226,7 @@ export function RiskGuardPanel({
               max={10}
               value={draft.maxStreak}
               onChange={(e) => setDraft({ ...draft, maxStreak: parseInt(e.target.value, 10) || 1 })}
-              className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
+              className="w-full h-11 rounded-xl glass-input px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums"
             />
           </div>
 
@@ -241,7 +241,7 @@ export function RiskGuardPanel({
               id="risk-multiplier"
               value={draft.multiplier}
               onChange={(e) => setDraft({ ...draft, multiplier: parseFloat(e.target.value) })}
-              className="w-full h-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white"
+              className="w-full h-11 rounded-xl glass-input px-3.5 font-mono text-sm font-semibold text-slate-950 dark:text-white"
             >
               <option value={1.4}>1.4× (Ultra Gentle)</option>
               <option value={1.5}>1.5× (Gentle)</option>

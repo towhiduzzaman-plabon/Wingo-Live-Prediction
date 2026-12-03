@@ -365,10 +365,10 @@ export function StepPlanner({
   return (
     <section
       aria-labelledby="step-planner-heading"
-      className="rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+      className="rounded-xl sm:rounded-2xl glass-card overflow-hidden"
     >
       {/* Compact Responsive Header */}
-      <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5">
+      <div className="px-3.5 sm:px-5 py-2.5 sm:py-3.5 border-b glass-divider flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="h-8 w-8 sm:h-9 sm:w-9 rounded-lg sm:rounded-xl bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
             <Calculator className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden="true" />
@@ -392,7 +392,7 @@ export function StepPlanner({
             onClick={() => void handleCopyPlan()}
             disabled={calculation.rows.length === 0}
             aria-label="Copy step plan"
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg glass-btn text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 disabled:opacity-40 cursor-pointer"
           >
             {copied ? (
               <>
@@ -410,7 +410,7 @@ export function StepPlanner({
             type="button"
             onClick={handleReset}
             aria-label="Reset calculator"
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg glass-btn text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>Reset</span>
@@ -419,7 +419,7 @@ export function StepPlanner({
       </div>
 
       {/* Live Active Sync Banner */}
-      <div className="px-3.5 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-[#0C1019] flex flex-col md:flex-row md:items-center justify-between gap-2">
+      <div className="px-3.5 sm:px-5 py-2.5 border-b glass-strip flex flex-col md:flex-row md:items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] sm:text-xs min-w-0">
           <span className="inline-flex items-center gap-1 font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
@@ -457,7 +457,7 @@ export function StepPlanner({
           <button
             type="button"
             onClick={onOpenPortal}
-            className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 h-8 sm:h-9 px-2.5 sm:px-3 rounded-lg glass-btn text-[11px] sm:text-xs font-semibold text-slate-800 dark:text-slate-200 hover:border-amber-500/60 cursor-pointer whitespace-nowrap"
           >
             <Globe className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>Portal</span>
@@ -471,7 +471,7 @@ export function StepPlanner({
           <div
             role="group"
             aria-label="Calculation mode"
-            className="grid grid-cols-2 sm:inline-grid p-0.5 sm:p-1 rounded-lg sm:rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 w-full sm:w-auto shrink-0"
+            className="grid grid-cols-2 sm:inline-grid p-0.5 sm:p-1 rounded-lg sm:rounded-xl glass-track w-full sm:w-auto shrink-0"
           >
             <button
               type="button"
@@ -520,8 +520,8 @@ export function StepPlanner({
                   title={preset.detail}
                   className={`px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? 'border-emerald-500 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
-                      : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-amber-500/60'
+                      ? 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                      : 'glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60'
                   }`}
                 >
                   <div className="flex items-center gap-1 text-[11px] font-bold leading-tight">
@@ -563,7 +563,7 @@ export function StepPlanner({
                   }
                 }}
                 placeholder="e.g. 1000"
-                className="w-full h-9 sm:h-10 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
+                className="w-full h-9 sm:h-10 rounded-lg sm:rounded-xl glass-input px-3 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
               />
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {CAPITAL_PRESETS.map((amt) => (
@@ -602,7 +602,7 @@ export function StepPlanner({
                   }
                 }}
                 placeholder="e.g. 10"
-                className="w-full h-9 sm:h-10 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-3 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
+                className="w-full h-9 sm:h-10 rounded-lg sm:rounded-xl glass-input px-3 font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
               />
               <div className="mt-1.5 flex flex-wrap gap-1">
                 {BASE_BET_PRESETS.map((amt) => (
@@ -636,7 +636,7 @@ export function StepPlanner({
                 type="button"
                 onClick={() => adjustSteps(-1)}
                 aria-label="Decrease steps"
-                className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+                className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
               >
                 <Minus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
@@ -658,13 +658,13 @@ export function StepPlanner({
                   if (!parsedSteps) setStepsStr('1');
                 }}
                 placeholder="7"
-                className="w-full min-w-0 h-9 sm:h-10 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-1.5 text-center font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
+                className="w-full min-w-0 h-9 sm:h-10 rounded-lg sm:rounded-xl glass-input px-1.5 text-center font-mono text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
               />
               <button
                 type="button"
                 onClick={() => adjustSteps(1)}
                 aria-label="Increase steps"
-                className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+                className="inline-flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-lg sm:rounded-xl glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
@@ -691,7 +691,7 @@ export function StepPlanner({
                     setMultiplierStr(e.target.value);
                   }
                 }}
-                className="flex-1 min-w-0 h-9 sm:h-10 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-1.5 sm:px-2.5 font-mono text-xs font-semibold text-slate-950 dark:text-white focus:outline-none focus:border-amber-500"
+                className="flex-1 min-w-0 h-9 sm:h-10 rounded-lg sm:rounded-xl glass-input px-1.5 sm:px-2.5 font-mono text-xs font-semibold text-slate-950 dark:text-white focus:outline-none focus:border-amber-500"
               >
                 {MULTIPLIER_PRESETS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -712,7 +712,7 @@ export function StepPlanner({
                   }
                 }}
                 placeholder="2.1"
-                className="w-12 sm:w-14 shrink-0 h-9 sm:h-10 rounded-lg sm:rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#0B0F19] px-1 text-center font-mono text-xs sm:text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
+                className="w-12 sm:w-14 shrink-0 h-9 sm:h-10 rounded-lg sm:rounded-xl glass-input px-1 text-center font-mono text-xs sm:text-sm font-semibold text-slate-950 dark:text-white tabular-nums focus:outline-none focus:border-amber-500"
               />
             </div>
             <p className="mt-1 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
@@ -774,7 +774,7 @@ export function StepPlanner({
 
         {/* Compact Summary Metadata Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
-          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl bg-slate-50 dark:bg-[#0C1019] border border-slate-200 dark:border-slate-800">
+          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl glass-strip border">
             <span className="block text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {mode === 'capital' ? 'Total Allocated' : 'Capital Needed'}
             </span>
@@ -783,7 +783,7 @@ export function StepPlanner({
             </span>
           </div>
 
-          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl bg-slate-50 dark:bg-[#0C1019] border border-slate-200 dark:border-slate-800">
+          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl glass-strip border">
             <span className="block text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               Base Step 1
             </span>
@@ -792,7 +792,7 @@ export function StepPlanner({
             </span>
           </div>
 
-          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl bg-slate-50 dark:bg-[#0C1019] border border-slate-200 dark:border-slate-800">
+          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl glass-strip border">
             <span className="block text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               Final Step ({parsedSteps || 0})
             </span>
@@ -806,7 +806,7 @@ export function StepPlanner({
             </span>
           </div>
 
-          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl bg-slate-50 dark:bg-[#0C1019] border border-slate-200 dark:border-slate-800">
+          <div className="py-2 px-2.5 sm:py-2.5 sm:px-3.5 rounded-lg sm:rounded-xl glass-strip border">
             <span className="block text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {mode === 'capital' ? 'Safety Reserve' : 'Step 1 Profit'}
             </span>
@@ -830,7 +830,7 @@ export function StepPlanner({
         </div>
 
         {/* Zero-Scroll Responsive Step Breakdown Table (Fits 100% on mobile & PC cleanly) */}
-        <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div className="border glass-divider rounded-xl overflow-hidden">
           {calculation.rows.length === 0 ? (
             <div className="py-8 px-4 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               Enter a valid {mode === 'capital' ? 'total capital' : 'starting bet'}, step count
@@ -839,7 +839,7 @@ export function StepPlanner({
           ) : (
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0D111A] text-[10.5px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
+                <tr className="border-b glass-strip text-[10.5px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <th scope="col" className="py-2 pl-2.5 sm:pl-4 pr-1.5 sm:pr-3 whitespace-nowrap">
                     Step
                   </th>
@@ -859,7 +859,7 @@ export function StepPlanner({
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800/80 font-mono text-xs sm:text-sm tabular-nums">
+              <tbody className="divide-y divide-slate-200/60 dark:divide-white/10 font-mono text-xs sm:text-sm tabular-nums">
                 {calculation.rows.map((row) => {
                   const isSelected = effectiveStartStep === row.step;
                   return (
@@ -868,8 +868,8 @@ export function StepPlanner({
                       onClick={() => setSelectedStartStep(row.step)}
                       className={`cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-amber-500/12 dark:bg-amber-500/15'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/35'
+                          ? 'bg-amber-500/14 dark:bg-amber-500/18'
+                          : 'glass-hover'
                       }`}
                     >
                       <td className="py-2 sm:py-2.5 pl-2.5 sm:pl-4 pr-1.5 sm:pr-3 font-sans text-[11px] sm:text-xs font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">

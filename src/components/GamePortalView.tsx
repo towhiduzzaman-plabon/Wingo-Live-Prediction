@@ -312,7 +312,7 @@ export function GamePortalView({
     >
       {/* Desktop Slim Seconds Countdown Bar (directly under navbar across Game Portal) */}
       <div
-        className="hidden lg:block mb-1.5 h-[3px] w-full rounded-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden shrink-0"
+        className="hidden lg:block mb-1.5 h-[3px] w-full rounded-full bg-slate-900/10 dark:bg-white/10 overflow-hidden shrink-0"
         aria-hidden="true"
       >
         <div
@@ -326,9 +326,9 @@ export function GamePortalView({
       {/* Mobile & Tablet Sticky Ultra-Slim Live Signal Bar (< lg screens, pinned below h-11 navbar) */}
       <div
         ref={mobileStickyBarRef}
-        className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-0.5 pb-1 mb-0.5 bg-slate-50/95 dark:bg-[#090C12]/95 backdrop-blur-sm"
+        className="lg:hidden sticky top-11 z-20 -mx-2 sm:-mx-2.5 px-2 sm:px-2.5 -mt-1.5 pt-0.5 pb-1 mb-0.5 glass-chrome"
       >
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shadow-sm">
+        <div className="rounded-lg glass-card overflow-hidden">
           {/* TOP SECTION: Micro Metrics & Engine Votes (Ultra-compact 2 aligned lines) */}
           <div className="px-2 py-[2px] space-y-[2px]">
             {/* Row 1: Khata | Trend | P&L | Next Bet | Loss */}
@@ -526,7 +526,7 @@ export function GamePortalView({
 
           {/* Ultra-Slim Seconds Countdown Loading Bar separating Top Info & Bottom Primary Signal */}
           <div
-            className="h-[2px] w-full bg-slate-200/80 dark:bg-slate-800/90 overflow-hidden"
+            className="h-[2px] w-full bg-slate-900/10 dark:bg-white/10 overflow-hidden"
             aria-hidden="true"
           >
             <div
@@ -649,7 +649,7 @@ export function GamePortalView({
                       S {sentiment.smallPct}%
                     </span>
                   </div>
-                  <div className="w-full h-[2.5px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                  <div className="w-full h-[2.5px] rounded-full overflow-hidden flex bg-slate-900/10 dark:bg-white/10">
                     <div
                       className="h-full bg-amber-500 transition-all duration-300"
                       style={{ width: `${sentiment.bigPct}%` }}
@@ -703,7 +703,7 @@ export function GamePortalView({
                   </span>
                 </div>
                 <span
-                  className={`px-1.5 py-[2px] rounded bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-[9px] sm:text-[9.5px] font-bold leading-none ${
+                  className={`px-1.5 py-[2px] rounded border glass-strip text-[9px] sm:text-[9.5px] font-bold leading-none ${
                     remainingSeconds <= 5
                       ? 'text-rose-600 dark:text-rose-400'
                       : 'text-amber-700 dark:text-amber-400'
@@ -719,12 +719,12 @@ export function GamePortalView({
               <div
                 aria-label="Market sentiment trend"
                 title={`Last ${sentiment.sampleCount} draws · BIG ${sentiment.bigPct}% / SMALL ${sentiment.smallPct}% · Green ${sentiment.greenPct}% / Red ${sentiment.redPct}% · Violet ${sentiment.violetPct}% · ${sentiment.regime}`}
-                className="min-[440px]:hidden pt-[2px] border-t border-slate-100 dark:border-slate-800/70 flex items-center gap-1 font-mono text-[7.5px] font-bold leading-none tabular-nums"
+                className="min-[440px]:hidden pt-[2px] border-t glass-divider flex items-center gap-1 font-mono text-[7.5px] font-bold leading-none tabular-nums"
               >
                 <span className="text-amber-600 dark:text-amber-400 shrink-0">
                   B {sentiment.bigPct}%
                 </span>
-                <div className="flex-1 h-[2px] rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800 min-w-[32px]">
+                <div className="flex-1 h-[2px] rounded-full overflow-hidden flex bg-slate-900/10 dark:bg-white/10 min-w-[32px]">
                   <div
                     className="h-full bg-amber-500 transition-all duration-300"
                     style={{ width: `${sentiment.bigPct}%` }}
@@ -768,8 +768,8 @@ export function GamePortalView({
           className="order-2 lg:order-1 mt-3 lg:mt-0 flex flex-col gap-1.5 min-w-0 lg:h-full lg:min-h-0 lg:overflow-y-auto"
         >
           {/* 1. Active Signal + Quick Platform/Engine Card */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden shrink-0">
-            <div className="h-0.5 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden" aria-hidden="true">
+          <div className="rounded-xl glass-card overflow-hidden shrink-0">
+            <div className="h-0.5 w-full bg-slate-900/10 dark:bg-white/10 overflow-hidden" aria-hidden="true">
               <div
                 className={`h-full w-full origin-left transition-transform duration-700 ease-linear ${
                   remainingSeconds <= 5 ? 'bg-rose-500' : 'bg-amber-500'
@@ -780,7 +780,7 @@ export function GamePortalView({
 
             <div className="p-2 space-y-1.5">
               {/* Period + Timer + Actions */}
-              <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-1.5 pb-1.5 border-b glass-divider">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight whitespace-nowrap">
                     <span>{timeframe}</span>
@@ -825,7 +825,7 @@ export function GamePortalView({
 
                 <div className="flex items-center gap-1 shrink-0">
                   <span
-                    className={`inline-flex items-center gap-1 px-1.5 h-6 rounded-md bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 font-mono text-[10.5px] font-bold tabular-nums ${
+                    className={`inline-flex items-center gap-1 px-1.5 h-6 rounded-md border glass-strip font-mono text-[10.5px] font-bold tabular-nums ${
                       remainingSeconds <= 5
                         ? 'text-rose-600 dark:text-rose-400'
                         : 'text-amber-700 dark:text-amber-400'
@@ -842,8 +842,8 @@ export function GamePortalView({
                     title={voiceEnabled ? 'Female Voice Callout: ON' : 'Female Voice Callout: OFF'}
                     className={`inline-flex h-6 w-6 items-center justify-center rounded-md border transition-colors cursor-pointer ${
                       voiceEnabled
-                        ? 'border-emerald-500/60 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
+                        ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400'
                     }`}
                   >
                     {voiceEnabled ? <Mic className="h-3 w-3" /> : <MicOff className="h-3 w-3" />}
@@ -854,7 +854,7 @@ export function GamePortalView({
                     disabled={!prediction}
                     aria-label="Copy Telegram signal"
                     title="Copy Telegram / WhatsApp signal"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer disabled:opacity-40"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer disabled:opacity-40"
                   >
                     {copiedJustNow ? (
                       <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
@@ -867,7 +867,7 @@ export function GamePortalView({
                     onClick={onRecalculate}
                     aria-label="Recalculate signal"
                     title="Recalculate signal"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
                   >
                     <Sparkles className="h-3 w-3" />
                   </button>
@@ -876,7 +876,7 @@ export function GamePortalView({
                     onClick={onRefresh}
                     aria-label="Refresh feed"
                     title="Refresh feed"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer"
                   >
                     <RefreshCw className="h-3 w-3" />
                   </button>
@@ -1074,7 +1074,7 @@ export function GamePortalView({
               </div>
 
               {/* Khata Matrix + Last 5 Draws */}
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div className="pt-1.5 border-t glass-divider space-y-1.5">
                 {prediction && (
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400 leading-tight">
                     <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
@@ -1103,7 +1103,7 @@ export function GamePortalView({
                       <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums shrink-0">
                         B {sentiment.bigPct}%
                       </span>
-                      <div className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                      <div className="flex-1 h-1.5 rounded-full overflow-hidden flex bg-slate-900/10 dark:bg-white/10">
                         <div
                           className="h-full bg-amber-500 transition-all duration-300"
                           style={{ width: `${sentiment.bigPct}%` }}
@@ -1124,7 +1124,7 @@ export function GamePortalView({
                       <span className="font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
                         G {sentiment.greenPct}%
                       </span>
-                      <div className="flex-1 h-1 rounded-full overflow-hidden flex bg-slate-200 dark:bg-slate-800">
+                      <div className="flex-1 h-1 rounded-full overflow-hidden flex bg-slate-900/10 dark:bg-white/10">
                         <div
                           className="h-full bg-emerald-500 transition-all duration-300"
                           style={{ width: `${sentiment.greenPct}%` }}
@@ -1146,12 +1146,12 @@ export function GamePortalView({
               </div>
 
               {/* Compact Platform, TF & Engine Selectors */}
-              <div className="pt-1 border-t border-slate-200 dark:border-slate-800 space-y-1">
+              <div className="pt-1 border-t glass-divider space-y-1">
                 <div className="grid grid-cols-2 gap-1">
                   <div
                     role="group"
                     aria-label="Game site"
-                    className="grid grid-cols-2 p-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                    className="grid grid-cols-2 p-0.5 rounded-md glass-track"
                   >
                     {(['hgnice', 'dkwin'] as SiteKey[]).map((key) => (
                       <button
@@ -1161,7 +1161,7 @@ export function GamePortalView({
                         aria-pressed={site === key}
                         className={`h-6 rounded text-[10px] font-semibold cursor-pointer ${
                           site === key
-                            ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                            ? 'glass-pill-active text-slate-950 dark:text-white'
                             : 'text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -1173,7 +1173,7 @@ export function GamePortalView({
                   <div
                     role="group"
                     aria-label="Timeframe"
-                    className="grid grid-cols-2 p-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                    className="grid grid-cols-2 p-0.5 rounded-md glass-track"
                   >
                     {(['30S', '1M'] as Timeframe[]).map((tf) => (
                       <button
@@ -1183,7 +1183,7 @@ export function GamePortalView({
                         aria-pressed={timeframe === tf}
                         className={`h-6 rounded text-[10px] font-semibold cursor-pointer ${
                           timeframe === tf
-                            ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                            ? 'glass-pill-active text-slate-950 dark:text-white'
                             : 'text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -1202,7 +1202,7 @@ export function GamePortalView({
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
                       isAutoPilot
                         ? 'border-amber-500/60 bg-amber-500/12 text-amber-800 dark:text-amber-300'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                        : 'glass-btn text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     <Cpu className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1221,7 +1221,7 @@ export function GamePortalView({
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
                       safeSkipEnabled
                         ? 'border-emerald-500/60 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                        : 'glass-btn text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     <ShieldCheck className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1240,7 +1240,7 @@ export function GamePortalView({
                     className={`inline-flex items-center gap-1 h-6 px-1.5 rounded-md border text-[10px] font-semibold cursor-pointer shrink-0 ${
                       stepCapS4Enabled
                         ? 'border-sky-500/60 bg-sky-500/12 text-sky-800 dark:text-sky-300'
-                        : 'border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                        : 'glass-btn text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     <span>S4</span>
@@ -1249,7 +1249,7 @@ export function GamePortalView({
                   <div
                     role="group"
                     aria-label="Engine selector"
-                    className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                    className="flex-1 grid grid-cols-3 gap-0.5 p-0.5 rounded-md glass-track"
                   >
                     {(['S1', 'S2', 'S3'] as ServerEngine[]).map((eng) => {
                       const active = (isAutoPilot ? prediction?.engineUsed : selectedEngine) === eng;
@@ -1308,7 +1308,7 @@ export function GamePortalView({
                     rel="noopener noreferrer"
                     aria-label={`Open ${current.label} in new tab`}
                     title={`Open ${current.label}`}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-amber-500/60 shrink-0"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md glass-btn text-slate-600 dark:text-slate-300 hover:border-amber-500/60 shrink-0"
                   >
                     <ExternalLink className="h-3 w-3" />
                   </a>
@@ -1318,8 +1318,8 @@ export function GamePortalView({
           </div>
 
           {/* 2. Session Summary Card (Ultra-compact single-frame fit) */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-2 space-y-1.5 shrink-0">
-            <div className="flex items-center justify-between pb-1 border-b border-slate-200 dark:border-slate-800">
+          <div className="rounded-xl glass-card p-2 space-y-1.5 shrink-0">
+            <div className="flex items-center justify-between pb-1 border-b glass-divider">
               <span className="font-display text-[11px] font-bold text-slate-950 dark:text-white">
                 Session Summary
               </span>
@@ -1329,19 +1329,19 @@ export function GamePortalView({
             </div>
 
             <div className="grid grid-cols-3 gap-1 text-center font-mono tabular-nums">
-              <div className="py-1 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-slate-800">
+              <div className="py-1 rounded-lg border glass-strip">
                 <p className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400 leading-none">Win</p>
                 <p className="text-sm font-bold text-emerald-700 dark:text-emerald-400 leading-tight mt-0.5">
                   {stats.win}
                 </p>
               </div>
-              <div className="py-1 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-slate-800">
+              <div className="py-1 rounded-lg border glass-strip">
                 <p className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400 leading-none">Jackpot</p>
                 <p className="text-sm font-bold text-amber-700 dark:text-amber-400 leading-tight mt-0.5">
                   {stats.jack}
                 </p>
               </div>
-              <div className="py-1 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-slate-800">
+              <div className="py-1 rounded-lg border glass-strip">
                 <p className="font-sans text-[9.5px] text-slate-500 dark:text-slate-400 leading-none">Loss</p>
                 <p className="text-sm font-bold text-rose-700 dark:text-rose-400 leading-tight mt-0.5">
                   {stats.loss}
@@ -1349,7 +1349,7 @@ export function GamePortalView({
               </div>
             </div>
 
-            <div className="pt-1 border-t border-slate-200 dark:border-slate-800 space-y-0.5 text-[11px] font-mono tabular-nums">
+            <div className="pt-1 border-t glass-divider space-y-0.5 text-[11px] font-mono tabular-nums">
               <div className="flex items-center justify-between">
                 <span className="font-sans text-slate-500 dark:text-slate-400">Session P&L</span>
                 <strong
@@ -1377,7 +1377,7 @@ export function GamePortalView({
                     disabled={currentStepNumber <= 1}
                     aria-label="Previous bet step"
                     title="Decrease step"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-amber-500/60 disabled:opacity-35 cursor-pointer"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 disabled:opacity-35 cursor-pointer"
                   >
                     <Minus className="h-2.5 w-2.5" />
                   </button>
@@ -1390,7 +1390,7 @@ export function GamePortalView({
                     disabled={currentStepNumber >= totalSteps}
                     aria-label="Next bet step"
                     title="Increase step"
-                    className="inline-flex h-5 w-5 items-center justify-center rounded border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-slate-700 dark:text-slate-300 hover:border-amber-500/60 disabled:opacity-35 cursor-pointer"
+                    className="inline-flex h-5 w-5 items-center justify-center rounded glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 disabled:opacity-35 cursor-pointer"
                   >
                     <Plus className="h-2.5 w-2.5" />
                   </button>
@@ -1423,11 +1423,11 @@ export function GamePortalView({
               </div>
             )}
 
-            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 grid grid-cols-3 gap-1">
+            <div className="pt-1.5 border-t glass-divider grid grid-cols-3 gap-1">
               <button
                 type="button"
                 onClick={() => onNavigateTab('history')}
-                className="inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-md glass-btn text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
               >
                 <History className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
                 <span>History</span>
@@ -1435,7 +1435,7 @@ export function GamePortalView({
               <button
                 type="button"
                 onClick={() => onNavigateTab('planner')}
-                className="inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-md glass-btn text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
               >
                 <Calculator className="h-3 w-3 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
                 <span>Steps</span>
@@ -1443,7 +1443,7 @@ export function GamePortalView({
               <button
                 type="button"
                 onClick={() => onNavigateTab('risk')}
-                className="inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+                className="inline-flex items-center justify-center gap-1 h-6 px-1.5 rounded-md glass-btn text-[10px] font-semibold text-slate-700 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
               >
                 <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
                 <span>Risk</span>
@@ -1452,7 +1452,7 @@ export function GamePortalView({
           </div>
 
           {/* 3. Outcome FX (4s) & Game Frame Size & Zoom Card (Ultra-compact single-frame fit) */}
-          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] p-2 space-y-1.5 shrink-0 lg:flex-1 lg:flex lg:flex-col lg:justify-between">
+          <div className="rounded-xl glass-card p-2 space-y-1.5 shrink-0 lg:flex-1 lg:flex lg:flex-col lg:justify-between">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
@@ -1465,7 +1465,7 @@ export function GamePortalView({
                   className={`h-5 px-1.5 rounded text-[10px] font-semibold border cursor-pointer ${
                     effectsEnabled
                       ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-500'
+                      : 'glass-btn text-slate-500'
                   }`}
                 >
                   {effectsEnabled ? 'FX: On' : 'FX: Off'}
@@ -1500,7 +1500,7 @@ export function GamePortalView({
               </div>
             </div>
 
-            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1">
+            <div className="pt-1.5 border-t glass-divider space-y-1">
               <span className="block text-[10.5px] font-semibold text-slate-800 dark:text-slate-200">
                 Game Frame Size & Zoom
               </span>
@@ -1511,14 +1511,14 @@ export function GamePortalView({
                   <div
                     role="group"
                     aria-label="Game frame width"
-                    className="inline-flex items-center p-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                    className="inline-flex items-center p-0.5 rounded-md glass-track"
                   >
                     <button
                       type="button"
                       onClick={() => adjustWidth(-30)}
                       disabled={frameWidthPx <= 360}
                       aria-label="Shrink game width"
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 glass-hover disabled:opacity-40 cursor-pointer"
                     >
                       <Minus className="h-2.5 w-2.5" />
                     </button>
@@ -1535,7 +1535,7 @@ export function GamePortalView({
                       onClick={() => adjustWidth(30)}
                       disabled={frameWidthPx >= 760}
                       aria-label="Expand game width"
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 glass-hover disabled:opacity-40 cursor-pointer"
                     >
                       <Plus className="h-2.5 w-2.5" />
                     </button>
@@ -1547,14 +1547,14 @@ export function GamePortalView({
                   <div
                     role="group"
                     aria-label="Game content zoom"
-                    className="inline-flex items-center p-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                    className="inline-flex items-center p-0.5 rounded-md glass-track"
                   >
                     <button
                       type="button"
                       onClick={() => adjustZoom(-5)}
                       disabled={zoomPct <= 50}
                       aria-label="Zoom out game"
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 glass-hover disabled:opacity-40 cursor-pointer"
                     >
                       <ZoomOut className="h-2.5 w-2.5" />
                     </button>
@@ -1571,7 +1571,7 @@ export function GamePortalView({
                       onClick={() => adjustZoom(5)}
                       disabled={zoomPct >= 100}
                       aria-label="Zoom in game"
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-slate-700 dark:text-slate-300 glass-hover disabled:opacity-40 cursor-pointer"
                     >
                       <ZoomIn className="h-2.5 w-2.5" />
                     </button>
@@ -1584,7 +1584,7 @@ export function GamePortalView({
                 <div
                   role="group"
                   aria-label="Game frame height"
-                  className="inline-flex p-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+                  className="inline-flex p-0.5 rounded-md glass-track"
                 >
                   {(Object.keys(HEIGHT_PRESETS) as FrameHeightPreset[]).map((preset) => (
                     <button
@@ -1594,7 +1594,7 @@ export function GamePortalView({
                       aria-pressed={heightPreset === preset}
                       className={`h-5 px-2 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                         heightPreset === preset
-                          ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                          ? 'glass-pill-active text-slate-950 dark:text-white'
                           : 'text-slate-600 dark:text-slate-400'
                       }`}
                     >
@@ -1610,7 +1610,7 @@ export function GamePortalView({
         {/* ================= CENTER COLUMN: FULL-HEIGHT GAME PORTAL ================= */}
         <div className="order-1 lg:order-2 flex justify-center w-full lg:w-auto lg:h-full lg:min-h-0">
           <div
-            className={`w-full lg:w-[var(--portal-frame-w)] lg:shrink-0 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-950 overflow-hidden shadow-sm ${
+            className={`w-full lg:w-[var(--portal-frame-w)] lg:shrink-0 rounded-xl border border-white/60 dark:border-white/15 bg-slate-950 overflow-hidden shadow-xl ${
               heightPreset === 'full' ? 'lg:h-full' : ''
             }`}
           >
@@ -1629,10 +1629,10 @@ export function GamePortalView({
         {/* ================= RIGHT SIDE PANEL: LIVE PREDICTION HISTORY ================= */}
         <aside
           aria-label="Live prediction history"
-          className="order-3 lg:order-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] flex flex-col overflow-hidden min-w-0 h-[520px] lg:h-full lg:min-h-0"
+          className="order-3 lg:order-3 rounded-xl glass-card flex flex-col overflow-hidden min-w-0 h-[520px] lg:h-full lg:min-h-0"
         >
           {/* Header */}
-          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-3 py-2 border-b glass-divider flex items-center justify-between gap-2 shrink-0">
             <div className="min-w-0">
               <h2 className="font-display text-xs font-bold text-slate-950 dark:text-white flex items-center gap-1.5">
                 <History className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
@@ -1651,7 +1651,7 @@ export function GamePortalView({
                 onClick={onRefresh}
                 aria-label="Refresh prediction history"
                 title="Refresh"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md glass-btn text-slate-600 dark:text-slate-300 hover:border-amber-500/60 cursor-pointer"
               >
                 <RefreshCw className="h-3 w-3" />
               </button>
@@ -1661,7 +1661,7 @@ export function GamePortalView({
                   onClick={onClearHistory}
                   aria-label="Clear prediction history"
                   title="Clear history"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-rose-500/60 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md glass-btn text-slate-600 dark:text-slate-300 hover:border-rose-500/60 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -1670,7 +1670,7 @@ export function GamePortalView({
           </div>
 
           {/* Search & Outcome Filters */}
-          <div className="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0C1019] space-y-1.5 shrink-0">
+          <div className="px-2.5 py-1.5 border-b glass-divider glass-strip space-y-1.5 shrink-0">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400"
@@ -1685,14 +1685,14 @@ export function GamePortalView({
                 value={histQuery}
                 onChange={(e) => setHistQuery(e.target.value)}
                 placeholder="Search period or BIG/SMALL..."
-                className="w-full h-7 rounded-md border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] pl-7 pr-2 text-[11px] text-slate-900 dark:text-white placeholder:text-slate-400"
+                className="w-full h-7 rounded-md glass-input pl-7 pr-2 text-[11px] text-slate-900 dark:text-white placeholder:text-slate-400"
               />
             </div>
 
             <div
               role="group"
               aria-label="Filter prediction history"
-              className="grid grid-cols-4 gap-0.5 p-0.5 rounded-md bg-slate-200/70 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+              className="grid grid-cols-4 gap-0.5 p-0.5 rounded-md glass-track"
             >
               {HISTORY_FILTERS.map((f) => (
                 <button
@@ -1702,7 +1702,7 @@ export function GamePortalView({
                   aria-pressed={histFilter === f.id}
                   className={`h-6 rounded text-[10px] font-semibold transition-colors cursor-pointer ${
                     histFilter === f.id
-                      ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-xs'
+                      ? 'glass-pill-active text-slate-950 dark:text-white'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -1714,7 +1714,7 @@ export function GamePortalView({
 
           {/* Live Pending Active Round Banner */}
           {prediction && (
-            <div className="px-3 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-amber-500/8 flex items-center justify-between gap-2 text-[11px] shrink-0">
+            <div className="px-3 py-1.5 border-b glass-divider bg-amber-500/8 flex items-center justify-between gap-2 text-[11px] shrink-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
                   {prediction.shortP}
@@ -1752,7 +1752,7 @@ export function GamePortalView({
           )}
 
           {/* Scrollable Prediction History Rows */}
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800/80">
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-200/60 dark:divide-white/10">
             {filteredHistory.length === 0 ? (
               <div className="px-4 py-10 text-center space-y-1">
                 <Globe className="h-5 w-5 mx-auto text-slate-400 dark:text-slate-600" aria-hidden="true" />
@@ -1775,7 +1775,7 @@ export function GamePortalView({
                 return (
                   <div
                     key={row.period}
-                    className={`px-3 py-1.5 hover:bg-slate-50 dark:hover:bg-slate-800/35 transition-colors grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1.18fr)] items-center gap-1.5 ${
+                    className={`px-3 py-1.5 glass-hover transition-colors grid grid-cols-[minmax(0,1fr)_48px_minmax(0,1.18fr)] items-center gap-1.5 ${
                       isNoBet ? 'opacity-85' : ''
                     }`}
                   >
@@ -1900,7 +1900,7 @@ export function GamePortalView({
           </div>
 
           {filteredHistory.length > 10 && (
-            <div className="px-3 py-1.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0C1019] flex items-center justify-between gap-2 text-[10.5px] shrink-0">
+            <div className="px-3 py-1.5 border-t glass-divider glass-strip flex items-center justify-between gap-2 text-[10.5px] shrink-0">
               <span className="text-slate-500 dark:text-slate-400 tabular-nums">
                 Showing latest 10 of {filteredHistory.length}
               </span>

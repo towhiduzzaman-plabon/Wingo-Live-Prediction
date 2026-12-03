@@ -89,7 +89,7 @@ function RoadGrid({
 
       <div className="overflow-x-auto pb-0.5">
         <div
-          className="inline-grid gap-1 p-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+          className="inline-grid gap-1 p-1.5 rounded-lg glass-strip border"
           style={{
             gridTemplateColumns: `repeat(${paddedCols}, minmax(24px, 26px))`,
           }}
@@ -104,7 +104,7 @@ function RoadGrid({
                     return (
                       <div
                         key={rowIdx}
-                        className="h-6 w-6 rounded-md bg-white/60 dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-800/50"
+                        className="h-6 w-6 rounded-md bg-white/45 dark:bg-white/[0.04] border border-slate-200/60 dark:border-white/[0.07]"
                       />
                     );
                   }
@@ -195,9 +195,9 @@ export function PatternRoadmap({ recentDraws }: PatternRoadmapProps) {
   return (
     <section
       aria-labelledby="pattern-roadmap-heading"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111622] overflow-hidden"
+      className="rounded-2xl glass-card overflow-hidden"
     >
-      <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-4 py-2.5 border-b glass-divider flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <button
             type="button"
@@ -240,7 +240,7 @@ export function PatternRoadmap({ recentDraws }: PatternRoadmapProps) {
           <div
             role="group"
             aria-label="Roadmap view mode"
-            className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800"
+            className="inline-flex p-0.5 rounded-lg glass-track"
           >
             {(
               [
@@ -257,7 +257,7 @@ export function PatternRoadmap({ recentDraws }: PatternRoadmapProps) {
                 aria-pressed={mode === tab.id}
                 className={`h-7 px-2.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   mode === tab.id
-                    ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-sm'
+                    ? 'glass-pill-active text-slate-950 dark:text-white'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
@@ -328,7 +328,7 @@ export function PatternRoadmap({ recentDraws }: PatternRoadmapProps) {
                     <div
                       key={d.issueNumber}
                       title={`#${d.issueNumber.slice(-5)} · #${d.num} · ${isBig ? 'BIG' : 'SMALL'} · ${isGreen ? 'GREEN' : 'RED'}`}
-                      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] px-1.5 py-1.5 text-center"
+                      className="rounded-lg border glass-strip px-1.5 py-1.5 text-center"
                     >
                       <div
                         className={`mx-auto h-6 w-6 rounded-full flex items-center justify-center font-mono text-xs font-bold text-white tabular-nums ${

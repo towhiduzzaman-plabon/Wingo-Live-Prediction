@@ -184,21 +184,17 @@ export function LoginScreen({
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-slate-50 text-slate-900 dark:bg-[#070A10] dark:text-slate-100 flex flex-col overflow-x-hidden">
-      {/* Architectural Precision Grid & Subtle Ambient Depth */}
+    <div className="relative min-h-screen w-full glass-canvas text-slate-900 dark:text-slate-100 flex flex-col overflow-x-hidden">
+      {/* Subtle Architectural Precision Grid Overlay */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.55] dark:opacity-[0.35] bg-[linear-gradient(to_right,rgba(148,163,184,0.14)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.14)_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,rgba(148,163,184,0.08)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.08)_1px,transparent_1px)] bg-[size:48px_48px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_60%_45%_at_50%_40%,rgba(245,158,11,0.09),transparent_70%)] dark:bg-[radial-gradient(ellipse_55%_42%_at_50%_42%,rgba(245,158,11,0.11),transparent_72%)]"
+        className="pointer-events-none fixed inset-0 z-0 opacity-[0.42] dark:opacity-[0.22] bg-[linear-gradient(to_right,rgba(148,163,184,0.16)_1px,transparent_1px),linear-gradient(to_bottom,rgba(148,163,184,0.16)_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,rgba(255,255,255,0.06)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.06)_1px,transparent_1px)] bg-[size:48px_48px]"
       />
 
       {/* Clean 3-Zone Top Bar with Interactive Hover/Click Detail Popovers */}
       <header
         ref={navAreaRef}
-        className="relative z-30 w-full border-b border-slate-200/90 dark:border-slate-800/80 bg-white/85 dark:bg-[#090D15]/85 backdrop-blur-md"
+        className="relative z-30 w-full border-b glass-chrome"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Brand Wordmark */}
@@ -256,7 +252,7 @@ export function LoginScreen({
                 onToggleTheme();
               }}
               aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101521] text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg glass-btn text-slate-700 dark:text-slate-300 hover:border-amber-500/60 hover:text-slate-950 dark:hover:text-white transition-colors cursor-pointer"
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -264,7 +260,7 @@ export function LoginScreen({
               href="https://t.me/TZPLABON"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101521] text-sm font-medium text-slate-800 dark:text-slate-200 hover:border-amber-500/60 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-lg glass-btn text-sm font-medium text-slate-800 dark:text-slate-200 hover:border-amber-500/60 transition-colors whitespace-nowrap shrink-0"
             >
               <Send className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
               <span>@TZPLABON</span>
@@ -273,7 +269,7 @@ export function LoginScreen({
         </div>
 
         {/* Mobile Compact Feature Tabs (Tap to open exact feature detail popover) */}
-        <div className="md:hidden border-t border-slate-200/80 dark:border-slate-800/80 px-4 py-2 flex items-center gap-4 overflow-x-auto">
+        <div className="md:hidden border-t glass-divider px-4 py-2 flex items-center gap-4 overflow-x-auto">
           {NAV_INFO_ITEMS.map((item) => {
             const isOpen = activeNavKey === item.key;
             return (
@@ -307,7 +303,7 @@ export function LoginScreen({
             onMouseLeave={scheduleCloseNavHover}
             className="absolute left-0 right-0 top-full z-40 px-4 sm:px-6 pt-2.5"
           >
-            <div className="mx-auto max-w-2xl rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/98 dark:bg-[#0F1420]/98 backdrop-blur-xl shadow-xl shadow-slate-900/10 dark:shadow-black/50 p-5 sm:p-6">
+            <div className="mx-auto max-w-2xl rounded-2xl glass-popover p-5 sm:p-6">
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex items-center gap-2.5 text-xs">
@@ -343,7 +339,7 @@ export function LoginScreen({
                 {activeNavItem.description}
               </p>
 
-              <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="mt-4 pt-4 border-t glass-divider grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {activeNavItem.highlights.map((hl) => (
                   <div key={hl.label} className="space-y-0.5">
                     <p className="text-xs text-slate-500 dark:text-slate-400">{hl.label}</p>
@@ -401,7 +397,7 @@ export function LoginScreen({
           {/* Centered Architectural VIP Login Card */}
           <section
             aria-label="VIP Access Login"
-            className="relative rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0E131E] shadow-xl shadow-slate-900/[0.05] dark:shadow-black/50 overflow-hidden"
+            className="relative rounded-2xl glass-card overflow-hidden"
           >
             {/* Subtle Metallic Top Hairline Accent */}
             <div
@@ -410,7 +406,7 @@ export function LoginScreen({
             />
 
             <div className="p-6 sm:p-8">
-              <div className="flex items-center gap-3.5 pb-6 border-b border-slate-200/80 dark:border-slate-800/90">
+              <div className="flex items-center gap-3.5 pb-6 border-b glass-divider">
                 <BrandMark size="md" />
                 <div className="min-w-0">
                   <h2 className="font-display text-xl font-bold tracking-tight text-slate-950 dark:text-white">
@@ -455,10 +451,10 @@ export function LoginScreen({
                       aria-invalid={errorState !== 'none'}
                       aria-describedby={errorState !== 'none' ? 'login-error-alert' : 'login-helper'}
                       disabled={isUnlocking}
-                      className={`block w-full h-12 rounded-xl border bg-slate-50 dark:bg-[#080B12] pl-10 pr-12 font-mono text-sm text-slate-950 dark:text-white placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 ${
+                      className={`block w-full h-12 rounded-xl glass-input pl-10 pr-12 font-mono text-sm text-slate-950 dark:text-white placeholder:font-sans placeholder:text-slate-400 dark:placeholder:text-slate-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40 ${
                         errorState !== 'none'
                           ? 'border-rose-500 dark:border-rose-500 focus:border-rose-500'
-                          : 'border-slate-300 dark:border-slate-700/90 focus:border-amber-500 dark:focus:border-amber-400'
+                          : 'focus:border-amber-500 dark:focus:border-amber-400'
                       }`}
                     />
                     <button
@@ -545,7 +541,7 @@ export function LoginScreen({
                 </button>
               </form>
 
-              <div className="mt-6 pt-5 border-t border-slate-200/80 dark:border-slate-800/90 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
+              <div className="mt-6 pt-5 border-t glass-divider flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-400">
                 <div className="inline-flex items-center gap-1.5">
                   <ShieldCheck
                     className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
@@ -580,7 +576,7 @@ export function LoginScreen({
         </div>
       </main>
 
-      <footer className="relative z-10 w-full border-t border-slate-200/90 dark:border-slate-800/80 bg-white/75 dark:bg-[#090D15]/80 backdrop-blur-sm px-6 py-3 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="relative z-10 w-full border-t glass-chrome px-6 py-3 text-xs text-slate-500 dark:text-slate-400">
         <div className="mx-auto max-w-6xl flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-2">
             <BrandMark size="xs" />
