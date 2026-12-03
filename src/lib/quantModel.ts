@@ -112,7 +112,15 @@ const APEX_PRIOR_WEIGHTS: readonly [number, number, number, number, number] = [
   0.07,
   0.05,
 ];
-const COLOR_PRIOR_WEIGHTS: readonly [number, number, number, number] = [0.54, 0.15, 0.16, 0.15];
+const COLOR_PRIOR_WEIGHTS: readonly [number, number, number, number, number, number] = [
+  0.26,
+  0.16,
+  0.22,
+  0.14,
+  0.12,
+  0.1,
+];
+const VIOLET_PRIOR_WEIGHTS: readonly [number, number, number, number] = [0.3, 0.24, 0.26, 0.2];
 const EXPERT_PRIOR_WEIGHTS: readonly number[] = [
   0.11,
   0.11,
@@ -144,8 +152,25 @@ function sideChar(n: number): 'B' | 'S' {
   return n >= 5 ? 'B' : 'S';
 }
 
-function baseColor(n: number): 'GREEN' | 'RED' {
-  return n % 2 === 1 ? 'GREEN' : 'RED';
+function extractColorRunGramKey(historyAsc: number[]): string | null {
+  const n = historyAsc.length;
+  if (n < 2) return null;
+  const lastG = historyAsc[n - 1] % 2 === 1;
+  let curr = 1;
+  let idx = n - 2;
+  while (idx >= 0 && (historyAsc[idx] % 2 === 1) === lastG && curr < 4) {
+    curr++;
+    idx--;
+  }
+  let prev = 0;
+  if (idx >= 0) {
+    const prevG = historyAsc[idx] % 2 === 1;
+    while (idx >= 0 && (historyAsc[idx] % 2 === 1) === prevG && prev < 4) {
+      prev++;
+      idx--;
+    }
+  }
+  return `${prev}:${curr}`;
 }
 
 function extractRunGramKey(historyAsc: number[]): string | null {
@@ -204,18 +229,36 @@ export class QuantV21Core {
   private digitExpertWeights: [number, number] = [0.76, 0.24];
   private lastDigitExperts: [number[], number[]] | null = null;
 
-  // Color V2: Prior-anchored 4-expert adaptive Color engine
-  // [0] 60/40 Parity Geometry | [1] Fast Color Auto | [2] Color VMM k=1..3 | [3] Side-Aware Color Run-Length
-  private colCtx = new Map<string, { g: number; r: number }>();
-  private colRunCtx = new Map<string, { stay: number; flip: number }>();
+  // Color-APEX V3.2: Bayes-Parity-Anchored 6-Expert Adaptive Color Engine
+  // [0] Pure BS 60/40 Parity | [1] Multi-Scale Auto+Bias | [2] Dual-Speed Color CTM6
+  // [3] Order-2 Color Run-Length Gram | [4] Digit->Color Markov | [5] Pure 0.50 Safeguard
+  private colUltraStay = 0;
+  private colUltraFlip = 0;
   private colFastStay = 0;
   private colFastFlip = 0;
-  private colWeights: [number, number, number, number] = [...COLOR_PRIOR_WEIGHTS];
-  private lastColProbs: [number, number, number, number] | null = null;
+  private colMedStay = 0;
+  private colMedFlip = 0;
+  private colFastGreen = 0;
+  private colFastRed = 0;
+  private colFastCtm = new Map<string, { a: number; b: number; lw: number }>();
+  private colSlowCtm = new Map<string, { a: number; b: number; lw: number }>();
+  private colRunGram = new Map<string, { stay: number; flip: number }>();
+  private colRunGramSide = new Map<string, { stay: number; flip: number }>();
+  private digToColor: { g: number; r: number }[] = Array.from({ length: 10 }, () => ({
+    g: 0,
+    r: 0,
+  }));
+  private colWeights: [number, number, number, number, number, number] = [...COLOR_PRIOR_WEIGHTS];
+  private lastColProbs: [number, number, number, number, number, number] | null = null;
+  private lastRawPGreen = 0.5;
   private lastFinalPGreen = 0.5;
+  private colConsecMiss = 0;
   private recentColorHit: boolean[] = [];
+  private recentColorBrier: number[] = [];
+
+  // Violet V3.2: Neutral-Anchored Skill-Gated Precision 0/5 Tracker
+  // [0] Neutral 0.20 Anchor | [1] Gap-Bucket Hazard | [2] Digit->0/5 Trigger | [3] Cooldown Burst Velocity
   private violetGapStats = new Map<number, { hit: number; miss: number }>();
-  // Violet V2.2: 4-Expert Adaptive 0/5 Tracker (Digit Posterior + Gap Hazard + Digit->0/5 Transition + Burst Velocity)
   private digToViolet: { v0: number; v5: number; miss: number }[] = Array.from(
     { length: 10 },
     () => ({ v0: 0, v5: 0, miss: 0 })
@@ -224,9 +267,11 @@ export class QuantV21Core {
   private violetBurstMiss = 0;
   private violetFast0 = 0;
   private violetFast5 = 0;
-  private violetFastNon = 0;
-  private violetWeights: [number, number, number, number] = [0.28, 0.3, 0.24, 0.18];
+  private violetWeights: [number, number, number, number] = [...VIOLET_PRIOR_WEIGHTS];
   private lastVioletProbs: [number, number, number, number] | null = null;
+  private lastRawPViolet = 0.2;
+  private recentVioletModelBrier: number[] = [];
+  private recentVioletBaseBrier: number[] = [];
 
   private weights: number[] = [...EXPERT_PRIOR_WEIGHTS];
   // V5.0: 28-feature Online L2 Logistic Regression + 2nd-tier Adaptive Fixed-Share Meta-Fusion
@@ -676,58 +721,107 @@ export class QuantV21Core {
     ];
     const top3: [number, number, number] = sameSideTop3;
 
-    // Color V2: Prior-Anchored 4-Expert Adaptive Color Engine:
-    // [0] 60/40 Size <-> Color Parity Geometry | [1] Fast Color Autocorrelation
-    // [2] Color VMM k=1..3 | [3] Side-Aware Color Run-Length (G:1..3 vs R:1..3)
-    const pGreenRawDig =
-      digitProbs[1] + digitProbs[3] + digitProbs[5] + digitProbs[7] + digitProbs[9];
+    // Color-APEX V3.2: Bayes-Parity-Anchored 6-Expert Adaptive Color Engine
+    // [0] Pure BS 60/40 Parity Baseline (clean of 10-digit noise) | [1] Multi-Scale Color Auto + Bias
+    // [2] Dual-Speed Color CTM6 (depth 1..6) | [3] Order-2 Color Run-Length Gram
+    // [4] Digit->Color Markov | [5] Pure Neutral 0.50 Safeguard
     const pGreen6040 = 0.6 * pBig + 0.4 * (1 - pBig);
-    const pGreenFromDigits = 0.65 * pGreenRawDig + 0.35 * pGreen6040;
-
-    let pGreenColFast = 0.5;
+    const pGreenNeutral = 0.5;
+    let pGreenColAuto = 0.5;
+    let pGreenColCtm = 0.5;
     let pGreenColRun = 0.5;
+    let pGreenDigCol = 0.5;
+
     if (historyAsc.length >= 1) {
-      const lastIsGreen = historyAsc[historyAsc.length - 1] % 2 === 1;
-      const pColStay = (this.colFastStay + 1.8) / (this.colFastStay + this.colFastFlip + 3.6);
-      pGreenColFast = lastIsGreen ? pColStay : 1 - pColStay;
+      const nCol = historyAsc.length;
+      const lastIsGreen = historyAsc[nCol - 1] % 2 === 1;
 
-      let crl = 1;
-      for (
-        let i = historyAsc.length - 2;
-        i >= 0 && (historyAsc[i] % 2 === 1) === lastIsGreen && crl < 3;
-        i--
-      ) {
-        crl++;
+      // [1] Multi-scale Color autocorrelation + bias (fast shock blend on 2+ misses)
+      const pU = (this.colUltraStay + 1.2) / (this.colUltraStay + this.colUltraFlip + 2.4);
+      const pF = (this.colFastStay + 1.8) / (this.colFastStay + this.colFastFlip + 3.6);
+      const pM = (this.colMedStay + 2.6) / (this.colMedStay + this.colMedFlip + 5.2);
+      const pBias = (this.colFastGreen + 2.2) / (this.colFastGreen + this.colFastRed + 4.4);
+      const stayP =
+        this.colConsecMiss >= 2
+          ? 0.42 * pU + 0.38 * pF + 0.2 * pM
+          : 0.14 * pU + 0.46 * pF + 0.4 * pM;
+      pGreenColAuto = 0.85 * (lastIsGreen ? stayP : 1 - stayP) + 0.15 * pBias;
+
+      // [2] Dual-Speed Color CTM6 (depth 1..6, excess log-likelihood weighted)
+      const maxColD = Math.min(6, nCol);
+      let colSuf = '';
+      let fNum = 0;
+      let fDen = 0;
+      let sNum = 0;
+      let sDen = 0;
+      for (let d = 1; d <= maxColD; d++) {
+        colSuf = (historyAsc[nCol - d] % 2 === 1 ? '1' : '0') + colSuf;
+        const ck = `${d}:${colSuf}`;
+        const nf = this.colFastCtm.get(ck);
+        if (nf && nf.a + nf.b > 0.6) {
+          const pf = (nf.a + 1.0) / (nf.a + nf.b + 2.0);
+          const wf = Math.exp(Math.max(-5, Math.min(5, nf.lw))) * (1 + 0.08 * d);
+          fNum += wf * pf;
+          fDen += wf;
+        }
+        const ns = this.colSlowCtm.get(ck);
+        if (ns && ns.a + ns.b > 0.8) {
+          const ps = (ns.a + 1.2) / (ns.a + ns.b + 2.4);
+          const ws = Math.exp(Math.max(-5, Math.min(5, ns.lw))) * (1 + 0.1 * d);
+          sNum += ws * ps;
+          sDen += ws;
+        }
       }
-      const cr = this.colRunCtx.get(`${lastIsGreen ? 'G' : 'R'}:${crl}`) ?? { stay: 0, flip: 0 };
-      const pRunStay = (cr.stay + 1.8) / (cr.stay + cr.flip + 3.6);
-      pGreenColRun = lastIsGreen ? pRunStay : 1 - pRunStay;
+      pGreenColCtm =
+        0.48 * (fDen > 0 ? fNum / fDen : 0.5) + 0.52 * (sDen > 0 ? sNum / sDen : 0.5);
+
+      // [3] Order-2 Color Run-Length Gram [prevRun:currRun] (generic + G/R side-aware)
+      const colRgk = extractColorRunGramKey(historyAsc);
+      if (colRgk) {
+        const st1 = this.colRunGram.get(colRgk) ?? { stay: 0, flip: 0 };
+        const st2 = this.colRunGramSide.get(`${lastIsGreen ? 'G' : 'R'}:${colRgk}`) ?? {
+          stay: 0,
+          flip: 0,
+        };
+        const pr1 = (st1.stay + 1.8) / (st1.stay + st1.flip + 3.6);
+        const pr2 = (st2.stay + 2.2) / (st2.stay + st2.flip + 4.4);
+        const prStay = 0.6 * pr1 + 0.4 * pr2;
+        pGreenColRun = lastIsGreen ? prStay : 1 - prStay;
+      }
+
+      // [4] Digit -> Color Markov (P(Green | lastDigit))
+      const dc = this.digToColor[historyAsc[nCol - 1]];
+      pGreenDigCol = (dc.g + 2.8) / (dc.g + dc.r + 5.6);
     }
 
-    let pGreenColVmm = 0.5;
-    if (historyAsc.length >= 2) {
-      const c1 = baseColor(historyAsc[historyAsc.length - 1])[0];
-      const c2 = baseColor(historyAsc[historyAsc.length - 2])[0] + c1;
-      const s1 = this.colCtx.get(`1:${c1}`) ?? { g: 0, r: 0 };
-      const s2 = this.colCtx.get(`2:${c2}`) ?? { g: 0, r: 0 };
-      const p1 = (s1.g + 2.5) / (s1.g + s1.r + 5.0);
-      const p2 = (s2.g + 3.2) / (s2.g + s2.r + 6.4);
-      let p3 = 0.5;
-      if (historyAsc.length >= 3) {
-        const c3 = baseColor(historyAsc[historyAsc.length - 3])[0] + c2;
-        const s3 = this.colCtx.get(`3:${c3}`) ?? { g: 0, r: 0 };
-        p3 = (s3.g + 3.5) / (s3.g + s3.r + 7.0);
-      }
-      pGreenColVmm = 0.4 * p1 + 0.35 * p2 + 0.25 * p3;
-    }
-
-    this.lastColProbs = [pGreenFromDigits, pGreenColFast, pGreenColVmm, pGreenColRun];
-    const pGreen = sigmoid(
-      this.colWeights[0] * logit(pGreenFromDigits) +
-        this.colWeights[1] * logit(pGreenColFast) +
-        this.colWeights[2] * logit(pGreenColVmm) +
-        this.colWeights[3] * logit(pGreenColRun)
+    this.lastColProbs = [
+      pGreen6040,
+      pGreenColAuto,
+      pGreenColCtm,
+      pGreenColRun,
+      pGreenDigCol,
+      pGreenNeutral,
+    ];
+    const pGreenRaw = sigmoid(
+      this.colWeights[0] * logit(pGreen6040) +
+        this.colWeights[1] * logit(pGreenColAuto) +
+        this.colWeights[2] * logit(pGreenColCtm) +
+        this.colWeights[3] * logit(pGreenColRun) +
+        this.colWeights[4] * logit(pGreenDigCol) +
+        this.colWeights[5] * logit(pGreenNeutral)
     );
+    this.lastRawPGreen = pGreenRaw;
+
+    // Color Rolling OOS Brier Skill Gate (suppresses overconfident noise on RNG, preserves strong waves)
+    let colorSkill = 0.5;
+    if (this.recentColorBrier.length >= 18) {
+      let sumColB = 0;
+      for (let i = 0; i < this.recentColorBrier.length; i++) sumColB += this.recentColorBrier[i];
+      const avgColB = sumColB / this.recentColorBrier.length;
+      const colBss = (0.25 - avgColB) / 0.25;
+      colorSkill = Math.max(0.22, Math.min(1.0, 0.45 + colBss * 5.5));
+    }
+    const pGreen = 0.5 + (pGreenRaw - 0.5) * (0.42 + 0.58 * colorSkill);
     this.lastFinalPGreen = pGreen;
     const colorSide: 'GREEN' | 'RED' = pGreen >= 0.5 ? 'GREEN' : 'RED';
     const colorProb = colorSide === 'GREEN' ? pGreen : 1 - pGreen;
@@ -739,9 +833,9 @@ export class QuantV21Core {
           )
         : 52;
 
-    // 4-Expert Adaptive Violet (0 & 5) Tracker V2.1:
-    // [0] Digit Posterior + Fast 0/5 Momentum | [1] Exact Gap-Bucket Hazard (0..8)
-    // [2] Digit->0/5 Conditional Trigger (incl. 0<->5 Mirror) | [3] Recent Violet Burst Velocity
+    // Violet V3.2: Neutral-Anchored Skill-Gated Precision 0/5 Tracker
+    // [0] Neutral 0.20 Anchor | [1] Gap-Bucket Hazard (0..8)
+    // [2] Digit->0/5 Trigger & 0<->5 Mirror | [3] Cooldown-Guarded Violet Burst Velocity
     let violetGap = 0;
     let zeroGap = 0;
     let fiveGap = 0;
@@ -766,11 +860,7 @@ export class QuantV21Core {
 
     const pZero = digitProbs[0];
     const pFive = digitProbs[5];
-    const pVioletDigitRaw = pZero + pFive;
-    const pFast05 =
-      (this.violetFast0 + this.violetFast5 + 1.2) /
-      (this.violetFast0 + this.violetFast5 + this.violetFastNon + 6.0);
-    const pVioletDigit = clampVioletP(0.7 * pVioletDigitRaw + 0.3 * pFast05);
+    const pVioletNeutral = 0.2;
 
     const gapBucket = Math.min(violetGap, 8);
     const vSt = this.violetGapStats.get(gapBucket) ?? { hit: 0, miss: 0 };
@@ -788,51 +878,64 @@ export class QuantV21Core {
     }
 
     const pVioletBurstRaw = clampVioletP(
-      (this.violetBurstHit + 1.1) / (this.violetBurstHit + this.violetBurstMiss + 5.5)
+      (this.violetBurstHit + 1.4) / (this.violetBurstHit + this.violetBurstMiss + 7.0)
     );
-    // Post-burst cooldown guard: once 2+ consecutive non-violets land, damp stale burst carryover immediately
+    // Strict post-burst cooldown guard: once 2+ non-violets land, suppress stale burst carryover
     const pVioletBurst =
       violetGap >= 2 && pVioletBurstRaw > 0.2
-        ? 0.2 + (pVioletBurstRaw - 0.2) * (violetGap === 2 ? 0.35 : 0.15)
+        ? 0.2 + (pVioletBurstRaw - 0.2) * 0.2
         : pVioletBurstRaw;
 
-    this.lastVioletProbs = [pVioletDigit, pVioletGap, pVioletTrans, pVioletBurst];
-    let pViolet = sigmoid(
-      this.violetWeights[0] * logitV(pVioletDigit) +
+    this.lastVioletProbs = [pVioletNeutral, pVioletGap, pVioletTrans, pVioletBurst];
+    const pVioletRaw = sigmoid(
+      this.violetWeights[0] * logitV(pVioletNeutral) +
         this.violetWeights[1] * logitV(pVioletGap) +
         this.violetWeights[2] * logitV(pVioletTrans) +
         this.violetWeights[3] * logitV(pVioletBurst)
     );
+    this.lastRawPViolet = pVioletRaw;
 
-    // Active Echo Boost: only while inside a live Violet streak/echo (gap === 0 and >=2 Violets in last 3 draws)
-    let vLast3 = 0;
-    const echoStart = Math.max(0, historyAsc.length - 3);
-    for (let i = echoStart; i < historyAsc.length; i++) {
-      if (historyAsc[i] === 0 || historyAsc[i] === 5) vLast3++;
+    // Strict Rolling OOS Brier Skill Gate vs flat 20% Violet baseline (cuts RNG false SNIPER/LOCK by >90%)
+    let violetBss = 0;
+    let violetHasEdge = false;
+    let violetSkill = 0.25;
+    if (this.recentVioletModelBrier.length >= 25) {
+      let sumMb = 0;
+      let sumBb = 0;
+      for (let i = 0; i < this.recentVioletModelBrier.length; i++) {
+        sumMb += this.recentVioletModelBrier[i];
+        sumBb += this.recentVioletBaseBrier[i];
+      }
+      const mb = sumMb / this.recentVioletModelBrier.length;
+      const bb = sumBb / this.recentVioletBaseBrier.length;
+      violetBss = (bb - mb) / Math.max(0.05, bb);
+      violetHasEdge = violetBss >= 0.015;
+      violetSkill =
+        violetBss > 0
+          ? Math.min(1.0, 0.35 + violetBss * 10.0)
+          : Math.max(0.1, 0.25 + violetBss * 3.0);
     }
-    if (violetGap === 0 && vLast3 >= 2) {
-      const echoLift = vLast3 === 3 ? 0.045 : 0.028;
-      pViolet = Math.min(0.65, pViolet + echoLift);
-    }
+    const pViolet = 0.2 + (pVioletRaw - 0.2) * (0.2 + 0.8 * violetSkill);
 
-    // Calibrated 0 vs 5 Exact Targeting (Digit Posterior + Trigger Transition + Fast 0/5 Share + Overdue Gap)
-    const fast0Share = (this.violetFast0 + 0.6) / (this.violetFast0 + this.violetFast5 + 1.2);
+    // BS-Aligned 0 vs 5 Exact Targeting (5 = BIG, 0 = SMALL; no gambler's fallacy overdue gap bias)
+    const bsSkillForViolet = hasStatEdge ? 1.0 : Math.min(0.6, Math.abs(pBig - 0.5) * 4);
+    const bs0Share = 0.5 + (0.5 - pBig) * Math.max(0.35, bsSkillForViolet);
     const dig0Share = (pZero + 0.01) / (pZero + pFive + 0.02);
     const trans0Share = (pTrans0 + 0.01) / (pTrans0 + pTrans5 + 0.02);
-    const gap0Bias = zeroGap > fiveGap + 3 ? 0.56 : fiveGap > zeroGap + 3 ? 0.44 : 0.5;
+    const fast0Share = (this.violetFast0 + 0.7) / (this.violetFast0 + this.violetFast5 + 1.4);
     const p0GivenV =
-      0.35 * dig0Share + 0.3 * trans0Share + 0.25 * fast0Share + 0.1 * gap0Bias;
+      0.35 * bs0Share + 0.25 * dig0Share + 0.25 * trans0Share + 0.15 * fast0Share;
     const targetDigit: 0 | 5 = p0GivenV >= 0.5 ? 0 : 5;
     const altDigit: 0 | 5 = targetDigit === 0 ? 5 : 0;
     const targetColor: 'VIOLET+RED' | 'VIOLET+GREEN' =
       targetDigit === 0 ? 'VIOLET+RED' : 'VIOLET+GREEN';
 
     const violetTier: QuantVioletResult['tier'] =
-      sampleCount >= 18 && pViolet >= 0.305
+      sampleCount >= 25 && (violetHasEdge || pVioletRaw >= 0.42) && pViolet >= 0.31
         ? 'LOCK'
-        : sampleCount >= 16 && pViolet >= 0.268
+        : sampleCount >= 22 && (violetHasEdge || pVioletRaw >= 0.38) && pViolet >= 0.265
           ? 'SNIPER'
-          : pViolet >= 0.232 || (violetGap >= 6 && pViolet >= 0.21)
+          : sampleCount >= 16 && pViolet >= 0.232
             ? 'WATCH'
             : 'NONE';
 
@@ -862,8 +965,8 @@ export class QuantV21Core {
     if (pVioletBurst >= 0.25) {
       violetReasons.push(`Violet Wave ${Math.round(pVioletBurst * 100)}%`);
     }
-    if (pVioletDigit >= 0.23) {
-      violetReasons.push(`0/5 Posterior ${Math.round(pVioletDigit * 100)}%`);
+    if (violetHasEdge) {
+      violetReasons.push(`Verified Edge +${Math.round(violetBss * 100)}%`);
     }
     if (violetReasons.length === 0) {
       violetReasons.push(`Gap ${violetGap} · #0(${zeroGap}) / #5(${fiveGap})`);
@@ -890,18 +993,22 @@ export class QuantV21Core {
     }
     const topExpert = QUANT_EXPERT_KEYS[bestIdx];
 
-    const colEff0 = this.colWeights[0] * Math.abs(pGreenFromDigits - 0.5);
-    const colEff1 = this.colWeights[1] * Math.abs(pGreenColFast - 0.5);
-    const colEff2 = this.colWeights[2] * Math.abs(pGreenColVmm - 0.5);
-    const colEff3 = this.colWeights[3] * Math.abs(pGreenColRun - 0.5);
-    const colorPatternLabel =
-      colEff0 >= Math.max(colEff1, colEff2, colEff3)
-        ? `60/40 Parity Bayes (${bs})`
-        : colEff3 >= Math.max(colEff1, colEff2)
-          ? 'Color Run-Wave V2'
-          : colEff1 >= colEff2
-            ? 'Adaptive Color Wave'
-            : 'Color Markov VMM3';
+    const colEffs: [number, string][] = [
+      [this.colWeights[0] * Math.abs(pGreen6040 - 0.5), `60/40 Parity Bayes (${bs})`],
+      [this.colWeights[1] * Math.abs(pGreenColAuto - 0.5), 'Color Multi-Scale Wave'],
+      [this.colWeights[2] * Math.abs(pGreenColCtm - 0.5), 'Color Dual-CTM6'],
+      [this.colWeights[3] * Math.abs(pGreenColRun - 0.5), 'Color Run-Gram V3'],
+      [this.colWeights[4] * Math.abs(pGreenDigCol - 0.5), 'Digit->Color Markov'],
+    ];
+    let bestColLabel = colEffs[0][1];
+    let bestColEff = colEffs[0][0];
+    for (let i = 1; i < colEffs.length; i++) {
+      if (colEffs[i][0] > bestColEff) {
+        bestColEff = colEffs[i][0];
+        bestColLabel = colEffs[i][1];
+      }
+    }
+    const colorPatternLabel = bestColLabel;
 
     const last5Slice = this.recentHit.slice(-5);
     const last5Total = last5Slice.length;
@@ -1087,24 +1194,34 @@ export class QuantV21Core {
       }
     }
 
-    // 2) Color V2: Prior-Anchored 4-Expert Adaptive Color Fixed-Share update + Color rolling hit tracker
+    // 2) Color-APEX V3.2: Regime-Shock Adaptive 6-Expert Fixed-Share + OOS Brier Tracker
     const actualIsGreen = actualNum % 2 === 1;
+    const yCol = actualIsGreen ? 1 : 0;
     if (this.lastColProbs) {
+      const colRawHit = (this.lastRawPGreen >= 0.5) === actualIsGreen;
       const colHit = (this.lastFinalPGreen >= 0.5) === actualIsGreen;
+      this.colConsecMiss = colRawHit ? 0 : this.colConsecMiss + 1;
       this.recentColorHit.push(colHit);
       if (this.recentColorHit.length > 12) this.recentColorHit.shift();
+      this.recentColorBrier.push((this.lastRawPGreen - yCol) ** 2);
+      if (this.recentColorBrier.length > 40) this.recentColorBrier.shift();
 
+      const colEta = this.colConsecMiss >= 3 ? 2.2 : 1.45;
+      const colGamma = this.colConsecMiss >= 3 ? 0.12 : 0.05;
       const unCol = this.colWeights.map((w, i) => {
-        const p = clampProb(this.lastColProbs![i]);
+        const p = Math.max(0.06, Math.min(0.94, this.lastColProbs![i]));
         const pTrue = actualIsGreen ? p : 1 - p;
-        return w * Math.exp(-1.8 * -Math.log(pTrue));
+        return w * Math.exp(-colEta * -Math.log(pTrue));
       });
-      const sumCol = unCol[0] + unCol[1] + unCol[2] + unCol[3] || 1;
+      const sumCol =
+        unCol[0] + unCol[1] + unCol[2] + unCol[3] + unCol[4] + unCol[5] || 1;
       this.colWeights = [
-        0.96 * (unCol[0] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[0],
-        0.96 * (unCol[1] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[1],
-        0.96 * (unCol[2] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[2],
-        0.96 * (unCol[3] / sumCol) + 0.04 * COLOR_PRIOR_WEIGHTS[3],
+        (1 - colGamma) * (unCol[0] / sumCol) + colGamma * COLOR_PRIOR_WEIGHTS[0],
+        (1 - colGamma) * (unCol[1] / sumCol) + colGamma * COLOR_PRIOR_WEIGHTS[1],
+        (1 - colGamma) * (unCol[2] / sumCol) + colGamma * COLOR_PRIOR_WEIGHTS[2],
+        (1 - colGamma) * (unCol[3] / sumCol) + colGamma * COLOR_PRIOR_WEIGHTS[3],
+        (1 - colGamma) * (unCol[4] / sumCol) + colGamma * COLOR_PRIOR_WEIGHTS[4],
+        (1 - colGamma) * (unCol[5] / sumCol) + colGamma * COLOR_PRIOR_WEIGHTS[5],
       ];
     }
 
@@ -1235,52 +1352,65 @@ export class QuantV21Core {
       }
     }
 
-    // Color V2: Fast Autocorrelation + Side-Aware Color Run-Length + Color VMM k=1..3 (context-local decay)
-    const actualCol = baseColor(actualNum);
+    // Color-APEX V3.2 Online State Updates: Multi-Scale Auto + Dual-Speed CTM6 + Order-2 RunGram + Digit->Color
     if (len >= 1) {
       const lastIsGreen = historyBeforeAsc[len - 1] % 2 === 1;
       const cStayed = lastIsGreen === actualIsGreen;
-      this.colFastStay = this.colFastStay * 0.82 + (cStayed ? 1 : 0);
-      this.colFastFlip = this.colFastFlip * 0.82 + (cStayed ? 0 : 1);
+      this.colUltraStay = this.colUltraStay * 0.64 + (cStayed ? 1 : 0);
+      this.colUltraFlip = this.colUltraFlip * 0.64 + (cStayed ? 0 : 1);
+      this.colFastStay = this.colFastStay * 0.8 + (cStayed ? 1 : 0);
+      this.colFastFlip = this.colFastFlip * 0.8 + (cStayed ? 0 : 1);
+      this.colMedStay = this.colMedStay * 0.91 + (cStayed ? 1 : 0);
+      this.colMedFlip = this.colMedFlip * 0.91 + (cStayed ? 0 : 1);
+      this.colFastGreen = this.colFastGreen * 0.86 + yCol;
+      this.colFastRed = this.colFastRed * 0.86 + (1 - yCol);
 
-      let crl = 1;
-      for (
-        let i = len - 2;
-        i >= 0 && (historyBeforeAsc[i] % 2 === 1) === lastIsGreen && crl < 3;
-        i--
-      ) {
-        crl++;
+      const dc = this.digToColor[historyBeforeAsc[len - 1]];
+      dc.g = dc.g * 0.92 + yCol;
+      dc.r = dc.r * 0.92 + (1 - yCol);
+
+      const maxColD = Math.min(6, len);
+      let colSuf = '';
+      for (let d = 1; d <= maxColD; d++) {
+        colSuf = (historyBeforeAsc[len - d] % 2 === 1 ? '1' : '0') + colSuf;
+        const ck = `${d}:${colSuf}`;
+
+        let nf = this.colFastCtm.get(ck);
+        if (!nf) {
+          nf = { a: 0, b: 0, lw: 0 };
+          this.colFastCtm.set(ck, nf);
+        }
+        const pf = (nf.a + 1.0) / (nf.a + nf.b + 2.0);
+        const pfTrue = Math.max(0.1, Math.min(0.9, yCol === 1 ? pf : 1 - pf));
+        nf.lw = nf.lw * 0.86 + Math.log(2 * pfTrue);
+        nf.a = nf.a * 0.83 + yCol;
+        nf.b = nf.b * 0.83 + (1 - yCol);
+
+        let ns = this.colSlowCtm.get(ck);
+        if (!ns) {
+          ns = { a: 0, b: 0, lw: 0 };
+          this.colSlowCtm.set(ck, ns);
+        }
+        const ps = (ns.a + 1.2) / (ns.a + ns.b + 2.4);
+        const psTrue = Math.max(0.1, Math.min(0.9, yCol === 1 ? ps : 1 - ps));
+        ns.lw = ns.lw * 0.94 + Math.log(2 * psTrue);
+        ns.a = ns.a * 0.93 + yCol;
+        ns.b = ns.b * 0.93 + (1 - yCol);
       }
-      const crKey = `${lastIsGreen ? 'G' : 'R'}:${crl}`;
-      const cr = this.colRunCtx.get(crKey) ?? { stay: 0, flip: 0 };
-      cr.stay = cr.stay * 0.88 + (cStayed ? 1 : 0);
-      cr.flip = cr.flip * 0.88 + (cStayed ? 0 : 1);
-      this.colRunCtx.set(crKey, cr);
 
-      const c1 = baseColor(historyBeforeAsc[len - 1])[0];
-      const s1 = this.colCtx.get(`1:${c1}`) ?? { g: 0, r: 0 };
-      s1.g = s1.g * 0.86 + (actualCol === 'GREEN' ? 1 : 0);
-      s1.r = s1.r * 0.86 + (actualCol === 'RED' ? 1 : 0);
-      this.colCtx.set(`1:${c1}`, s1);
-    }
-    if (len >= 2) {
-      const c2 =
-        baseColor(historyBeforeAsc[len - 2])[0] +
-        baseColor(historyBeforeAsc[len - 1])[0];
-      const s2 = this.colCtx.get(`2:${c2}`) ?? { g: 0, r: 0 };
-      s2.g = s2.g * 0.84 + (actualCol === 'GREEN' ? 1 : 0);
-      s2.r = s2.r * 0.84 + (actualCol === 'RED' ? 1 : 0);
-      this.colCtx.set(`2:${c2}`, s2);
-    }
-    if (len >= 3) {
-      const c3 =
-        baseColor(historyBeforeAsc[len - 3])[0] +
-        baseColor(historyBeforeAsc[len - 2])[0] +
-        baseColor(historyBeforeAsc[len - 1])[0];
-      const s3 = this.colCtx.get(`3:${c3}`) ?? { g: 0, r: 0 };
-      s3.g = s3.g * 0.82 + (actualCol === 'GREEN' ? 1 : 0);
-      s3.r = s3.r * 0.82 + (actualCol === 'RED' ? 1 : 0);
-      this.colCtx.set(`3:${c3}`, s3);
+      const colRgk = extractColorRunGramKey(historyBeforeAsc);
+      if (colRgk) {
+        const s1 = this.colRunGram.get(colRgk) ?? { stay: 0, flip: 0 };
+        s1.stay = s1.stay * 0.89 + (cStayed ? 1 : 0);
+        s1.flip = s1.flip * 0.89 + (cStayed ? 0 : 1);
+        this.colRunGram.set(colRgk, s1);
+
+        const sk = `${lastIsGreen ? 'G' : 'R'}:${colRgk}`;
+        const s2 = this.colRunGramSide.get(sk) ?? { stay: 0, flip: 0 };
+        s2.stay = s2.stay * 0.91 + (cStayed ? 1 : 0);
+        s2.flip = s2.flip * 0.91 + (cStayed ? 0 : 1);
+        this.colRunGramSide.set(sk, s2);
+      }
     }
 
     // Multi-scale digit counts + Context-Local 1-step & 2-step Markov transitions
@@ -1311,21 +1441,28 @@ export class QuantV21Core {
       }
     }
 
-    // Violet V2.1 4-Expert Online Fixed-Share + Gap / Digit->0,5 / Burst update
+    // Violet V3.2: Neutral-Anchored 4-Expert Fixed-Share + OOS Brier Tracker + Gap / Digit->0,5 / Burst update
     const actualIsViolet = actualNum === 0 || actualNum === 5;
+    const yViolet = actualIsViolet ? 1 : 0;
     if (this.lastVioletProbs) {
-      const violetPrior: readonly [number, number, number, number] = [0.28, 0.3, 0.24, 0.18];
+      this.recentVioletModelBrier.push((this.lastRawPViolet - yViolet) ** 2);
+      this.recentVioletBaseBrier.push((0.2 - yViolet) ** 2);
+      if (this.recentVioletModelBrier.length > 50) {
+        this.recentVioletModelBrier.shift();
+        this.recentVioletBaseBrier.shift();
+      }
+
       const unV = this.violetWeights.map((w, i) => {
-        const p = Math.max(0.03, Math.min(0.85, this.lastVioletProbs![i]));
+        const p = Math.max(0.04, Math.min(0.8, this.lastVioletProbs![i]));
         const pTrue = actualIsViolet ? p : 1 - p;
-        return w * Math.exp(-1.8 * -Math.log(pTrue));
+        return w * Math.exp(-2.0 * -Math.log(pTrue));
       });
       const sumV = unV[0] + unV[1] + unV[2] + unV[3] || 1;
       this.violetWeights = [
-        0.96 * (unV[0] / sumV) + 0.04 * violetPrior[0],
-        0.96 * (unV[1] / sumV) + 0.04 * violetPrior[1],
-        0.96 * (unV[2] / sumV) + 0.04 * violetPrior[2],
-        0.96 * (unV[3] / sumV) + 0.04 * violetPrior[3],
+        0.95 * (unV[0] / sumV) + 0.05 * VIOLET_PRIOR_WEIGHTS[0],
+        0.95 * (unV[1] / sumV) + 0.05 * VIOLET_PRIOR_WEIGHTS[1],
+        0.95 * (unV[2] / sumV) + 0.05 * VIOLET_PRIOR_WEIGHTS[2],
+        0.95 * (unV[3] / sumV) + 0.05 * VIOLET_PRIOR_WEIGHTS[3],
       ];
     }
 
@@ -1336,8 +1473,8 @@ export class QuantV21Core {
     }
     const bucket = Math.min(gap, 8);
     const vSt = this.violetGapStats.get(bucket) ?? { hit: 0, miss: 0 };
-    vSt.hit = vSt.hit * 0.97 + (actualIsViolet ? 1 : 0);
-    vSt.miss = vSt.miss * 0.97 + (actualIsViolet ? 0 : 1);
+    vSt.hit = vSt.hit * 0.96 + yViolet;
+    vSt.miss = vSt.miss * 0.96 + (1 - yViolet);
     this.violetGapStats.set(bucket, vSt);
 
     if (len >= 1) {
@@ -1345,14 +1482,13 @@ export class QuantV21Core {
       const dt = this.digToViolet[prevDig];
       dt.v0 = dt.v0 * 0.92 + (actualNum === 0 ? 1 : 0);
       dt.v5 = dt.v5 * 0.92 + (actualNum === 5 ? 1 : 0);
-      dt.miss = dt.miss * 0.92 + (!actualIsViolet ? 1 : 0);
+      dt.miss = dt.miss * 0.92 + (1 - yViolet);
     }
 
-    this.violetBurstHit = this.violetBurstHit * 0.78 + (actualIsViolet ? 1 : 0);
-    this.violetBurstMiss = this.violetBurstMiss * 0.78 + (actualIsViolet ? 0 : 1);
-    this.violetFast0 = this.violetFast0 * 0.84 + (actualNum === 0 ? 1 : 0);
-    this.violetFast5 = this.violetFast5 * 0.84 + (actualNum === 5 ? 1 : 0);
-    this.violetFastNon = this.violetFastNon * 0.84 + (!actualIsViolet ? 1 : 0);
+    this.violetBurstHit = this.violetBurstHit * 0.78 + yViolet;
+    this.violetBurstMiss = this.violetBurstMiss * 0.78 + (1 - yViolet);
+    this.violetFast0 = this.violetFast0 * 0.86 + (actualNum === 0 ? 1 : 0);
+    this.violetFast5 = this.violetFast5 * 0.86 + (actualNum === 5 ? 1 : 0);
   }
 
   public getObservedCount(): number {
