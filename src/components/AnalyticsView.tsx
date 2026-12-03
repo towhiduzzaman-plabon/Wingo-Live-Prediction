@@ -35,6 +35,7 @@ import {
   analyzeMarketTimeIntelligence,
   type MarketSlotStatus,
 } from '../lib/marketTimeAnalyzer';
+import { formatBdFullDateTime } from '../lib/bdTime';
 import { PatternRoadmap } from './PatternRoadmap';
 
 interface AnalyticsViewProps {
@@ -119,6 +120,7 @@ function getSlotTag(status: MarketSlotStatus, total: number, minSample: number):
 interface PnlChartPoint {
   index: number;
   periodLabel: string;
+  bdTimeLabel: string;
   cumulativePnL: number;
   rollingWinRate: number;
   rollingWindowSize: number;
@@ -153,6 +155,11 @@ function PnlChartTooltip({ active, payload }: PnlTooltipProps) {
           {point.outcomeLabel} · {point.stepLabel}
         </span>
       </div>
+      {point.bdTimeLabel !== '--' && (
+        <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+          {point.bdTimeLabel}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-4 text-[11px]">
         <span className="text-slate-500 dark:text-slate-400">Round</span>
         <span
@@ -406,7 +413,8 @@ export function AnalyticsView({
 
       return {
         index: idx + 1,
-        periodLabel: r.shortP ? `#${r.shortP}` : `#${r.period.slice(-5)}`,
+        periodLabel: r.shortP ? (r.shortP.startsWith('#') ? r.shortP : `#${r.shortP}`) : `#${r.period.slice(-5)}`,
+        bdTimeLabel: formatBdFullDateTime(r.period, r.timestamp),
         cumulativePnL: running,
         rollingWinRate,
         rollingWindowSize: windowSize,

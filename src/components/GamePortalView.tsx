@@ -48,6 +48,7 @@ import {
   formatBdt,
   getPredictedColorDisplay,
 } from '../lib/predictionEngine';
+import { formatBdRecordTime } from '../lib/bdTime';
 import { NumberBall } from './NumberBall';
 
 interface GamePortalViewProps {
@@ -55,6 +56,7 @@ interface GamePortalViewProps {
   onChangeSite: (site: SiteKey) => void;
   prediction: ActivePrediction | null;
   remainingSeconds: number;
+  nowMs?: number;
   timeframe: Timeframe;
   selectedEngine: ServerEngine;
   isAutoPilot: boolean;
@@ -161,6 +163,7 @@ export function GamePortalView({
   onChangeSite,
   prediction,
   remainingSeconds,
+  nowMs,
   timeframe,
   selectedEngine,
   isAutoPilot,
@@ -251,6 +254,7 @@ export function GamePortalView({
   const totalSeconds = timeframe === '1M' ? 60 : 30;
   const progressRatio = Math.max(0, Math.min(1, remainingSeconds / totalSeconds));
   const formattedTimer = `00:${String(remainingSeconds).padStart(2, '0')}s`;
+  const activeBdTime = prediction ? formatBdRecordTime(prediction.period, undefined, nowMs) : null;
 
   const colorTextClass =
     prediction?.color === 'GREEN'
@@ -279,12 +283,13 @@ export function GamePortalView({
         return (
           r.period.toLowerCase().includes(q) ||
           r.shortP.toLowerCase().includes(q) ||
-          r.bs.toLowerCase().includes(q)
+          r.bs.toLowerCase().includes(q) ||
+          formatBdRecordTime(r.period, r.timestamp, nowMs).full.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [completedRecords, histFilter, histQuery]);
+  }, [completedRecords, histFilter, histQuery, nowMs]);
 
   const adjustWidth = (delta: number) => {
     setFrameWidthPx((prev) => Math.max(360, Math.min(760, prev + delta)));
@@ -801,6 +806,17 @@ export function GamePortalView({
                       />
                       <span>{isLiveConnected ? 'Live' : isSyncing ? 'Sync' : 'Net'}</span>
                     </span>
+                    {activeBdTime && activeBdTime.ms !== null && (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+                        <span
+                          title={`Bet Round Open: ${activeBdTime.full}`}
+                          className="font-mono text-[9.5px] text-slate-500 dark:text-slate-400 tabular-nums truncate"
+                        >
+                          {activeBdTime.time}
+                        </span>
+                      </>
+                    )}
                   </div>
                   <p className="font-mono text-sm font-bold text-slate-950 dark:text-white tabular-nums truncate leading-tight">
                     {prediction ? prediction.shortP : '#-----'}
@@ -1721,7 +1737,15 @@ export function GamePortalView({
                   </span>
                 )}
               </div>
-              <span className="font-mono text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums shrink-0">
+              <span
+                title={activeBdTime?.full}
+                className="font-mono text-[10.5px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums shrink-0"
+              >
+                {activeBdTime && activeBdTime.ms !== null && (
+                  <span className="hidden xl:inline text-slate-500 dark:text-slate-400 font-medium">
+                    {activeBdTime.time} ·{' '}
+                  </span>
+                )}
                 Live · {formattedTimer}
               </span>
             </div>
@@ -1746,6 +1770,7 @@ export function GamePortalView({
                 const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
                 const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
                 const colorMeta = getPredictedColorDisplay(row.color);
+                const bdTime = formatBdRecordTime(row.period, row.timestamp, nowMs);
 
                 return (
                   <div
@@ -1754,7 +1779,7 @@ export function GamePortalView({
                       isNoBet ? 'opacity-85' : ''
                     }`}
                   >
-                    {/* Left: Period + Prediction */}
+                    {/* Left: Period + Prediction + BD Bet Time */}
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
                         <span className="font-bold text-slate-900 dark:text-slate-100">
@@ -1784,6 +1809,16 @@ export function GamePortalView({
                           {`${row.mainNum}/${row.oppNum}`}
                         </span>
                       </div>
+                      {bdTime.ms !== null && (
+                        <div
+                          title={bdTime.full}
+                          className="font-mono text-[9.5px] leading-tight text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap truncate"
+                        >
+                          {!bdTime.isToday ? `${bdTime.date} · ` : ''}
+                          {bdTime.time}
+                          {bdTime.ago ? ` · ${bdTime.ago}` : ''}
+                        </div>
+                      )}
                     </div>
 
                     {/* Center: Actual Draw Ball (Fixed center track for straight vertical alignment) */}

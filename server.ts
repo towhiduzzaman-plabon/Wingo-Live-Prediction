@@ -10,6 +10,8 @@ import {
   parseEngineParam,
   parseTimeframeParam,
   refreshTimeframeFromUpstream,
+  runCronSyncPayload,
+  verifyCronSecret,
 } from './src/lib/liveSignalServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -90,6 +92,26 @@ async function startServer(): Promise<void> {
   app.get('/api/market-compare', async (_req: Request, res: Response) => {
     const body = await getMarketComparePayload();
     res.json(body);
+  });
+
+  // 24/7 Keep-Alive & Server Catchup Sync endpoint (for external pingers or manual sync)
+  app.get('/api/cron-sync', async (req: Request, res: Response) => {
+    const querySecret =
+      typeof req.query.secret === 'string'
+        ? req.query.secret
+        : Array.isArray(req.query.secret) && typeof req.query.secret[0] === 'string'
+          ? req.query.secret[0]
+          : undefined;
+    if (!verifyCronSecret(req.headers.authorization, querySecret)) {
+      res.status(401).json({ ok: false, error: 'Unauthorized' });
+      return;
+    }
+    try {
+      const payload = await runCronSyncPayload();
+      res.status(payload.ok ? 200 : 503).json(payload);
+    } catch {
+      res.status(500).json({ ok: false, error: 'Cron sync failed' });
+    }
   });
 
   // Lightweight health probe

@@ -32,11 +32,13 @@ import {
   formatBdt,
   getNumberColorMeta,
 } from '../lib/predictionEngine';
+import { formatBdRecordTime } from '../lib/bdTime';
 import { NumberBall } from './NumberBall';
 
 interface SignalCardProps {
   prediction: ActivePrediction | null;
   remainingSeconds: number;
+  nowMs?: number;
   timeframe: Timeframe;
   selectedEngine: ServerEngine;
   isAutoPilot: boolean;
@@ -69,6 +71,7 @@ const MATRIX_DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
 export function SignalCard({
   prediction,
   remainingSeconds,
+  nowMs,
   timeframe,
   selectedEngine,
   isAutoPilot,
@@ -108,6 +111,10 @@ export function SignalCard({
   const totalSeconds = timeframe === '1M' ? 60 : 30;
   const progressRatio = Math.max(0, Math.min(1, remainingSeconds / totalSeconds));
   const formattedTimer = `00:${String(remainingSeconds).padStart(2, '0')}s`;
+  const activeBdTime = prediction ? formatBdRecordTime(prediction.period, undefined, nowMs) : null;
+  const latestBdTime = latestResult
+    ? formatBdRecordTime(latestResult.period, latestResult.timestamp, nowMs)
+    : null;
 
   const colorTextClass =
     prediction?.color === 'GREEN'
@@ -150,6 +157,17 @@ export function SignalCard({
           <span className="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
             {prediction ? prediction.shortP : '#-----'}
           </span>
+          {activeBdTime && activeBdTime.ms !== null && (
+            <>
+              <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
+              <span
+                title={`Bet Round Open: ${activeBdTime.full}`}
+                className="font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap"
+              >
+                {activeBdTime.time} BD
+              </span>
+            </>
+          )}
           <span aria-hidden="true" className="text-slate-300 dark:text-slate-700">·</span>
           <span
             className={`inline-flex items-center gap-1.5 text-xs font-medium ${
@@ -557,11 +575,19 @@ export function SignalCard({
         </div>
 
         {latestResult && latestResult.drawNum !== null && (
-          <div className="flex items-center gap-2.5 text-xs whitespace-nowrap shrink-0">
+          <div className="flex items-center gap-2 text-xs whitespace-nowrap shrink-0">
             <span className="text-slate-500 dark:text-slate-400">Previous:</span>
             <span className="font-mono font-medium text-slate-700 dark:text-slate-300 tabular-nums">
               {latestResult.shortP}
             </span>
+            {latestBdTime && latestBdTime.ms !== null && (
+              <span
+                title={latestBdTime.full}
+                className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums"
+              >
+                {latestBdTime.time}
+              </span>
+            )}
             <NumberBall num={latestResult.drawNum} size="sm" />
             <span
               className={`font-semibold ${

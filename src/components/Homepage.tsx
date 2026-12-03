@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Calculator,
+  Clock,
   Globe,
   History,
   LogOut,
@@ -28,6 +29,7 @@ import type {
   RecordStatus,
   RiskConfig,
   ServerEngine,
+  ServerHistoryEntry,
   SessionStats,
   SiteKey,
   Timeframe,
@@ -72,6 +74,15 @@ import {
   isSpeechSupported,
   speakText,
 } from '../lib/voice';
+import {
+  formatBdClock,
+  formatBdDateKey,
+  formatBdDateShort,
+  formatBdFullDateTime,
+  formatBdTime,
+  getPeriodStartUtcMs,
+} from '../lib/bdTime';
+import { startBackgroundTicker } from '../lib/backgroundTicker';
 import { BrandMark } from './BrandMark';
 import { SignalCard } from './SignalCard';
 import { AnalyticsView } from './AnalyticsView';
@@ -212,6 +223,18 @@ function applySniperModeFilter(
   }
 
   return rawPred;
+}
+
+function shouldSkipServerEntry(
+  entry: ServerHistoryEntry,
+  sniperEnabled: boolean,
+  realLossStreak: number
+): boolean {
+  if (!sniperEnabled) return false;
+  if (entry.marketStatus === 'BAD') return true;
+  if (realLossStreak === 2 && entry.confidence < 56) return true;
+  if (realLossStreak >= 3 && (entry.marketStatus !== 'GOOD' || entry.confidence < 58)) return true;
+  return false;
 }
 
 const VOICE_STORAGE_KEY = 'tz_plabon_voice_v1';
@@ -465,6 +488,7 @@ export function Homepage({
   );
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(30);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [effectsEnabled, setEffectsEnabled] = useState<boolean>(true);
   const [activeEffect, setActiveEffect] = useState<OutcomeEffectEvent | null>(null);
   const [strongAlert, setStrongAlert] = useState<StrongSignalAlertEvent | null>(null);
@@ -1277,10 +1301,17 @@ export function Homepage({
     }
   }, [computeStepBet, persistCurrentSession, pushCompletedToCloud, showToast]);
 
-  // Smart Auto-Catchup Replay: chronologically fills missed rounds when browser was minimized or throttled
+  // Smart Auto-Catchup Replay: chronologically fills missed rounds when browser was minimized, closed, or offline
   const catchupMissedRounds = useCallback(
-    (fullDrawsDesc: LotteryDrawItem[]): number => {
-      if (!fullDrawsDesc.length || recordsRef.current.length === 0) return 0;
+    (fullDrawsDesc: LotteryDrawItem[], serverHistoryList?: ServerHistoryEntry[]): number => {
+      if (recordsRef.current.length === 0) return 0;
+      const serverHistoryMap = new Map<string, ServerHistoryEntry>();
+      if (Array.isArray(serverHistoryList)) {
+        for (const h of serverHistoryList) {
+          if (h?.period) serverHistoryMap.set(h.period, h);
+        }
+      }
+      if (!fullDrawsDesc.length && serverHistoryMap.size === 0) return 0;
 
       // Find the newest period already tracked in this active session
       let anchorPeriod = recordsRef.current[0].period;
@@ -1290,21 +1321,41 @@ export function Homepage({
         }
       }
 
-      const latestIssue = fullDrawsDesc[0].issueNumber;
+      const latestIssue =
+        fullDrawsDesc[0]?.issueNumber ??
+        (serverHistoryList && serverHistoryList.length > 0 ? serverHistoryList[0].period : '');
+      if (!latestIssue) return 0;
+
       const gap = computePeriodGap(latestIssue, anchorPeriod);
-      // Only auto-catchup realistic minimize/throttle gaps (1 to 200 rounds)
-      if (gap <= 0 || gap > 200) return 0;
+      if (gap <= 0) return 0;
 
       const existingPeriods = new Set(recordsRef.current.map((r) => r.period));
-      const missedDrawsAsc = fullDrawsDesc
-        .filter(
-          (d) =>
-            d.issueNumber &&
-            safeComparePeriodDesc(d.issueNumber, anchorPeriod) < 0 &&
-            !existingPeriods.has(d.issueNumber)
-        )
+      const candidateDrawMap = new Map<string, LotteryDrawItem>();
+      for (const d of fullDrawsDesc) {
+        if (
+          d?.issueNumber &&
+          safeComparePeriodDesc(d.issueNumber, anchorPeriod) < 0 &&
+          !existingPeriods.has(d.issueNumber)
+        ) {
+          candidateDrawMap.set(d.issueNumber, d);
+        }
+      }
+      for (const h of serverHistoryMap.values()) {
+        if (
+          safeComparePeriodDesc(h.period, anchorPeriod) < 0 &&
+          !existingPeriods.has(h.period) &&
+          !candidateDrawMap.has(h.period)
+        ) {
+          candidateDrawMap.set(h.period, {
+            issueNumber: h.period,
+            number: String(h.drawNum),
+          });
+        }
+      }
+
+      const missedDrawsAsc = Array.from(candidateDrawMap.values())
         .sort((a, b) => safeComparePeriodDesc(b.issueNumber, a.issueNumber))
-        .slice(-110);
+        .slice(-600);
 
       if (missedDrawsAsc.length === 0) return 0;
 
@@ -1323,59 +1374,106 @@ export function Homepage({
         const actualNum = parseInt(item.number, 10);
         if (Number.isNaN(actualNum)) continue;
 
-        // Strict zero-lookahead slice: ONLY draws that occurred BEFORE item.issueNumber
-        const priorHistory = fullDrawsDesc.filter(
-          (d) => safeComparePeriodDesc(d.issueNumber, item.issueNumber) > 0
-        );
-        if (priorHistory.length < 10) continue;
+        const canonicalEntry = isAutoPilotRef.current
+          ? serverHistoryMap.get(item.issueNumber)
+          : undefined;
 
-        const rawPred = generatePrediction(
-          item.issueNumber,
-          priorHistory,
-          selectedEngineRef.current,
-          isAutoPilotRef.current,
-          lastUsedPairRef.current,
-          nextRecords,
-          safeSkipEnabledRef.current,
-          nextLosses
-        );
+        let predBs: 'BIG' | 'SMALL';
+        let predColor: PredictionRecord['color'];
+        let predViolet: boolean;
+        let predMainNum: number;
+        let predOppNum: number;
+        let predThirdNum: number | undefined;
+        let predEngineUsed: PredictionRecord['engineUsed'];
+        let predMarketStatus: 'GOOD' | 'CAUTION' | 'BAD';
+        let predShouldSkip: boolean;
+        let predTimestamp: number;
 
-        if (rawPred.marketHealth.status === 'BAD') {
-          catchupWaitingForGood = true;
-        } else if (rawPred.marketHealth.status === 'GOOD') {
-          catchupWaitingForGood = false;
+        if (canonicalEntry) {
+          if (canonicalEntry.marketStatus === 'BAD') {
+            catchupWaitingForGood = true;
+          } else if (canonicalEntry.marketStatus === 'GOOD') {
+            catchupWaitingForGood = false;
+          }
+          predBs = canonicalEntry.bs;
+          predColor = canonicalEntry.color;
+          predViolet = canonicalEntry.violet;
+          predMainNum = canonicalEntry.mainNum;
+          predOppNum = canonicalEntry.oppNum;
+          predThirdNum = canonicalEntry.thirdNum;
+          predEngineUsed = canonicalEntry.engineUsed;
+          predMarketStatus = canonicalEntry.marketStatus;
+          predShouldSkip = shouldSkipServerEntry(
+            canonicalEntry,
+            safeSkipEnabledRef.current,
+            nextLosses
+          );
+          predTimestamp =
+            getPeriodStartUtcMs(item.issueNumber) ?? canonicalEntry.timestamp ?? Date.now();
+        } else {
+          // Strict zero-lookahead slice: ONLY draws that occurred BEFORE item.issueNumber
+          const priorHistory = fullDrawsDesc.filter(
+            (d) => safeComparePeriodDesc(d.issueNumber, item.issueNumber) > 0
+          );
+          if (priorHistory.length < 10) continue;
+
+          const rawPred = generatePrediction(
+            item.issueNumber,
+            priorHistory,
+            selectedEngineRef.current,
+            isAutoPilotRef.current,
+            lastUsedPairRef.current,
+            nextRecords,
+            safeSkipEnabledRef.current,
+            nextLosses
+          );
+
+          if (rawPred.marketHealth.status === 'BAD') {
+            catchupWaitingForGood = true;
+          } else if (rawPred.marketHealth.status === 'GOOD') {
+            catchupWaitingForGood = false;
+          }
+
+          const pred = applySniperModeFilter(
+            rawPred,
+            safeSkipEnabledRef.current,
+            catchupWaitingForGood,
+            nextLosses
+          );
+
+          predBs = pred.bs;
+          predColor = pred.color;
+          predViolet = pred.violet;
+          predMainNum = pred.mainNum;
+          predOppNum = pred.oppNum;
+          predThirdNum = pred.thirdNum;
+          predEngineUsed = pred.engineUsed;
+          predMarketStatus = pred.marketHealth.status;
+          predShouldSkip = pred.shouldSkip;
+          predTimestamp = getPeriodStartUtcMs(item.issueNumber) ?? Date.now();
         }
 
-        const pred = applySniperModeFilter(
-          rawPred,
-          safeSkipEnabledRef.current,
-          catchupWaitingForGood,
-          nextLosses
-        );
-
-        lastUsedPairRef.current = { main: pred.mainNum, opp: pred.oppNum };
+        lastUsedPairRef.current = { main: predMainNum, opp: predOppNum };
 
         const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
-        const bsWin = actualBS === pred.bs;
-        const numHit =
-          actualNum === pred.mainNum ||
-          actualNum === pred.oppNum;
+        const bsWin = actualBS === predBs;
+        const numHit = actualNum === predMainNum || actualNum === predOppNum;
 
-        const effectiveSkip = catchupLock !== null || pred.shouldSkip;
+        const effectiveSkip = catchupLock !== null || predShouldSkip;
         if (effectiveSkip) {
           // Record Bad/Caution Market NO BET period with actual result in History (0৳, zero impact on Win/Loss/Lose Streak)
           const noBetRec: PredictionRecord = {
             period: item.issueNumber,
             shortP: '#' + item.issueNumber.slice(-5),
-            bs: pred.bs,
+            bs: predBs,
             isSkipped: true,
-            skipMarket: pred.marketHealth.status === 'CAUTION' ? 'CAUTION' : 'BAD',
-            color: pred.color,
-            violet: pred.violet,
-            mainNum: pred.mainNum,
-            oppNum: pred.oppNum,
-            thirdNum: pred.thirdNum,
-            engineUsed: pred.engineUsed,
+            skipMarket: predMarketStatus === 'CAUTION' ? 'CAUTION' : 'BAD',
+            color: predColor,
+            violet: predViolet,
+            mainNum: predMainNum,
+            oppNum: predOppNum,
+            thirdNum: predThirdNum,
+            engineUsed: predEngineUsed,
             stepNum: undefined,
             betAmt: 0,
             drawNum: actualNum,
@@ -1383,7 +1481,7 @@ export function Homepage({
             isJackpot: false,
             pnlDelta: 0,
             status: 'SKIP',
-            timestamp: Date.now(),
+            timestamp: predTimestamp,
           };
           nextRecords.unshift(noBetRec);
           newlyReplayed.push(noBetRec);
@@ -1438,14 +1536,14 @@ export function Homepage({
         const playedRec: PredictionRecord = {
           period: item.issueNumber,
           shortP: '#' + item.issueNumber.slice(-5),
-          bs: pred.bs,
+          bs: predBs,
           isSkipped: false,
-          color: pred.color,
-          violet: pred.violet,
-          mainNum: pred.mainNum,
-          oppNum: pred.oppNum,
-          thirdNum: pred.thirdNum,
-          engineUsed: pred.engineUsed,
+          color: predColor,
+          violet: predViolet,
+          mainNum: predMainNum,
+          oppNum: predOppNum,
+          thirdNum: predThirdNum,
+          engineUsed: predEngineUsed,
           stepNum,
           betAmt,
           drawNum: actualNum,
@@ -1453,7 +1551,7 @@ export function Homepage({
           isJackpot: numHit,
           pnlDelta,
           status,
-          timestamp: Date.now(),
+          timestamp: predTimestamp,
         };
         nextRecords.unshift(playedRec);
         newlyReplayed.push(playedRec);
@@ -1489,16 +1587,166 @@ export function Homepage({
     [computeStepBet, persistCurrentSession, pushCompletedToCloud, showToast]
   );
 
-  // Deterministic 50-Round Cross-Device History Sync:
-  // Replays the latest 50 live draws chronologically using each round's exact 50 prior draws
-  // (from pageNo=1 + pageNo=2 = 100 live draws) so every device shows 100% identical History.
+  // Deterministic Cross-Device History Sync:
+  // Adopts the server's 24/7 continuous canonical history when available (so mobile & laptop
+  // immediately display identical full history), or falls back to deterministic 50-round replay.
   const syncInitial50Rounds = useCallback(
-    (fullDrawsDesc: LotteryDrawItem[]): number => {
+    (fullDrawsDesc: LotteryDrawItem[], serverHistoryList?: ServerHistoryEntry[]): number => {
       const tf = timeframeRef.current;
       if (manualClearRef.current[tf]) return 0;
 
       const existingCompleted = recordsRef.current.filter((r) => r.status !== 'WAIT').length;
-      if (existingCompleted > 0 || fullDrawsDesc.length < 20) return 0;
+      if (existingCompleted > 0) return 0;
+
+      const canonicalServerEntries =
+        isAutoPilotRef.current && Array.isArray(serverHistoryList) && serverHistoryList.length > 0
+          ? [...serverHistoryList].sort((a, b) => safeComparePeriodDesc(b.period, a.period))
+          : [];
+
+      const cfg = riskConfigRef.current;
+      const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
+      const latestDrawPeriod =
+        fullDrawsDesc[0]?.issueNumber ??
+        (canonicalServerEntries.length > 0
+          ? canonicalServerEntries[canonicalServerEntries.length - 1].period
+          : '');
+      const activeWaits = recordsRef.current.filter(
+        (r) =>
+          r.status === 'WAIT' &&
+          (!latestDrawPeriod || safeComparePeriodDesc(r.period, latestDrawPeriod) < 0)
+      );
+
+      if (canonicalServerEntries.length > 0) {
+        const nextRecords: PredictionRecord[] = [...activeWaits];
+        const nextStats: SessionStats = { win: 0, jack: 0, loss: 0 };
+        let nextPnL = 0;
+        let nextLosses = 0;
+        let syncedCount = 0;
+
+        for (const entry of canonicalServerEntries) {
+          const actualNum = entry.drawNum;
+          if (typeof actualNum !== 'number' || Number.isNaN(actualNum)) continue;
+
+          lastUsedPairRef.current = { main: entry.mainNum, opp: entry.oppNum };
+          const actualBS = isBigNum(actualNum) ? 'BIG' : 'SMALL';
+          const bsWin = actualBS === entry.bs;
+          const numHit = actualNum === entry.mainNum || actualNum === entry.oppNum;
+          const shouldSkip = shouldSkipServerEntry(
+            entry,
+            safeSkipEnabledRef.current,
+            nextLosses
+          );
+          const timestamp = getPeriodStartUtcMs(entry.period) ?? entry.timestamp ?? Date.now();
+
+          if (shouldSkip) {
+            nextRecords.unshift({
+              period: entry.period,
+              shortP: entry.shortP || '#' + entry.period.slice(-5),
+              bs: entry.bs,
+              isSkipped: true,
+              skipMarket: entry.marketStatus === 'CAUTION' ? 'CAUTION' : 'BAD',
+              color: entry.color,
+              violet: entry.violet,
+              mainNum: entry.mainNum,
+              oppNum: entry.oppNum,
+              thirdNum: entry.thirdNum,
+              engineUsed: entry.engineUsed,
+              stepNum: undefined,
+              betAmt: 0,
+              drawNum: actualNum,
+              drawBS: actualBS,
+              isJackpot: false,
+              pnlDelta: 0,
+              status: 'SKIP',
+              timestamp,
+            });
+            syncedCount += 1;
+            continue;
+          }
+
+          const stepNum = Math.min(Math.max(1, nextLosses + 1), Math.max(1, totalSteps));
+          const betAmt = Math.max(1, computeStepBet(nextLosses, cfg));
+
+          let status: Exclude<RecordStatus, 'WAIT' | 'SKIP'> = 'LOSS';
+          let pnlDelta = -betAmt;
+
+          if (bsWin && numHit) {
+            status = 'WIN_JACK';
+            nextStats.win += 1;
+            nextStats.jack += 1;
+            pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+            nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+            nextLosses = 0;
+          } else if (bsWin) {
+            status = 'WIN';
+            nextStats.win += 1;
+            pnlDelta = Math.round(betAmt * 0.96 * 100) / 100;
+            nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+            nextLosses = 0;
+          } else if (!bsWin && numHit) {
+            status = 'LOSS_JACK';
+            nextStats.loss += 1;
+            nextStats.jack += 1;
+            nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+            nextLosses += 1;
+            if (nextLosses >= cfg.maxStreak) {
+              nextLosses = 0;
+            }
+          } else {
+            status = 'LOSS';
+            nextStats.loss += 1;
+            nextPnL = Math.round((nextPnL + pnlDelta) * 100) / 100;
+            nextLosses += 1;
+            if (nextLosses >= cfg.maxStreak) {
+              nextLosses = 0;
+            }
+          }
+
+          nextRecords.unshift({
+            period: entry.period,
+            shortP: entry.shortP || '#' + entry.period.slice(-5),
+            bs: entry.bs,
+            isSkipped: false,
+            color: entry.color,
+            violet: entry.violet,
+            mainNum: entry.mainNum,
+            oppNum: entry.oppNum,
+            thirdNum: entry.thirdNum,
+            engineUsed: entry.engineUsed,
+            stepNum,
+            betAmt,
+            drawNum: actualNum,
+            drawBS: actualBS,
+            isJackpot: numHit,
+            pnlDelta,
+            status,
+            timestamp,
+          });
+          syncedCount += 1;
+        }
+
+        if (syncedCount > 0) {
+          nextRecords.sort((a, b) => safeComparePeriodDesc(a.period, b.period));
+          const trimmed = nextRecords.slice(0, MEMORY_MAX_RECORDS);
+
+          recordsRef.current = trimmed;
+          statsRef.current = nextStats;
+          sessionPnLRef.current = nextPnL;
+          consecutiveLossesRef.current = nextLosses;
+          lockReasonRef.current = null;
+
+          setRecords(trimmed);
+          setStats(nextStats);
+          setSessionPnL(nextPnL);
+          setConsecutiveLosses(nextLosses);
+          setLockReason(null);
+          persistCurrentSession();
+          pushCompletedToCloud(tf, trimmed);
+          return syncedCount;
+        }
+      }
+
+      if (fullDrawsDesc.length < 20) return 0;
 
       // Prefer waiting up to 2 poll ticks for pageNo=2 (100 draws) so all 50 rounds get exact 50 prior draws
       if (fullDrawsDesc.length < 100 && page2RetryRef.current[tf] < 2) {
@@ -1512,14 +1760,6 @@ export function Homepage({
           : Math.min(INITIAL_HISTORY_SYNC_ROUNDS, Math.max(0, fullDrawsDesc.length - 16));
       if (targetCount <= 0) return 0;
 
-      const cfg = riskConfigRef.current;
-      const totalSteps = cfg.stepPlan?.length || cfg.maxStreak;
-      const latestDrawPeriod = fullDrawsDesc[0]?.issueNumber ?? '';
-      const activeWaits = recordsRef.current.filter(
-        (r) =>
-          r.status === 'WAIT' &&
-          (!latestDrawPeriod || safeComparePeriodDesc(r.period, latestDrawPeriod) < 0)
-      );
       const nextRecords: PredictionRecord[] = [...activeWaits];
       const nextStats: SessionStats = { win: 0, jack: 0, loss: 0 };
       let nextPnL = 0;
@@ -1590,7 +1830,7 @@ export function Homepage({
             isJackpot: false,
             pnlDelta: 0,
             status: 'SKIP',
-            timestamp: nowMs - idx * intervalMs,
+            timestamp: getPeriodStartUtcMs(item.issueNumber) ?? nowMs - idx * intervalMs,
           });
           syncedCount += 1;
           continue;
@@ -1652,7 +1892,7 @@ export function Homepage({
           isJackpot: numHit,
           pnlDelta,
           status,
-          timestamp: nowMs - idx * intervalMs,
+          timestamp: getPeriodStartUtcMs(item.issueNumber) ?? nowMs - idx * intervalMs,
         });
         syncedCount += 1;
       }
@@ -1786,6 +2026,7 @@ export function Homepage({
             nextPeriod?: string;
             drawCount?: number;
             draws?: LotteryDrawItem[];
+            serverHistory?: ServerHistoryEntry[];
             prediction?: ActivePrediction;
           };
 
@@ -1876,10 +2117,13 @@ export function Homepage({
               missedBeforeReturn = computePeriodGap(serverDraws[0].issueNumber, newestTracked);
             }
 
-            const syncedInitial = syncInitial50Rounds(serverDraws);
+            const serverHistory = Array.isArray(payload.serverHistory)
+              ? payload.serverHistory
+              : undefined;
+            const syncedInitial = syncInitial50Rounds(serverDraws, serverHistory);
             if (syncedInitial === 0) {
               evaluateCompleted(serverDraws, missedBeforeReturn >= 2);
-              catchupMissedRounds(serverDraws);
+              catchupMissedRounds(serverDraws, serverHistory);
             }
 
             const curPred = activePredictionRef.current;
@@ -2112,6 +2356,7 @@ export function Homepage({
       const totalSec = timeframeRef.current === '1M' ? 60 : 30;
       const rem = totalSec - (d.getSeconds() % totalSec);
       setRemainingSeconds(rem);
+      setNowMs(nowMs);
 
       if (
         rem === totalSec ||
@@ -2127,9 +2372,18 @@ export function Homepage({
     };
 
     tick();
-    const interval = window.setInterval(tick, 1000);
+    const ticker = startBackgroundTicker(() => {
+      tick();
+    });
 
     const handleResume = () => {
+      if (typeof navigator !== 'undefined') {
+        setIsNetworkOnline(navigator.onLine);
+      }
+      tick();
+      void fetchLotteryFeed();
+    };
+    const handleVisibilityChange = () => {
       if (typeof navigator !== 'undefined') {
         setIsNetworkOnline(navigator.onLine);
       }
@@ -2141,15 +2395,17 @@ export function Homepage({
     const handleOffline = () => {
       setIsNetworkOnline(false);
     };
-    document.addEventListener('visibilitychange', handleResume);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('focus', handleResume);
+    window.addEventListener('pageshow', handleResume);
     window.addEventListener('online', handleResume);
     window.addEventListener('offline', handleOffline);
 
     return () => {
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', handleResume);
+      ticker.stop();
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleResume);
+      window.removeEventListener('pageshow', handleResume);
       window.removeEventListener('online', handleResume);
       window.removeEventListener('offline', handleOffline);
     };
@@ -2937,6 +3193,7 @@ export function Homepage({
 
       const headers = [
         'Period',
+        'BD Time',
         'Engine',
         'Predicted Side',
         'Color',
@@ -2948,6 +3205,7 @@ export function Homepage({
       ];
       const rows = exportRows.map((r) => [
         r.period,
+        `"${formatBdFullDateTime(r.period, r.timestamp)}"`,
         r.engineUsed,
         r.bs,
         r.color,
@@ -2966,7 +3224,7 @@ export function Homepage({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `tz-plabon-full-history-${activeTf.toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = `tz-plabon-full-history-${activeTf.toLowerCase()}-${formatBdDateKey(Date.now())}.csv`;
       link.click();
       URL.revokeObjectURL(url);
       showToast(`Exported all ${exportRows.length} permanent rounds to CSV`);
@@ -3309,7 +3567,7 @@ export function Homepage({
       >
         {/* Clean Contextual Top Bar */}
         <header
-          className={`sticky top-0 z-30 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#090C12]/90 backdrop-blur-sm px-3 sm:px-5 flex items-center justify-between gap-4 ${
+          className={`sticky top-0 z-30 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#090C12]/90 backdrop-blur-sm px-2.5 sm:px-5 flex items-center justify-between gap-2 sm:gap-4 ${
             activeTab === 'portal'
               ? 'h-11'
               : activeTab === 'signals' || activeTab === 'history'
@@ -3317,7 +3575,7 @@ export function Homepage({
                 : 'h-16'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
@@ -3350,7 +3608,7 @@ export function Homepage({
               )}
             </button>
 
-            <div className={`flex items-center gap-2 min-w-0 ${activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'text-xs' : 'text-sm'}`}>
+            <div className={`flex items-center gap-1.5 sm:gap-2 min-w-0 ${activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'text-xs' : 'text-sm'}`}>
               <span className="lg:hidden inline-flex shrink-0">
                 <BrandMark size={activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history' ? 'xs' : 'sm'} />
               </span>
@@ -3369,7 +3627,34 @@ export function Homepage({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+            <div
+              aria-label={`Bangladesh real time: ${formatBdClock(nowMs)} BD`}
+              title={`Bangladesh Standard Time (UTC+6) · ${formatBdDateShort(nowMs)} · ${formatBdClock(nowMs)}`}
+              className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/90 dark:bg-slate-900 px-1.5 sm:px-2.5 font-mono tabular-nums whitespace-nowrap shrink-0 ${
+                activeTab === 'portal' || activeTab === 'signals' || activeTab === 'history'
+                  ? 'h-8 text-[10px] sm:text-[11px]'
+                  : 'h-10 text-[10.5px] sm:text-xs'
+              }`}
+            >
+              <Clock className="hidden sm:block h-3 w-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline text-slate-500 dark:text-slate-400 font-medium">
+                {formatBdDateShort(nowMs)}
+              </span>
+              <span aria-hidden="true" className="hidden md:inline text-slate-300 dark:text-slate-700">
+                ·
+              </span>
+              <span className="sm:hidden font-bold text-slate-900 dark:text-slate-100">
+                {formatBdTime(nowMs, false)}
+              </span>
+              <span className="hidden sm:inline font-bold text-slate-900 dark:text-slate-100">
+                {formatBdClock(nowMs)}
+              </span>
+              <span className="font-sans text-[9px] sm:text-[9.5px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                BD
+              </span>
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -3514,6 +3799,7 @@ export function Homepage({
                     <SignalCard
                       prediction={activePrediction}
                       remainingSeconds={remainingSeconds}
+                      nowMs={nowMs}
                       timeframe={timeframe}
                       selectedEngine={selectedEngine}
                       isAutoPilot={isAutoPilot}
@@ -3546,6 +3832,7 @@ export function Homepage({
 
               <HistoryTable
                 records={records}
+                nowMs={nowMs}
                 compact
                 onRefresh={() => {
                   playSound('click', isMuted);
@@ -3574,6 +3861,7 @@ export function Homepage({
           {activeTab === 'history' && (
             <HistoryTable
               records={records}
+              nowMs={nowMs}
               onRefresh={() => {
                 playSound('click', isMuted);
                 void fetchLotteryFeed();
@@ -3651,6 +3939,7 @@ export function Homepage({
                 }}
                 prediction={activePrediction}
                 remainingSeconds={remainingSeconds}
+                nowMs={nowMs}
                 timeframe={timeframe}
                 selectedEngine={selectedEngine}
                 isAutoPilot={isAutoPilot}

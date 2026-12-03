@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import type { HistoryFilter, PredictionRecord } from '../types/signal';
 import { formatBdt, getPredictedColorDisplay } from '../lib/predictionEngine';
+import { formatBdDateKey, formatBdFullDateTime, formatBdRecordTime } from '../lib/bdTime';
 import { NumberBall } from './NumberBall';
 
 interface HistoryTableProps {
   records: PredictionRecord[];
+  nowMs?: number;
   compact?: boolean;
   onRefresh: () => void;
   onClearHistory?: () => void;
@@ -43,6 +45,7 @@ const FILTERS: { id: HistoryFilter; label: string }[] = [
 
 export function HistoryTable({
   records,
+  nowMs,
   compact = false,
   onRefresh,
   cloudStatus = 'disconnected',
@@ -75,11 +78,12 @@ export function HistoryTable({
       if (q) {
         const matchesPeriod = r.period.toLowerCase().includes(q) || r.shortP.toLowerCase().includes(q);
         const matchesSide = r.bs.toLowerCase().includes(q);
-        return matchesPeriod || matchesSide;
+        const matchesTime = formatBdRecordTime(r.period, r.timestamp, nowMs).full.toLowerCase().includes(q);
+        return matchesPeriod || matchesSide || matchesTime;
       }
       return true;
     });
-  }, [completedRecords, filter, searchQuery]);
+  }, [completedRecords, filter, nowMs, searchQuery]);
 
   const visibleRows = compact
     ? filteredRecords.slice(0, 8)
@@ -124,9 +128,10 @@ export function HistoryTable({
 
   const handleExportCsv = () => {
     if (filteredRecords.length === 0) return;
-    const headers = ['Period', 'Engine', 'Predicted Side', 'Color', 'Numbers', 'Actual Draw', 'Bet (BDT)', 'PnL (BDT)', 'Status'];
+    const headers = ['Period', 'BD Time', 'Engine', 'Predicted Side', 'Color', 'Numbers', 'Actual Draw', 'Bet (BDT)', 'PnL (BDT)', 'Status'];
     const rows = filteredRecords.map((r) => [
       r.period,
+      `"${formatBdFullDateTime(r.period, r.timestamp)}"`,
       r.engineUsed,
       r.bs,
       r.color,
@@ -145,7 +150,7 @@ export function HistoryTable({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `tz-plabon-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `tz-plabon-history-${formatBdDateKey(Date.now())}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -343,6 +348,7 @@ export function HistoryTable({
               const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
               const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
               const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
+              const bdTime = formatBdRecordTime(row.period, row.timestamp, nowMs);
 
               return (
                 <div
@@ -351,7 +357,7 @@ export function HistoryTable({
                     isNoBet ? 'opacity-85' : ''
                   }`}
                 >
-                  {/* Left: Period + Engine + Prediction */}
+                  {/* Left: Period + Engine + Prediction + BD Bet Time */}
                   <div className="min-w-0 space-y-0.5">
                     <div className="flex items-center gap-1.5 font-mono text-xs tabular-nums">
                       <span className="font-bold text-slate-900 dark:text-slate-100">
@@ -379,6 +385,16 @@ export function HistoryTable({
                         {`${row.mainNum}/${row.oppNum}`}
                       </span>
                     </div>
+                    {bdTime.ms !== null && (
+                      <div
+                        title={bdTime.full}
+                        className="font-mono text-[9.5px] leading-tight text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap truncate"
+                      >
+                        {!bdTime.isToday ? `${bdTime.date} · ` : ''}
+                        {bdTime.time}
+                        {bdTime.ago ? ` · ${bdTime.ago}` : ''}
+                      </div>
+                    )}
                   </div>
 
                   {/* Center: Actual Draw Ball + Side */}
@@ -473,6 +489,9 @@ export function HistoryTable({
                     Period
                   </th>
                   <th scope="col" className="py-2 px-3 whitespace-nowrap">
+                    BD Time
+                  </th>
+                  <th scope="col" className="py-2 px-3 whitespace-nowrap">
                     Prediction
                   </th>
                   <th scope="col" className="py-2 px-3 whitespace-nowrap">
@@ -493,6 +512,7 @@ export function HistoryTable({
                   const isCautionNoBet = isNoBet && row.skipMarket === 'CAUTION';
                   const isWin = row.status === 'WIN' || row.status === 'WIN_JACK';
                   const isJackpot = row.status === 'WIN_JACK' || row.status === 'LOSS_JACK';
+                  const bdTime = formatBdRecordTime(row.period, row.timestamp, nowMs);
 
                   return (
                     <tr
@@ -509,6 +529,23 @@ export function HistoryTable({
                           <span className="text-[11px] text-slate-500 dark:text-slate-400">
                             {row.engineUsed}
                           </span>
+                        </div>
+                      </td>
+
+                      <td
+                        title={bdTime.full}
+                        className={`${compact ? 'py-1.5' : 'py-2'} px-3 align-middle whitespace-nowrap`}
+                      >
+                        <div className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums">
+                          <span className="font-medium text-slate-800 dark:text-slate-200">
+                            {!bdTime.isToday && bdTime.ms !== null ? `${bdTime.date} · ` : ''}
+                            {bdTime.time}
+                          </span>
+                          {bdTime.ago && (
+                            <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                              · {bdTime.ago}
+                            </span>
+                          )}
                         </div>
                       </td>
 

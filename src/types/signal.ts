@@ -188,3 +188,21 @@ export interface SessionStats {
   jack: number;
   loss: number;
 }
+
+export interface ServerHistoryEntry {
+  period: string;
+  shortP: string;
+  bs: SizeSide;
+  color: ColorPrediction;
+  violet: boolean;
+  mainNum: number;
+  oppNum: number;
+  thirdNum?: number;
+  engineUsed: ServerEngine;
+  marketStatus: MarketHealthStatus;
+  confidence: number;
+  drawNum: number;
+  drawBS: SizeSide;
+  timestamp: number;
+}
+

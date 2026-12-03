@@ -1,5 +1,6 @@
 import type { ActivePrediction, RecordStatus, Timeframe } from '../types/signal';
 import { ENGINE_META, formatBdt } from './predictionEngine';
+import { formatBdFullDateTime } from './bdTime';
 
 let cachedFemaleVoice: SpeechSynthesisVoice | null = null;
 
@@ -188,6 +189,7 @@ export function formatTelegramSignal(
   winRate: number
 ): string {
   const tfLabel = timeframe === '30S' ? 'WinGo 30s' : 'WinGo 1m';
+  const bdTimeLabel = formatBdFullDateTime(pred.period);
 
   if (pred.shouldSkip) {
     const pauseType =
@@ -195,6 +197,7 @@ export function formatTelegramSignal(
     return [
       `TZ PLABON · ${tfLabel}`,
       `Period: ${pred.shortP}`,
+      `BD Time: ${bdTimeLabel}`,
       `Status: ${pauseType} (0৳)`,
       `Market Health: ${pred.marketHealth.label} (${pred.marketHealth.score}%)`,
       `Note: Waiting for Green Good Market signal.`,
@@ -204,6 +207,7 @@ export function formatTelegramSignal(
   const lines = [
     `TZ PLABON · ${tfLabel}`,
     `Period: ${pred.shortP}`,
+    `BD Time: ${bdTimeLabel}`,
     `Signal: ${pred.bs} (${pred.confidence}% · ${ENGINE_META[pred.engineUsed].name})`,
     `Color: ${pred.colorLabel} (${pred.colorEngine.confidence}% · ${pred.colorEngine.patternLabel})`,
     `Jackpot Numbers: #${pred.mainNum} / #${pred.oppNum}${pred.jackpotFocus.active ? ` (★ ${pred.jackpotFocus.label})` : ''}`,
