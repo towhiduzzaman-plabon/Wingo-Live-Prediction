@@ -499,7 +499,7 @@ function recordServerHistoryFromDraws(tf: Timeframe, drawsDesc: LotteryDrawItem[
 
     let pred: ActivePrediction | null = st.lockedAutoPilot.get(draw.issueNumber)?.prediction ?? null;
     if (!pred) {
-      const priorDraws = drawsDesc.slice(i + 1, i + 1 + HYDRATION_TARGET_DRAWS);
+      const priorDraws = drawsDesc.slice(i + 1, i + 1 + 120);
       if (priorDraws.length < 10) continue;
       pred = generatePrediction(
         draw.issueNumber,
@@ -616,10 +616,9 @@ function ensureLockedAutoPilotPrediction(
   const existing = st.lockedAutoPilot.get(nextPeriod);
   if (existing) return existing;
 
-  const canonicalDraws = draws.slice(0, HYDRATION_TARGET_DRAWS);
   const basePred = generatePrediction(
     nextPeriod,
-    canonicalDraws,
+    draws.slice(0, 120),
     'S1',
     true,
     { main: -1, opp: -1 },
@@ -629,13 +628,13 @@ function ensureLockedAutoPilotPrediction(
   );
 
   const pred = ENABLE_ADAPTIVE_MACHINE
-    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, canonicalDraws)
+    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, draws)
     : basePred;
 
   const entry: LockedSignalEntry = {
     prediction: pred,
     lockedAt: Date.now(),
-    drawDepth: canonicalDraws.length,
+    drawDepth: draws.length,
   };
   st.lockedAutoPilot.set(nextPeriod, entry);
   pruneMapOldest(st.lockedAutoPilot, MAX_LOCKED_PERIODS);
@@ -655,7 +654,7 @@ function getOrComputeManualPrediction(
 
   const pred = generatePrediction(
     nextPeriod,
-    draws.slice(0, HYDRATION_TARGET_DRAWS),
+    draws.slice(0, 120),
     engine,
     false,
     { main: -1, opp: -1 },

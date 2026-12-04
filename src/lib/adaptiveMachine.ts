@@ -1,5 +1,5 @@
 import { evaluateQuantMarketHealth, isBigNum } from './predictionEngine.ts';
-import { evaluateQuantV21, QuantV21Core, type QuantModelOutput } from './quantModel.ts';
+import { QuantV21Core, type QuantModelOutput } from './quantModel.ts';
 import type {
   ActivePrediction,
   ColorPrediction,
@@ -11,7 +11,6 @@ import type {
 const MAX_PROCESSED_ISSUES = 450;
 const MAX_PENDING_SNAPS = 60;
 const MAX_HISTORY_ASC = 300;
-const CANONICAL_QUANT_WINDOW = 100;
 
 interface PendingSignalSnapshot {
   period: string;
@@ -165,27 +164,29 @@ export class AdaptiveSignalMachine {
       return basePred;
     }
 
-    // Deterministic Fixed-100-Draw Canonical Evaluation: guarantees 100% bit-for-bit identical
-    // BIG/SMALL, Color, Violet, and Top-3 Jackpot Numbers across Vercel, AI Studio, and all devices
-    // regardless of how many extra historical draws (>100) a long-running server has accumulated.
-    const canonicalSlice = numsDesc.slice(0, CANONICAL_QUANT_WINDOW);
-    const quant: QuantModelOutput | null =
-      canonicalSlice.length >= 20 ? evaluateQuantV21(canonicalSlice) : null;
+    // Use full persistent long-horizon QuantV21Core once >= 20 draws are observed
+    // (preserves full 250-300 draw CTM, RunGram, and Digit memory; Vercel/AI Studio convergence
+    // is handled by Firestore shared_live_signals canonical lock + cold-start hydration).
+    const useLongHorizonQuant =
+      this.quantCore.getObservedCount() >= 20 && this.historyAsc.length >= 20;
+    const quant: QuantModelOutput | null = useLongHorizonQuant
+      ? this.quantCore.predict(this.historyAsc)
+      : null;
 
     if (quant) {
       this.lastQuantSummary = quant;
     }
 
-    // Update Market Health deterministically from the canonical 100-draw walk-forward evaluation
+    // Update Market Health with Quant-native walk-forward health + real live server miss brake
     const recentCount = this.recentOutcomes.length;
     const recentHits = this.recentOutcomes.filter(Boolean).length;
     let nextMarketHealth = quant
       ? evaluateQuantMarketHealth(
           quant,
-          quant.trailingMisses,
-          quant.trailingHits,
-          quant.last5Hits,
-          quant.last5Total
+          this.trailingMisses,
+          this.trailingHits,
+          recentHits,
+          recentCount
         )
       : basePred.marketHealth;
 
