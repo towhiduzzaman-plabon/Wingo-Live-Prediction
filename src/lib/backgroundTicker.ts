@@ -66,20 +66,54 @@ export function startBackgroundTicker(onTick: (nowMs: number) => void): Backgrou
     }
   }
 
-  // Fallback interval if Worker couldn't be created, or lightweight watchdog every 15s
+  let releaseWebLock: (() => void) | null = null;
+
+  // Hold a Web Lock while running so Chromium/Edge/Android Chrome will NOT freeze or
+  // discard this tab while minimized, keeping background live-signal polling active.
+  if (
+    typeof navigator !== 'undefined' &&
+    'locks' in navigator &&
+    typeof navigator.locks?.request === 'function'
+  ) {
+    try {
+      void navigator.locks.request(
+        `wingo_live_signal_keepalive_${Math.random().toString(36).slice(2, 8)}`,
+        () =>
+          new Promise<void>((resolve) => {
+            if (stopped) {
+              resolve();
+              return;
+            }
+            releaseWebLock = resolve;
+          })
+      );
+    } catch {
+      // Ignore if Web Locks API is restricted in this context
+    }
+  }
+
+  // Fallback interval if Worker couldn't be created, or lightweight watchdog every 10s
   if (!worker && typeof window !== 'undefined') {
     fallbackInterval = window.setInterval(() => emitTick(Date.now()), 1000);
   } else if (typeof window !== 'undefined') {
     fallbackInterval = window.setInterval(() => {
-      if (Date.now() - lastTickAt >= 5000) {
+      if (Date.now() - lastTickAt >= 4000) {
         emitTick(Date.now());
       }
-    }, 15000);
+    }, 10000);
   }
 
   return {
     stop: () => {
       stopped = true;
+      if (releaseWebLock) {
+        try {
+          releaseWebLock();
+        } catch {
+          // Ignore lock release errors
+        }
+        releaseWebLock = null;
+      }
       if (worker) {
         try {
           worker.postMessage('stop');

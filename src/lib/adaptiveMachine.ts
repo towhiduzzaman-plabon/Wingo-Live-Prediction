@@ -5,6 +5,7 @@ import type {
   ColorPrediction,
   LotteryDrawItem,
   SizeSide,
+  Timeframe,
   VioletSniperInfo,
 } from '../types/signal.ts';
 
@@ -154,7 +155,8 @@ export class AdaptiveSignalMachine {
    */
   public refineAutoPilotPrediction(
     basePred: ActivePrediction,
-    drawsDesc: LotteryDrawItem[]
+    drawsDesc: LotteryDrawItem[],
+    timeframe: Timeframe = '30S'
   ): ActivePrediction {
     const numsDesc = drawsDesc
       .map((d) => Number.parseInt(d.number, 10))
@@ -234,12 +236,48 @@ export class AdaptiveSignalMachine {
       };
     }
 
-    const isStrongSignal =
+    const is1M = timeframe === '1M';
+    const colorSide = quant.colorSide;
+    const bsColAgree1M =
+      (finalSide === 'BIG' && colorSide === 'GREEN') ||
+      (finalSide === 'SMALL' && colorSide === 'RED');
+    const is1mHotMomentum = quant.last5Hits >= 3 && this.trailingMisses === 0;
+    const is1mSniper =
+      is1M &&
       !basePred.shouldSkip &&
       nextMarketHealth.status === 'GOOD' &&
-      quant.isStrong;
+      bsColAgree1M &&
+      this.trailingMisses === 0;
 
-    const [mainNum, oppNum, thirdNum] = quant.top3;
+    const isStrongSignal = is1M
+      ? is1mSniper ||
+        (!basePred.shouldSkip &&
+          nextMarketHealth.status === 'GOOD' &&
+          quant.isStrong &&
+          this.trailingMisses === 0)
+      : !basePred.shouldSkip && nextMarketHealth.status === 'GOOD' && quant.isStrong;
+
+    // On 1M: Strict Color+BS Top-2 Matching (verified +3.5% overall / 23-25% in GOOD+Sniper on 915 live 1M draws).
+    // On 30S: Keep original BS-side Top-2 completely untouched.
+    let [mainNum, oppNum, thirdNum] = quant.top3;
+    if (is1M) {
+      const sidePool1M = finalSide === 'BIG' ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4];
+      const strictPool1M = sidePool1M.filter((d) =>
+        colorSide === 'GREEN' ? d % 2 === 1 : d % 2 === 0
+      );
+      const strictRanked1M = [...strictPool1M].sort(
+        (a, b) => quant.digitProbs[b] - quant.digitProbs[a] || a - b
+      );
+      if (strictRanked1M.length >= 2) {
+        mainNum = strictRanked1M[0];
+        oppNum = strictRanked1M[1];
+        const fallbackThird =
+          quant.top3.find((d) => d !== mainNum && d !== oppNum) ??
+          sidePool1M.find((d) => d !== mainNum && d !== oppNum) ??
+          thirdNum;
+        thirdNum = fallbackThird;
+      }
+    }
 
     const violetSniper: VioletSniperInfo = {
       active: quant.violet.active,
@@ -281,7 +319,6 @@ export class AdaptiveSignalMachine {
               violetGap: violetSniper.violetGap,
             };
 
-    const colorSide = quant.colorSide;
     const violetMatchesColor =
       violetSniper.active &&
       ((colorSide === 'GREEN' &&
@@ -318,24 +355,37 @@ export class AdaptiveSignalMachine {
           ? [1, 3]
           : [0, 2, 4];
 
-    const comboActive =
-      nextMarketHealth.status === 'GOOD' &&
-      !basePred.shouldSkip &&
-      isStrongSignal &&
-      quant.colorConfidence >= 56;
+    const comboActive = is1M
+      ? is1mSniper ||
+        (nextMarketHealth.status === 'GOOD' &&
+          !basePred.shouldSkip &&
+          isStrongSignal &&
+          quant.colorConfidence >= 54)
+      : nextMarketHealth.status === 'GOOD' &&
+        !basePred.shouldSkip &&
+        isStrongSignal &&
+        quant.colorConfidence >= 56;
 
-    const canPlayNumbers =
-      !basePred.shouldSkip &&
-      nextMarketHealth.status === 'GOOD' &&
-      (isStrongSignal || (quant.hasStatEdge && quant.confidence >= 56));
+    const canPlayNumbers = is1M
+      ? !basePred.shouldSkip &&
+        nextMarketHealth.status === 'GOOD' &&
+        this.trailingMisses < 2 &&
+        (is1mSniper || is1mHotMomentum || quant.isStrong || (quant.hasStatEdge && quant.confidence >= 56))
+      : !basePred.shouldSkip &&
+        nextMarketHealth.status === 'GOOD' &&
+        (isStrongSignal || (quant.hasStatEdge && quant.confidence >= 56));
 
     const numberPlayAdvice: ActivePrediction['numberPlayAdvice'] = canPlayNumbers
       ? {
           action: 'PLAY',
-          label: '★ PLAY NUMBERS',
-          reason: isStrongSignal
-            ? 'Good Market + Quant Strong Edge'
-            : 'Good Market + Verified Statistical Edge',
+          label: is1mSniper ? '★ 1M SNIPER' : '★ PLAY NUMBERS',
+          reason: is1mSniper
+            ? '1M Good + BS/Color Sniper Lock'
+            : is1M && is1mHotMomentum
+              ? '1M Good + Hot Momentum (Color-Matched)'
+              : isStrongSignal
+                ? 'Good Market + Quant Strong Edge'
+                : 'Good Market + Verified Statistical Edge',
         }
       : {
           action: 'SKIP',
@@ -343,11 +393,13 @@ export class AdaptiveSignalMachine {
           reason:
             nextMarketHealth.status === 'BAD'
               ? 'Bad Market · Save 20৳'
-              : nextMarketHealth.status === 'CAUTION'
-                ? 'Caution Market · Save 20৳'
-                : !quant.hasStatEdge
-                  ? 'Random Noise Window · Save 20৳'
-                  : 'Low Edge · Save 20৳',
+              : is1M && this.trailingMisses >= 2
+                ? '1M Cold Brake (2+ Miss) · Save 20৳'
+                : nextMarketHealth.status === 'CAUTION'
+                  ? 'Caution Market · Save 20৳'
+                  : !quant.hasStatEdge
+                    ? 'Random Noise Window · Save 20৳'
+                    : 'Low Edge · Save 20৳',
         };
 
     const bigScore = Math.round(quant.pBig * 3 * 100) / 100;

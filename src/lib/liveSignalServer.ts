@@ -628,7 +628,7 @@ function ensureLockedAutoPilotPrediction(
   );
 
   const pred = ENABLE_ADAPTIVE_MACHINE
-    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, draws)
+    ? st.adaptiveMachine.refineAutoPilotPrediction(basePred, draws, tf)
     : basePred;
 
   const entry: LockedSignalEntry = {

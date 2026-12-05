@@ -497,6 +497,7 @@ export function Homepage({
   const currentPeriodRef = useRef<string>('0');
   const apiIndexRef = useRef<number>(0);
   const isFetchingRef = useRef<boolean>(false);
+  const fetchStartedAtRef = useRef<number>(0);
   const lastUsedPairRef = useRef<{ main: number; opp: number }>({ main: -1, opp: -1 });
   const recentDrawsRef = useRef<LotteryDrawItem[]>(initial30s.recentDraws);
   const recordsRef = useRef<PredictionRecord[]>(initial30s.records);
@@ -1928,9 +1929,13 @@ export function Homepage({
   );
 
   const fetchLotteryFeed = useCallback(async () => {
-    if (isFetchingRef.current) return;
+    const fetchNow = Date.now();
+    // Auto-recover if a previous fetch was frozen/dropped while browser was minimized (> 12s)
+    if (isFetchingRef.current && fetchNow - fetchStartedAtRef.current < 12000) return;
     isFetchingRef.current = true;
+    fetchStartedAtRef.current = fetchNow;
     setApiState((prev) => (prev === 'online' ? 'online' : 'loading'));
+    try {
 
     const tf = timeframeRef.current;
     const reqEngine = selectedEngineRef.current;
@@ -2048,6 +2053,8 @@ export function Homepage({
           if (!seedDraws && payload?.ok && payload.latestIssue && returnedDepth < 100) {
             const instantSeeds = buildEligibleSeedDraws(payload.latestIssue);
             if (instantSeeds && instantSeeds.length >= Math.max(20, returnedDepth + 5)) {
+              const retryController = new AbortController();
+              const retryTimeout = window.setTimeout(() => retryController.abort(), 5500);
               try {
                 const retryRes = await fetch(`/api/live-signal?${params.toString()}`, {
                   method: 'POST',
@@ -2062,7 +2069,9 @@ export function Homepage({
                     seedDraws: instantSeeds,
                   }),
                   cache: 'no-store',
+                  signal: retryController.signal,
                 });
+                window.clearTimeout(retryTimeout);
                 if (retryRes.ok) {
                   const retryPayload = (await retryRes.json()) as typeof payload;
                   if (retryPayload?.ok && retryPayload.prediction) {
@@ -2071,6 +2080,7 @@ export function Homepage({
                   }
                 }
               } catch {
+                window.clearTimeout(retryTimeout);
                 // Keep initial response on network blip
               }
             }
@@ -2356,7 +2366,10 @@ export function Homepage({
       persistCurrentSession();
     }
 
-    isFetchingRef.current = false;
+    } finally {
+      isFetchingRef.current = false;
+      fetchStartedAtRef.current = 0;
+    }
   }, [catchupMissedRounds, evaluateCompleted, persistCurrentSession, runAnalysis, syncInitial50Rounds]);
 
   // Countdown ticker & periodic sync
@@ -2393,6 +2406,10 @@ export function Homepage({
       if (typeof navigator !== 'undefined') {
         setIsNetworkOnline(navigator.onLine);
       }
+      if (isFetchingRef.current && Date.now() - fetchStartedAtRef.current > 4000) {
+        isFetchingRef.current = false;
+        fetchStartedAtRef.current = 0;
+      }
       tick();
       void fetchLotteryFeed();
     };
@@ -2401,6 +2418,10 @@ export function Homepage({
         setIsNetworkOnline(navigator.onLine);
       }
       if (!document.hidden) {
+        if (isFetchingRef.current && Date.now() - fetchStartedAtRef.current > 4000) {
+          isFetchingRef.current = false;
+          fetchStartedAtRef.current = 0;
+        }
         tick();
         void fetchLotteryFeed();
       }
