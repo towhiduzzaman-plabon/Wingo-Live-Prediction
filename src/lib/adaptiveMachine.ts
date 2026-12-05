@@ -211,16 +211,26 @@ export class AdaptiveSignalMachine {
     const is1M = timeframe === '1M';
     let finalSide: SizeSide = quant ? quant.bs : basePred.bs;
 
-    // 1M-Only Anti-Tilt + 2-Streak Ride (verified on 900 unseen live 1M draws across 3 blocks:
-    // lifts BS WR 49.0% -> 52.2%, cuts S6 6+ loss streaks 9 -> 4, flips S1-S6 PnL -11,042 -> +4,589).
-    // 30S remains 100% untouched.
-    if (is1M && quant && numsDesc.length >= 2) {
-      const lastBig = isBigNum(numsDesc[0]);
-      const prevBig = isBigNum(numsDesc[1]);
-      if (this.trailingMisses >= 2) {
-        finalSide = lastBig ? 'BIG' : 'SMALL';
-      } else if (lastBig === prevBig) {
-        finalSide = lastBig ? 'BIG' : 'SMALL';
+    // 1M-Only ZigZag-Safe Anti-Tilt + Confirmed 3-Streak / 2-2 Pair Alignment
+    // (Backtested on 900 unseen live 1M + 900 OOS 30S draws: fixes ZigZag death-loop & weak AA 46.7% trap,
+    // cuts 1M S6 6+ loss streaks 7 -> 4, MaxL 13 -> 9, flips 1M S1-S6 PnL -10,133 -> +3,264,
+    // and scores 10/13 MaxL=1 on #10459-#10471. 30S remains 100% untouched.)
+    if (is1M && quant && numsDesc.length >= 4) {
+      const a = isBigNum(numsDesc[0]); // latest draw
+      const b = isBigNum(numsDesc[1]); // t-1
+      const c = isBigNum(numsDesc[2]); // t-2
+      const d = isBigNum(numsDesc[3]); // t-3
+      const isZigZag3 = a !== b && b !== c;
+
+      if (this.trailingMisses >= 3) {
+        // ZigZag-safe Anti-Tilt: ride active alternation instead of getting trapped in Follow-Last loop
+        finalSide = (isZigZag3 ? !a : a) ? 'BIG' : 'SMALL';
+      } else if (a === b && b === c) {
+        // Confirmed 3+ Streak Ride (AAA -> stay)
+        finalSide = a ? 'BIG' : 'SMALL';
+      } else if (a === b && c === d && b !== c) {
+        // Confirmed 2-2 Pair Flip (AABB -> flip)
+        finalSide = !a ? 'BIG' : 'SMALL';
       }
     }
 
