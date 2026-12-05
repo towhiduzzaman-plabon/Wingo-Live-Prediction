@@ -915,7 +915,7 @@ export class QuantV21Core {
           ? Math.min(1.0, 0.35 + violetBss * 10.0)
           : Math.max(0.1, 0.25 + violetBss * 3.0);
     }
-    const pViolet = 0.2 + (pVioletRaw - 0.2) * (0.2 + 0.8 * violetSkill);
+    const pViolet = 0.2 + (pVioletRaw - 0.2) * (0.35 + 0.65 * violetSkill);
 
     // BS-Aligned 0 vs 5 Exact Targeting (5 = BIG, 0 = SMALL; no gambler's fallacy overdue gap bias)
     const bsSkillForViolet = hasStatEdge ? 1.0 : Math.min(0.6, Math.abs(pBig - 0.5) * 4);
@@ -931,11 +931,15 @@ export class QuantV21Core {
       targetDigit === 0 ? 'VIOLET+RED' : 'VIOLET+GREEN';
 
     const violetTier: QuantVioletResult['tier'] =
-      sampleCount >= 25 && (violetHasEdge || pVioletRaw >= 0.42) && pViolet >= 0.31
+      sampleCount >= 22 &&
+      ((violetHasEdge && pViolet >= 0.275) ||
+        pVioletRaw >= 0.36 ||
+        (violetGap >= 12 && pViolet >= 0.19))
         ? 'LOCK'
-        : sampleCount >= 22 && (violetHasEdge || pVioletRaw >= 0.38) && pViolet >= 0.265
+        : sampleCount >= 18 &&
+            (pViolet >= 0.235 || pVioletRaw >= 0.30 || (violetGap >= 9 && pViolet >= 0.19))
           ? 'SNIPER'
-          : sampleCount >= 16 && pViolet >= 0.232
+          : sampleCount >= 14 && (pViolet >= 0.215 || violetGap >= 7)
             ? 'WATCH'
             : 'NONE';
 
